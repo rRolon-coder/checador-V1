@@ -1,0 +1,36 @@
+{
+  "name": "@checador/backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "test:coverage": "vitest run src --coverage",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/migrate.ts"
+  },
+  "dependencies": {
+    "@checador/contracts": "0.0.0",
+    "dotenv": "17.2.3",
+    "drizzle-orm": "0.45.4",
+    "express": "5.2.1",
+    "pg": "8.16.3",
+    "pino": "10.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.5",
+    "@types/node": "24.10.1",
+    "@types/pg": "8.15.6",
+    "@types/supertest": "6.0.3",
+    "@vitest/coverage-v8": "4.1.12",
+    "drizzle-kit": "0.31.8",
+    "supertest": "7.1.4",
+    "tsx": "4.21.0",
+    "vitest": "4.1.12"
+  }
+}
