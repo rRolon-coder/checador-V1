@@ -1,0 +1,209 @@
+# Incorporación al equipo frontend
+
+## Producto y alcance
+
+Checador es una instalación independiente para una empresa pequeña. Administra
+cuentas, trabajadores y configuración histórica; la asistencia ordinaria se
+registrará exclusivamente por WhatsApp con ubicación autorizada. La web sirve para
+administración, consulta, reportes y extracción de evidencia según rol. No es SaaS y
+no incluye nómina, horas extra, QR/NFC, MFA ni checado web.
+
+Las fases 0, 1 y 2 están implementadas. La fase 3 todavía no comenzó. Consultar
+`REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
+
+## Roles
+
+- `ADMIN`: administra cuentas y, en fases posteriores, trabajadores y configuración.
+- `EMPLOYEE`: tendrá acceso a su historial; no registra asistencia desde la web.
+- `AUDITOR`: consulta y extrae evidencia en fases posteriores, sin modificar datos.
+
+Una cuenta puede combinar `ADMIN` y `EMPLOYEE`. `AUDITOR` es exclusivo. El backend
+autoriza todas las operaciones; ocultar una opción en UI no es una medida de
+seguridad.
+
+## Tecnologías existentes
+
+- React 19 y TypeScript strict.
+- Vite 7.
+- React Router 7.
+- TanStack Query 5 para estado remoto.
+- Zod mediante `@checador/contracts`.
+- Vitest, Testing Library y jsdom.
+- CSS propio responsivo; Tailwind, shadcn y React Hook Form aparecen como opciones de
+  arquitectura, pero no están instalados actualmente.
+
+No añadir una librería visual, generador de cliente o manejador de formularios sin
+una necesidad concreta y coordinación.
+
+## Estructura relevante
+
+```text
+apps/frontend/src/api/         cliente HTTP por dominio
+apps/frontend/src/auth/        contexto de sesión
+apps/frontend/src/components/  componentes reutilizables
+apps/frontend/src/pages/       pantallas y formularios
+packages/contracts/src/        schemas Zod y tipos públicos
+docs/                           requisitos, arquitectura y plan
+```
+
+`apps/frontend` pertenece al equipo frontend. No modificar `apps/backend`,
+migraciones, infraestructura ni contratos públicos sin coordinación. Las reglas
+locales están en `apps/frontend/AGENTS.md` y `packages/contracts/AGENTS.md`.
+
+## Instalación y ejecución
+
+Requisitos: Node.js 24 LTS y npm 11. Desde la raíz:
+
+```powershell
+npm ci
+npm run build -w @checador/contracts
+npm run dev -w @checador/frontend
+```
+
+El frontend abre en `http://127.0.0.1:5173`. Para trabajar contra la API real, el
+equipo backend debe ejecutar PostgreSQL, migraciones, inicialización criptográfica y:
+
+```powershell
+npm run dev -w @checador/backend
+```
+
+También puede usarse `npm run dev` para ambos procesos. La instalación completa y
+generación de claves están documentadas en el README.
+
+### Variables de entorno
+
+El frontend no consume actualmente variables `VITE_*`. Usa rutas relativas `/api`.
+El proxy de `vite.config.ts` redirige esas rutas a `http://127.0.0.1:3000`. No copiar
+secretos del backend al frontend ni exponerlos con prefijo `VITE_`: toda variable
+incluida en el bundle es pública.
+
+## API y contratos
+
+- Base web: `/api`.
+- OpenAPI: `http://127.0.0.1:3000/api/openapi.json` o `/api/openapi.json` mediante el
+  proxy Vite.
+- Contratos: importar desde `@checador/contracts`.
+- No importar schemas Drizzle, servicios backend ni duplicar interfaces.
+
+Ejemplo de fixture anticipado:
+
+```ts
+import { publicUserSchema } from '@checador/contracts';
+
+export const userFixture = publicUserSchema.parse({
+  id: '00000000-0000-4000-8000-000000000001',
+  username: 'admin',
+  displayName: 'Administrador',
+  enabled: true,
+  mustChangePassword: false,
+  roles: ['ADMIN'],
+  createdAt: '2030-01-01T00:00:00.000Z',
+  updatedAt: '2030-01-01T00:00:00.000Z',
+});
+```
+
+Los fixtures deben satisfacer Zod, indicar que son simulados y eliminarse o
+reemplazarse al integrar la API. No se incorpora Orval durante esta transición;
+podrá evaluarse posteriormente si el contrato se estabiliza.
+
+## Autenticación, cookies y CSRF
+
+La API usa sesiones opacas en PostgreSQL, no JWT. El navegador recibe una cookie
+`HttpOnly`, inaccesible para JavaScript. Todas las peticiones usan
+`credentials: 'same-origin'`.
+
+Flujo de login:
+
+1. `GET /api/auth/csrf` crea/recupera la sesión anónima y devuelve `csrfToken`.
+2. `POST /api/auth/login` envía usuario/contraseña y header `x-csrf-token`.
+3. La respuesta contiene usuario público, roles, bandera
+   `mustChangePassword` y un CSRF nuevo tras regenerar la sesión.
+4. Si la contraseña es temporal, sólo se permite el cambio obligatorio.
+5. Toda mutación y logout envían el CSRF de la sesión actual.
+6. Un `401` autenticado se trata como sesión expirada; `403` puede significar rol
+   insuficiente, CSRF inválido o cambio de contraseña requerido según `code`.
+
+Desarrollo usa mismo origen mediante proxy, por lo que no hay CORS habilitado. No
+apuntar el navegador directamente a `:3000` desde un origen distinto ni cambiar a
+`credentials: 'include'` sin coordinación de seguridad con backend.
+
+Errores públicos:
+
+```json
+{
+  "code": "ACCESS_DENIED",
+  "message": "No tienes permisos para realizar esta operación.",
+  "requestId": "uuid",
+  "details": []
+}
+```
+
+`details` es opcional. La lógica cliente debe basarse en `code`, no comparar el texto
+traducible de `message`.
+
+## API actualmente disponible
+
+| Método y ruta | Acceso | Uso |
+|---|---|---|
+| `GET /api/health/live` | Público | Proceso HTTP disponible. |
+| `GET /api/health/ready` | Público | PostgreSQL y firma disponibles. |
+| `GET /api/openapi.json` | Público | Especificación OpenAPI 3.1. |
+| `GET /api/auth/csrf` | Público con cookie | Obtener CSRF. |
+| `POST /api/auth/login` | CSRF | Iniciar sesión. |
+| `POST /api/auth/logout` | Sesión + CSRF | Cerrar sesión. |
+| `GET /api/auth/me` | Sesión | Consultar usuario y CSRF actuales. |
+| `POST /api/auth/change-password` | Sesión + CSRF | Cambio obligatorio o voluntario. |
+| `GET /api/users?search=` | ADMIN | Listar/buscar cuentas, sin paginación actual. |
+| `POST /api/users` | ADMIN + CSRF | Crear cuenta temporal. |
+| `GET /api/users/:id` | ADMIN | Consultar cuenta. |
+| `PATCH /api/users/:id` | ADMIN + CSRF | Cambiar nombre, estado o roles. |
+| `POST /api/users/:id/reset-password` | ADMIN + CSRF | Restablecer credencial temporal. |
+| `POST /api/users/:id/revoke-sessions` | ADMIN + CSRF | Revocar sesiones. |
+
+## Funcionalidad web implementada
+
+- Login.
+- Cambio obligatorio y voluntario de contraseña.
+- Layout autenticado y navegación básica según roles.
+- Gestión ADMIN de cuentas y roles.
+- Pantallas de acceso denegado y sesión expirada.
+- Página inicial de sesión sin dashboards funcionales.
+
+## Funcionalidad pendiente
+
+- Trabajadores, teléfonos, estados laborales y configuración histórica (fase 3).
+- Horarios, zonas y settings administrativos (fase 3).
+- Historial de asistencia y supervisión (fases 4 y 6).
+- Configuración/diagnóstico WhatsApp (fase 5).
+- Dashboard, PDF/Excel y filtros (fase 7).
+- Extracción de evidencia para auditor (fase 8).
+
+No crear páginas o datos reales para módulos pendientes antes de acordar contratos.
+
+## Seguridad en frontend
+
+- Nunca almacenar contraseñas, CSRF, cookies o datos sensibles en localStorage,
+  logs, URLs o fixtures versionados.
+- No intentar leer la cookie HttpOnly.
+- No renderizar HTML recibido sin sanitización.
+- Tratar los permisos visuales como UX, no autorización.
+- No mostrar hashes, claves, payloads criptográficos ni identificadores internos de
+  sesión.
+- Mostrar fechas con la semántica indicada por contrato; no convertir una fecha
+  laboral a UTC como si fuera un instante.
+
+## Colaboración con backend
+
+1. Abrir trabajo en `feature/frontend-*` desde `develop`.
+2. Para un módulo nuevo, revisar propuesta backend de rutas, Zod, errores, permisos,
+   paginación y ejemplos.
+3. Solicitar ajustes antes de implementar; no editar unilateralmente el contrato.
+4. Integrar temprano el cambio de `packages/contracts` en `develop`.
+5. Construir UI con fixtures Zod y después conectar `src/api`.
+6. Reportar incompatibilidades con request/response, código de error, requestId y
+   referencia OpenAPI, sin compartir secretos.
+7. Ejecutar `npm run typecheck -w @checador/frontend`, pruebas y build antes de
+   entregar.
+
+`main` es producción, `staging` contiene cambios aprobados próximos a desplegar y
+`develop` integra ambos equipos. No existen ramas permanentes de frontend/backend.

@@ -2,6 +2,69 @@
 
 Propuesta de implementación pragmática basada en REQUIREMENTS.md. Monorepo npm workspaces: apps/backend, apps/frontend, packages/contracts, docs, infrastructure/caddy. Node 24 LTS, TypeScript strict, Express 5, React/Vite, PostgreSQL 18, Drizzle/pg, Zod, OpenAPI, React Router, TanStack Query, React Hook Form, Tailwind/shadcn, express-session/connect-pg-simple, Argon2id, Pino, ExcelJS, PDFKit, Vitest/Supertest. Confirmar compatibilidad al instalar, fijar lockfile. No añadir servicios innecesarios.
 
+## Organización y límites
+
+Backend y frontend evolucionan en paralelo dentro del mismo monorepositorio. Backend
+es propietario de `apps/backend`, migraciones, infraestructura, reglas de negocio y
+contratos públicos. Frontend es propietario de `apps/frontend`, experiencia de
+usuario y consumo de API. `packages/contracts` es compartido y mantenido
+principalmente por backend; `docs` requiere coordinación. Ningún equipo modifica el
+área del otro sin autorización explícita. Las instrucciones específicas se ubican en
+los `AGENTS.md` de cada árbol.
+
+La integración ocurre en `develop`; `main` representa producción y `staging` lo
+aprobado próximo a desplegar. El trabajo se realiza en `feature/backend-*` o
+`feature/frontend-*`; `hotfix/*` nace desde producción. No existen ramas permanentes
+por equipo. Cuando ambos dependan de un contrato, éste se integra primero para
+desbloquear implementación y fixtures.
+
+## Estrategia Contract First
+
+Antes de implementar un módulo público, backend presenta para coordinación:
+
+1. rutas y métodos HTTP;
+2. parámetros de path/query, filtros y paginación;
+3. schemas Zod de request y response con ejemplos válidos;
+4. códigos HTTP y códigos estables de error;
+5. roles, autorización por recurso y efectos de sesión/CSRF;
+6. actualización OpenAPI y fixtures tipados.
+
+Los schemas de `@checador/contracts` son la fuente principal de verdad y los tipos se
+derivan con `z.infer`. OpenAPI reutiliza sus JSON Schemas; la metadata HTTP sigue
+siendo explícita en backend. Modelos Drizzle, filas SQL, hashes y campos internos no
+se exportan. Se prefieren evoluciones aditivas. Un cambio incompatible exige acuerdo,
+plan de migración y actualización coordinada de servidor, OpenAPI, fixtures y
+consumidores.
+
+Los contratos pueden integrarse antes que el handler para que frontend desarrolle
+contra datos simulados validados con Zod. El fixture debe indicar que es simulado y no
+inventar campos fuera del schema acordado. No se incorpora Orval ni otro generador
+durante esta transición; puede evaluarse cuando la API sea estable.
+
+## Convenciones de API
+
+- Base relativa: `/api`. Producción usa mismo origen. En desarrollo Vite sirve en
+  `127.0.0.1:5173` y proxifica `/api` a `127.0.0.1:3000`.
+- Especificación: `GET /api/openapi.json`, OpenAPI 3.1. No hay Swagger UI integrada.
+- No hay CORS habilitado: el modo soportado es mismo origen/proxy. Un origen separado
+  requerirá una decisión backend explícita, allowlist y pruebas de cookies/CSRF.
+- Autenticación: cookie de sesión opaca `HttpOnly`, `SameSite=Lax` y `Secure` en
+  producción. El cliente usa `credentials: 'same-origin'`; no hay JWT.
+- CSRF: obtener `GET /api/auth/csrf` y enviar `x-csrf-token` en login, logout, cambio
+  de contraseña y toda mutación autenticada. El token rota al regenerar sesión.
+- Errores: `{code,message,details?,requestId}`. `code` es estable para lógica cliente;
+  `message` está en español; `details` nunca contiene secretos.
+- Fechas instantáneas públicas: ISO 8601 UTC con milisegundos. Fechas laborales:
+  `YYYY-MM-DD` interpretadas en la zona IANA de instalación.
+- Identificadores públicos: UUID en minúsculas. Secuencias `bigint` que lleguen a JSON
+  se representan como cadenas decimales.
+- Roles: `ADMIN`, `AUDITOR`, `EMPLOYEE`; `AUDITOR` es exclusivo. La UI puede ocultar
+  opciones, pero el backend siempre vuelve a autorizar.
+- Paginación: el listado actual de usuarios no pagina y devuelve `{users:[...]}`. Los
+  nuevos listados paginados usarán, salvo justificación documentada, `page` (desde 1)
+  y `pageSize` (predeterminado 20, máximo 100), con respuesta
+  `{items,page,pageSize,total}`; el schema concreto debe acordarse antes del endpoint.
+
 ## Despliegue
 Caddy sirve build React y proxy /api al backend; webhook HTTPS público /api/webhooks/whatsapp. Mismo origen para web/API. PostgreSQL solo red interna; secretos montados, usuario no root cuando viable. Compose dev con hot reload y prod con imágenes reproducibles; migraciones explícitas antes de arrancar. Health liveness y readiness (BD y disponibilidad de firma, sin revelar secretos). VPS 2 vCPU/2–4 GB como estimación, no benchmark.
 
