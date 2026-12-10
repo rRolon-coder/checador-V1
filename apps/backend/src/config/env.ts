@@ -5,10 +5,22 @@ const environmentSchema = z.object({
   HOST: z.string().min(1).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   DATABASE_URL: z.string().url(),
+  DATABASE_RUNTIME_URL: z.string().url().optional(),
   DATABASE_RUNTIME_ROLE: z
     .string()
     .regex(/^[a-z_][a-z0-9_]*$/)
     .default('checador_runtime'),
+  SIGNING_PRIVATE_KEY_PATH: z.string().min(1).default('./secrets/signing-private.pem'),
+  CHECKPOINT_SCHEDULER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  CHECKPOINT_POLL_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(1_000)
+    .max(300_000)
+    .default(60_000),
   SESSION_SECRET: z.string().min(32),
   SESSION_TTL_MS: z.coerce
     .number()
@@ -29,4 +41,8 @@ export type Environment = z.infer<typeof environmentSchema>;
 
 export function parseEnvironment(environment: NodeJS.ProcessEnv): Environment {
   return environmentSchema.parse(environment);
+}
+
+export function getRuntimeDatabaseUrl(environment: Environment): string {
+  return environment.DATABASE_RUNTIME_URL ?? environment.DATABASE_URL;
 }

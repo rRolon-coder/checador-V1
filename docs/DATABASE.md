@@ -23,11 +23,11 @@ PostgreSQL, migraciones Drizzle SQL revisadas. UUID para identidades, bigint par
 | settings_versions | id, version, effective_from_date, entry_late_minutes, exit_early_minutes, cutoff_grace_minutes, content_hash; valores no negativos |
 | whatsapp_settings_versions | id, version, effective_from, conversation_ttl_seconds, receive_tolerance_seconds, content_hash; valores válidos |
 | installation | id, timezone, created_at; una fila; zona horaria estable inicialmente |
-| signing_keys | key_id, public_key, fingerprint UNIQUE, valid_from, created_at; sin clave privada |
-| signing_key_lifecycle_events | id, key_id, action ACTIVATE/RETIRE/REVOKE, recorded_at, reason, actor_ref; historial append-only |
+| signing_keys | key_id `ed25519:<fingerprint>` PK, public_key PEM SPKI, fingerprint SHA-256 DER UNIQUE, valid_from, created_at; sin clave privada |
+| signing_key_lifecycle_events | id, sequence UNIQUE monotónica, key_id, action ACTIVATE/RETIRE/REVOKE, recorded_at, reason, actor_ref; historial append-only ordenado por sequence |
 | chain_head | installation_id PK, last_sequence, last_hash |
-| integrity_events | sequence PK, event_id UNIQUE, event_type, employee_id nullable, recorded_at, effective_at nullable, actor_user_id nullable, key_id FK, previous_hash, event_hash UNIQUE, signature, canonical_payload text; append-only |
-| checkpoints | sequence PK, local_date UNIQUE, generated_at, last_event_sequence, last_event_hash, previous_checkpoint_hash, checkpoint_hash, key_id, signature, canonical_payload; append-only |
+| integrity_events | sequence bigint PK, event_id UNIQUE, installation_id FK, event_type, employee_id nullable sin FK hasta fase 3, recorded_at, effective_at nullable, actor_type, actor_user_id nullable, source, key_id FK, previous_hash, event_hash UNIQUE, signature Base64, canonical_payload text; append-only |
+| checkpoints | sequence bigint PK, installation_id FK, local_date UNIQUE por instalación, generated_at, last_event_sequence bigint, last_event_hash, previous_checkpoint_hash, checkpoint_hash UNIQUE, key_id FK, signature, canonical_payload; append-only |
 | attendance_days | id, employee_id, work_date, schedule_version_id, settings_version_id, schedule_assignment_id, zone_id nullable, cutoff_at, status OPEN/COMPLETED/INCOMPLETE, operational_state, revision; UNIQUE(employee_id,work_date); proyección |
 | attendance_event_refs | event_id PK FK, attendance_day_id FK, movement_type nullable, source, original_event_id nullable FK, whatsapp_message_id nullable UNIQUE; append-only índice por jornada |
 | attendance_effective_movements | id, attendance_day_id, movement_type, effective_at, original_event_id nullable, latest_event_id, validity, classification; proyección reconstruible |
@@ -35,7 +35,7 @@ PostgreSQL, migraciones Drizzle SQL revisadas. UUID para identidades, bigint par
 | whatsapp_conversations | phone PK, employee_id, state, pending_movement, request_nonce, request_message_id, reason, expires_at, version |
 | whatsapp_inbox | message_id PK, received_at, message_at, normalized_payload, state, attempts, next_attempt_at, lease_until, error_code |
 | whatsapp_outbox | id, dedup_key UNIQUE, recipient, payload, state, attempts, next_attempt_at, lease_until, provider_message_id |
-| jobs | id, kind, logical_key UNIQUE, run_at, state, attempts, lease_until, last_error |
+| jobs | id, kind, logical_key UNIQUE, payload, run_at, state PENDING/RUNNING/COMPLETED, attempts, lease_until, completed_at, last_error, created_at, updated_at; estado operativo |
 | activity_logs | id, actor_id, action, target_ref, recorded_at, metadata minimizada; append-only para aplicación |
 | audit_exports | id, auditor_id, created_at, filters, sequence_from/to, event_count, package_hash, status; sin dictamen de integridad |
 
@@ -55,3 +55,21 @@ Crear esquema base, roles y grants; bootstrap instalación y clave pública; mig
 ## Implementación de fase 1
 
 La migración `0000_exotic_randall_flagg.sql` implementa `users`, `user_roles`, `sessions`, `activity_logs` y `auth_rate_limits`. También crea los grupos `NOLOGIN` `checador_migrator` y `checador_runtime`; la conexión del backend asume el segundo y sólo recibe privilegios sobre las operaciones necesarias. La exclusividad concurrente de AUDITOR se refuerza mediante trigger y lock advisory por usuario. `activity_logs` rechaza UPDATE, DELETE y TRUNCATE mediante triggers, y el rol runtime carece además de esos privilegios. La aplicación serializa cambios administrativos con un lock advisory global y comprueba dentro de la transacción que permanezca al menos un ADMIN habilitado. `auth_rate_limits` y `sessions` son estado operativo mutable; no forman parte de la evidencia histórica.
+
+## Implementación de fase 2
+
+Las migraciones `0001_jazzy_sentinel.sql` y `0002_right_phalanx.sql` añaden instalación, claves públicas, ciclo de vida, cabecera global, eventos, checkpoints y jobs. `installation.singleton=true` con índice único garantiza una instalación. `chain_head` comienza en secuencia 0 y hash de 64 ceros; inicializarla no inserta eventos. Todas las secuencias criptográficas son `bigint` y se transportan como texto para evitar pérdida de precisión JavaScript.
+
+Restricciones SQL validan hashes hex de 64 caracteres, `key_id`, Base64 Ed25519 de 88 caracteres, secuencias positivas, actor consistente, identificadores únicos y una fecha de checkpoint por instalación. Las FK históricas usan `RESTRICT`. `employee_id` permanece UUID nullable sin FK únicamente porque `employees` corresponde a fase 3; la FK se añadirá cuando exista la tabla sin cambiar payloads anteriores.
+
+Triggers rechazan UPDATE, DELETE y TRUNCATE sobre `installation`, `signing_keys`, `signing_key_lifecycle_events`, `integrity_events` y `checkpoints`, incluso para el propietario durante operación ordinaria. El runtime sólo recibe SELECT/INSERT en eventos y checkpoints, SELECT y UPDATE de las columnas `last_sequence,last_hash` de cabecera, y permisos mutables sobre jobs. No puede insertar claves ni eventos de ciclo de vida. Los comandos de claves usan una conexión administrativa/migradora, bloquean cabecera y sólo añaden filas.
+
+Roles PostgreSQL:
+
+- `checador_owner`: `NOLOGIN`, propietario de `public`, tablas, enums y funciones.
+- `checador_migrator`: `NOLOGIN`, miembro de owner; una cuenta LOGIN separada lo asume sólo al migrar o administrar claves.
+- `checador_runtime`: `NOLOGIN`, nunca propietario ni superusuario; el backend lo asume con `DATABASE_RUNTIME_ROLE`.
+
+La primera migración necesita una cuenta de aprovisionamiento con `CREATEROLE` para crear estos grupos. En producción se crean cuentas LOGIN distintas y se concede únicamente el grupo correspondiente; no se reutiliza el LOGIN migrador en `DATABASE_URL` del proceso HTTP. Desarrollo usa el usuario propietario de Compose para aplicar migraciones, pero el proceso cambia inmediatamente a runtime. Las pruebas consultan `current_user`, `rolsuper` y `relowner` para comprobar esta separación.
+
+La protección no cubre a un superusuario, al administrador del host ni a quien pueda sustituir migraciones, binarios o la clave privada. Los triggers son defensa adicional y no sustituyen backups, custodia externa de claves ni revisión de privilegios.

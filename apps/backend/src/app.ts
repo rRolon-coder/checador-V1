@@ -20,9 +20,14 @@ export interface HealthDatabase {
   query: (text: string) => Promise<unknown>;
 }
 
+export interface IntegrityHealth {
+  assertReady: () => Promise<void>;
+}
+
 interface AppDependencies {
   pool: Pool;
   healthDatabase?: HealthDatabase;
+  integrityHealth?: IntegrityHealth;
   environment: Environment;
   logger: Logger;
 }
@@ -30,6 +35,7 @@ interface AppDependencies {
 export function createApp({
   pool,
   healthDatabase = pool,
+  integrityHealth,
   environment,
   logger,
 }: AppDependencies) {
@@ -58,14 +64,6 @@ export function createApp({
   app.get('/api/health/ready', async (_request, response) => {
     try {
       await healthDatabase.query('select 1');
-      response.json(
-        readinessResponseSchema.parse({
-          status: 'ok',
-          service: 'backend',
-          database: 'ok',
-          timestamp: new Date().toISOString(),
-        }),
-      );
     } catch (error: unknown) {
       logger.error({ err: error }, 'Falló la comprobación de PostgreSQL');
       response.status(503).json(
@@ -73,6 +71,34 @@ export function createApp({
           status: 'error',
           service: 'backend',
           database: 'error',
+          signing: 'error',
+          timestamp: new Date().toISOString(),
+        }),
+      );
+      return;
+    }
+    try {
+      await integrityHealth?.assertReady();
+      response.json(
+        readinessResponseSchema.parse({
+          status: 'ok',
+          service: 'backend',
+          database: 'ok',
+          signing: 'ok',
+          timestamp: new Date().toISOString(),
+        }),
+      );
+    } catch (error: unknown) {
+      logger.error(
+        { err: error instanceof Error ? { name: error.name } : { name: 'UnknownError' } },
+        'La clave de firma no está disponible',
+      );
+      response.status(503).json(
+        readinessResponseSchema.parse({
+          status: 'error',
+          service: 'backend',
+          database: 'ok',
+          signing: 'error',
           timestamp: new Date().toISOString(),
         }),
       );

@@ -8,6 +8,20 @@
       "when": 1796848643357,
       "tag": "0000_exotic_randall_flagg",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796917843652,
+      "tag": "0001_jazzy_sentinel",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796918342831,
+      "tag": "0002_right_phalanx",
+      "breakpoints": true
     }
   ]
 }

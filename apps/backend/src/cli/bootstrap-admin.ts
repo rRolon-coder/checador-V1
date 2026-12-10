@@ -3,7 +3,7 @@ import 'dotenv/config';
 import { passwordSchema, usernameSchema } from '@checador/contracts';
 import { z } from 'zod';
 
-import { parseEnvironment } from '../config/env.js';
+import { getRuntimeDatabaseUrl, parseEnvironment } from '../config/env.js';
 import { createDatabase } from '../db/client.js';
 import { ApiError } from '../shared/errors.js';
 import { UserService } from '../modules/users/user-service.js';
@@ -79,7 +79,7 @@ const environment = parseEnvironment(process.env);
 const input = parseArguments(process.argv.slice(2));
 const password = passwordSchema.parse(await readPassword());
 const { pool } = createDatabase(
-  environment.DATABASE_URL,
+  getRuntimeDatabaseUrl(environment),
   environment.DATABASE_RUNTIME_ROLE,
 );
 

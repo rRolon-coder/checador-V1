@@ -1,6 +1,6 @@
 # Checador
 
-Implementación hasta la fase 1 del sistema de control de asistencia. Incluye autenticación con sesiones PostgreSQL, administración de cuentas y roles, frontend React y contratos Zod compartidos. Todavía no incluye trabajadores, asistencia, integridad criptográfica ni WhatsApp.
+Implementación hasta la fase 2 del sistema de control de asistencia. Incluye autenticación, administración de cuentas y un núcleo interno de evidencia con JCS, SHA-256, Ed25519, cadena global y checkpoints persistentes. Todavía no incluye trabajadores, asistencia, catálogos laborales ni WhatsApp.
 
 ## Requisitos
 
@@ -43,7 +43,24 @@ Las versiones de dependencias quedan fijadas por `package-lock.json`. PostgreSQL
    backend cambia automáticamente al segundo mediante
    `DATABASE_RUNTIME_ROLE=checador_runtime` y opera con permisos mínimos.
 
-6. Crear el primer administrador. El comando solicita la contraseña temporal sin mostrarla; no existen credenciales predeterminadas:
+6. Crear fuera del repositorio un directorio protegido para secretos y generar el par Ed25519. En desarrollo, `./secrets` se interpreta relativo a `apps/backend`; está ignorado por Git y Docker, pero para producción debe usarse una ruta montada externamente:
+
+   ```powershell
+   New-Item -ItemType Directory apps/backend/secrets
+   npm run key:generate -- --private-key-path ./secrets/signing-private.pem --public-key-path ./secrets/signing-public.pem
+   ```
+
+   Configurar `SIGNING_PRIVATE_KEY_PATH=./secrets/signing-private.pem`. El comando utiliza creación exclusiva, no sobrescribe archivos y nunca imprime la clave privada.
+
+7. Inicializar una sola vez la instalación y registrar la clave pública. La zona IANA debe confirmarse para cada instalación:
+
+   ```powershell
+   npm run integrity:init -- --timezone America/Mexico_City
+   ```
+
+   No se crea ningún evento ficticio. La instalación, la cabecera genesis y la activación de clave se confirman en una sola transacción.
+
+8. Crear el primer administrador. El comando solicita la contraseña temporal sin mostrarla; no existen credenciales predeterminadas:
 
    ```powershell
    npm run bootstrap:admin -- --username admin --display-name "Administrador"
@@ -51,7 +68,7 @@ Las versiones de dependencias quedan fijadas por `package-lock.json`. PostgreSQL
 
    Sólo funciona mientras no exista otro administrador habilitado. La cuenta deberá cambiar la contraseña temporal al iniciar sesión.
 
-7. Iniciar backend y frontend:
+9. Iniciar backend y frontend:
 
    ```powershell
    npm run dev
@@ -91,7 +108,46 @@ Roles disponibles: `ADMIN`, `EMPLOYEE` y `AUDITOR`. `ADMIN` puede coexistir con 
 ## Health checks
 
 - `GET /api/health/live`: confirma que el proceso HTTP responde; no depende de PostgreSQL.
-- `GET /api/health/ready`: ejecuta `select 1`; responde `200` cuando PostgreSQL está disponible y `503` en caso contrario.
+- `GET /api/health/ready`: comprueba PostgreSQL y que el archivo privado corresponda a una clave pública activa. No revela identificadores ni rutas; responde `503` si la firma no está disponible.
+
+## Integridad criptográfica
+
+- El protocolo detallado y sus vectores reproducibles están en `docs/ARCHITECTURE.md`.
+- Los payloads se validan y serializan con RFC 8785 JCS en UTF-8. Se conserva exactamente el texto firmado.
+- Se calcula SHA-256 sobre los bytes canónicos y Ed25519 firma los 32 bytes del digest, no su texto hexadecimal.
+- Los hashes usan hexadecimal minúsculo y las firmas Base64 estándar.
+- La cadena de eventos y la cadena de checkpoints son globales para la instalación y usan 64 ceros como hash genesis.
+- `integrity_events`, `checkpoints`, claves, instalación y ciclo de vida son append-only. `chain_head` y `jobs` son estado operativo mutable.
+- El scheduler crea por adelantado un job para la medianoche IANA siguiente, usa leases y recupera jobs pendientes o vencidos después de un reinicio.
+
+Rotación manual durante una ventana de mantenimiento:
+
+```powershell
+npm run key:generate -- --private-key-path D:/secure/new-private.pem --public-key-path D:/secure/new-public.pem
+npm run integrity:rotate-key -- --private-key-path D:/secure/new-private.pem --reason "Rotación programada"
+```
+
+Actualizar después `SIGNING_PRIVATE_KEY_PATH` y reiniciar el backend. La rotación bloquea `chain_head`; los eventos anteriores no se modifican ni se vuelven a firmar. Una clave retirada puede marcarse revocada con motivo:
+
+```powershell
+npm run integrity:revoke-key -- --key-id ed25519:<fingerprint> --reason "Motivo documentado"
+```
+
+Revocar la única clave activa hace fallar de forma segura toda escritura de evidencia hasta activar otra; la revocación no vuelve matemáticamente inválidas las firmas históricas.
+
+### Usuarios PostgreSQL en producción
+
+`DATABASE_URL` se reserva para migraciones y comandos de gestión de claves. `DATABASE_RUNTIME_URL` es la credencial LOGIN del proceso HTTP; no deben ser iguales en producción. Las migraciones crean los grupos `NOLOGIN` y ownership, pero el aprovisionamiento de contraseñas LOGIN se realiza fuera del repositorio, por ejemplo por un administrador PostgreSQL:
+
+```sql
+CREATE ROLE checador_migration_login LOGIN PASSWORD '<secret-from-vault>';
+CREATE ROLE checador_runtime_login LOGIN PASSWORD '<different-secret-from-vault>';
+GRANT checador_migrator TO checador_migration_login;
+GRANT checador_runtime TO checador_runtime_login;
+GRANT CONNECT ON DATABASE checador TO checador_migration_login, checador_runtime_login;
+```
+
+El aprovisionador que ejecuta por primera vez las migraciones necesita `CREATEROLE`. Después se revoca ese acceso extraordinario. El LOGIN runtime no es propietario, superusuario ni miembro de owner/migrator. En desarrollo Compose puede reutilizar `checador_app`, pero el pool ejecuta siempre como `checador_runtime`.
 
 Ejemplo:
 
@@ -109,10 +165,15 @@ Invoke-RestMethod http://127.0.0.1:3000/api/health/ready
 | `npm run lint` | Ejecuta ESLint con cero advertencias permitidas. |
 | `npm test` | Ejecuta las pruebas unitarias e HTTP iniciales. |
 | `npm run test:integration` | Ejecuta autenticación contra PostgreSQL real indicado por `TEST_DATABASE_URL`. |
+| `npm run test:integrity` | Ejecuta criptografía, concurrencia y permisos contra `TEST_INTEGRITY_DATABASE_URL`. |
 | `npm run test:coverage` | Ejecuta pruebas de aplicaciones con cobertura. |
 | `npm run db:generate` | Genera una migración revisable a partir del esquema Drizzle. |
 | `npm run db:migrate` | Aplica migraciones pendientes a la URL configurada. |
 | `npm run bootstrap:admin -- --username ... --display-name ...` | Crea de forma interactiva el primer administrador. |
+| `npm run key:generate -- --private-key-path ... --public-key-path ...` | Genera un par Ed25519 sin sobrescribir archivos. |
+| `npm run integrity:init -- --timezone ...` | Registra instalación y clave pública inicial. |
+| `npm run integrity:rotate-key -- --private-key-path ... --reason ...` | Activa una clave nueva y retira la anterior atómicamente. |
+| `npm run integrity:revoke-key -- --key-id ... --reason ...` | Registra una revocación con motivo. |
 
 Para detener el entorno local:
 
@@ -146,6 +207,8 @@ npm run test:integration
 
 La suite cubre sesiones persistentes, expiración y revocación, CSRF, rate limit, cambio obligatorio, permisos, auditor exclusivo, cuenta deshabilitada, restablecimiento y protección concurrente del último administrador.
 
+La suite de integridad requiere una base separada terminada en `_test`. No limpia evidencia entre ejecuciones: continúa la cadena, rota a una clave nueva y utiliza fechas de checkpoint posteriores. Cubre genesis, concurrencia, rollbacks, reinicio, ownership, grants, append-only, checkpoints, jobs, rotación, revocación y rechazo de claves inválidas.
+
 ## Prueba manual
 
 1. Ejecutar PostgreSQL, migraciones, bootstrap y `npm run dev`.
@@ -154,7 +217,7 @@ La suite cubre sesiones persistentes, expiración y revocación, CSRF, rate limi
 4. En **Cuentas**, crear perfiles ADMIN, EMPLOYEE o AUDITOR, modificar estado/roles, restablecer contraseña y revocar sesiones.
 5. Iniciar sesión en otra ventana con cada perfil y confirmar que sólo ADMIN accede a **Cuentas**.
 
-## Decisiones de fases 0 y 1
+## Decisiones de fases 0, 1 y 2
 
 - La API y el frontend usan el mismo prefijo `/api`; Vite lo redirige al backend durante desarrollo.
 - Readiness incluye PostgreSQL, mientras liveness no depende de servicios externos.
@@ -163,3 +226,6 @@ La suite cubre sesiones persistentes, expiración y revocación, CSRF, rate limi
 - La protección del último administrador usa una transacción y un lock advisory global; la exclusividad de AUDITOR usa un lock advisory por usuario y trigger de base de datos.
 - Las contraseñas se almacenan con Argon2id y parámetros explícitos; nunca se devuelven hashes en la API.
 - Las credenciales de los ejemplos son marcadores y deben reemplazarse sólo en archivos `.env` locales.
+- `checador_owner`, `checador_migrator` y `checador_runtime` son roles `NOLOGIN`. En producción se asignan a cuentas LOGIN distintas; el backend sólo ejecuta `SET ROLE checador_runtime`.
+- La clave privada nunca se almacena en PostgreSQL. En contenedores se monta desde el host o gestor de secretos como volumen de sólo lectura, por ejemplo `D:/secure/signing-private.pem:/run/secrets/signing-private.pem:ro`.
+- Estas defensas no impiden que un superusuario de PostgreSQL o un administrador comprometido del servidor altere datos, binarios o claves.

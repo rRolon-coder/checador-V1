@@ -8,16 +8,23 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "bootstrap:admin": "tsx src/cli/bootstrap-admin.ts",
+    "key:generate": "tsx src/cli/generate-signing-key.ts",
+    "integrity:init": "tsx src/cli/initialize-integrity.ts",
+    "integrity:rotate-key": "tsx src/cli/rotate-signing-key.ts",
+    "integrity:revoke-key": "tsx src/cli/revoke-signing-key.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p integration/tsconfig.json --noEmit",
     "test": "vitest run src",
     "test:integration": "vitest run integration",
+    "test:integrity": "vitest run integration/integrity.integration.test.ts",
     "test:coverage": "vitest run src --coverage",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {
     "@checador/contracts": "0.0.0",
+    "@js-temporal/polyfill": "0.5.1",
     "argon2": "0.45.2",
+    "canonicalize": "5.1.0",
     "connect-pg-simple": "10.0.0",
     "dotenv": "17.2.3",
     "drizzle-orm": "0.45.4",
@@ -28,8 +35,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/express": "5.0.5",
     "@types/connect-pg-simple": "7.0.3",
+    "@types/express": "5.0.5",
     "@types/express-session": "1.19.0",
     "@types/node": "24.10.1",
     "@types/pg": "8.15.6",

@@ -16,6 +16,9 @@ const environment: Environment = {
   PORT: 3000,
   DATABASE_URL: 'postgresql://invalid:invalid@127.0.0.1:1/invalid',
   DATABASE_RUNTIME_ROLE: 'checador_runtime',
+  SIGNING_PRIVATE_KEY_PATH: './invalid-test-key.pem',
+  CHECKPOINT_SCHEDULER_ENABLED: false,
+  CHECKPOINT_POLL_INTERVAL_MS: 60_000,
   SESSION_SECRET: 'test-session-secret-with-at-least-32-characters',
   SESSION_TTL_MS: 28_800_000,
   SESSION_COOKIE_NAME: 'checador.sid',
@@ -59,7 +62,7 @@ describe('health checks', () => {
     const response = await request(app).get('/api/health/ready');
 
     expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({ status: 'ok', database: 'ok' });
+    expect(response.body).toMatchObject({ status: 'ok', database: 'ok', signing: 'ok' });
     expect(query).toHaveBeenCalledWith('select 1');
   });
 
@@ -75,6 +78,33 @@ describe('health checks', () => {
     const response = await request(app).get('/api/health/ready');
 
     expect(response.status).toBe(503);
-    expect(response.body).toMatchObject({ status: 'error', database: 'error' });
+    expect(response.body).toMatchObject({
+      status: 'error',
+      database: 'error',
+      signing: 'error',
+    });
+  });
+
+  it('responde 503 sin revelar detalles cuando la firma no está disponible', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [{ '?column?': 1 }] });
+    const app = createApp({
+      pool,
+      healthDatabase: { query },
+      integrityHealth: {
+        assertReady: vi.fn().mockRejectedValue(new Error('private path detail')),
+      },
+      environment,
+      logger,
+    });
+
+    const response = await request(app).get('/api/health/ready');
+
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({
+      status: 'error',
+      database: 'ok',
+      signing: 'error',
+    });
+    expect(JSON.stringify(response.body)).not.toContain('private path detail');
   });
 });

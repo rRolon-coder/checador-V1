@@ -21,10 +21,15 @@
     "pretest": "npm run build -w @checador/contracts",
     "test": "npm run test -w @checador/contracts && npm run test -w @checador/backend && npm run test -w @checador/frontend",
     "test:integration": "npm run test:integration -w @checador/backend",
+    "test:integrity": "npm run test:integrity -w @checador/backend",
     "test:coverage": "npm run test:coverage -w @checador/backend && npm run test:coverage -w @checador/frontend",
     "db:generate": "npm run db:generate -w @checador/backend",
     "db:migrate": "npm run db:migrate -w @checador/backend",
-    "bootstrap:admin": "npm run bootstrap:admin -w @checador/backend --"
+    "bootstrap:admin": "npm run bootstrap:admin -w @checador/backend --",
+    "key:generate": "npm run key:generate -w @checador/backend --",
+    "integrity:init": "npm run integrity:init -w @checador/backend --",
+    "integrity:rotate-key": "npm run integrity:rotate-key -w @checador/backend --",
+    "integrity:revoke-key": "npm run integrity:revoke-key -w @checador/backend --"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -10,6 +10,7 @@ export const healthResponseSchema = z.object({
 
 export const readinessResponseSchema = healthResponseSchema.extend({
   database: serviceStatusSchema,
+  signing: serviceStatusSchema,
 });
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;

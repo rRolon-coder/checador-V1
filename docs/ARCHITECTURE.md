@@ -15,10 +15,113 @@ Sesión opaca persistida PG, cookie HttpOnly/Secure/SameSite=Lax en prod, regene
 
 La expiración inicial aplicada es de ocho horas de inactividad y se configura con `SESSION_TTL_MS`. El token CSRF sincronizado se conserva en la sesión y se rota al regenerar la sesión después del login o cambio de contraseña. El rate limit persistente usa hashes SHA-256 de la clave de cuenta normalizada y de la IP, sin guardar esos valores en claro. Los contratos Zod compartidos generan también los esquemas publicados en `/api/openapi.json`. El bootstrap recibe la contraseña de forma interactiva o por stdin y se niega a crear otro administrador cuando ya existe uno habilitado. La conexión de aplicación asume `checador_runtime`, un rol `NOLOGIN` de permisos mínimos creado por la migración y configurable mediante `DATABASE_RUNTIME_ROLE`; el propietario o migrador no se usa durante la atención HTTP normal.
 
-## Integridad — protocolo v1 propuesto
-Usar RFC 8785 JCS, UTF-8, SHA-256, Ed25519 (Node crypto sign(null, digestBytes, key)). Payload canónico incluye schemaVersion, installationId, sequence (decimal string), eventId, eventType, employeeId nullable, recordedAt UTC ISO milisegundos, effectiveAt nullable, actor/source, previousHash, references y datos específicos. No incluir hash/signature en payload; sí keyId. Hash hex minúscula; firma base64 estándar. Genesis previousHash = 64 ceros. Evitar floats ambiguos: coordenadas/distancia como strings decimales normalizadas con precisión documentada; validación y cálculo con regla estable. Guardar bytes canónicos exactos (text UTF-8), no reconstruir desde JSONB para verificar. Versionar protocolo y algoritmo de negocio. Pruebas con vectores reproducibles y alteraciones.
+## Integridad — protocolo v1 implementado en fase 2
 
-Append dentro de transacción: bloquear fila chain_head FOR UPDATE, asignar secuencia siguiente sin huecos por rollback, validar estado y versiones bajo bloqueo consistente, canonicalizar, firmar, insertar evento, actualizar head y proyección, commit. Orden de locks uniforme (head antes de jornada/estado para escrituras firmadas); sin llamadas de red en transacción. Fallo de firma aborta. Configuraciones y asignaciones históricas con hash canónico y eventos de cambio firmados propuestos para cubrir cambios sin checadas. Correcciones referencian eventos y no alteran originales. Checkpoint diario firmado con installationId, checkpointSequence, generatedAt, lastEventSequence/hash, previousCheckpointHash, keyId; dominio separado mediante tipo de payload. Crear bajo bloqueo del head, idempotente por fecha local; si se omitió, registrar generación real, no fingir fecha. Rotación manual con historial de claves públicas, huellas, vigencia y revocación; documentar transición y custodiar referencia pública confiable fuera del paquete cuando sea posible. Clave privada Ed25519 montada solo lectura, respaldo separado cifrado. No afirmar invulnerabilidad frente a host comprometido ni reconstrucción con clave.
+### Codificación y valores permitidos
+
+El texto se serializa con RFC 8785 JCS mediante `canonicalize` 5.1.0 y se convierte directamente a bytes UTF-8. No se aplica normalización Unicode: los puntos de código se conservan exactamente y se rechazan sustitutos UTF-16 no emparejados. Los objetos deben ser JSON simples, sin `undefined`, `BigInt`, funciones, prototipos especiales ni claves duplicadas. El protocolo admite `null`, booleanos, cadenas y enteros seguros IEEE-754; rechaza `NaN`, infinitos, `-0`, floats y enteros fuera del rango seguro. Esta restricción adicional evita cantidades ambiguas en datos de negocio.
+
+Secuencias y cantidades de precisión de dominio se representan como cadenas. Una secuencia usa `0|[1-9][0-9]*`. Fechas instantáneas usan UTC ISO 8601 exactamente `YYYY-MM-DDTHH:mm:ss.SSSZ`; fechas locales usan `YYYY-MM-DD`. UUID se escriben en minúsculas. Coordenadas, radios y distancias futuras usarán decimal sin exponente, sin `+`, sin ceros iniciales y sin ceros fraccionarios finales: `0`, `-19.5`, `123.45`; `-0` se normaliza a `0`. El formato criptográfico tiene versión textual `"1"`.
+
+### Payload de evento
+
+El objeto validado contiene exactamente:
+
+```json
+{
+  "payloadType": "INTEGRITY_EVENT_V1",
+  "schemaVersion": "1",
+  "installationId": "uuid",
+  "sequence": "decimal positivo",
+  "eventId": "uuid",
+  "eventType": "MAYUSCULAS_CON_GUION_BAJO",
+  "employeeId": "uuid o null",
+  "recordedAt": "UTC con milisegundos",
+  "effectiveAt": "UTC con milisegundos o null",
+  "actor": { "type": "SYSTEM|USER", "userId": "uuid o null" },
+  "source": "SYSTEM|ADMIN|EMPLOYEE|WHATSAPP|JOB",
+  "previousHash": "64 hex minúsculas",
+  "keyId": "ed25519:<fingerprint>",
+  "references": [{ "type": "TIPO", "id": "identificador", "hash": "64 hex o null" }],
+  "data": {}
+}
+```
+
+`SYSTEM` exige `actor.userId=null`; `USER` exige UUID. `eventHash` y `signature` no forman parte del payload. El primer evento usa 64 ceros como `previousHash`. No se crea un evento genesis ficticio: el primer evento de negocio real recibe secuencia `"1"`.
+
+### Hash y firma
+
+1. Validar el objeto completo.
+2. Obtener el texto JCS y conservarlo literalmente en `canonical_payload`.
+3. Calcular `digest = SHA-256(UTF8(canonical_payload))`.
+4. Guardar `lowercaseHex(digest)` como hash.
+5. Firmar los 32 bytes de `digest` con `crypto.sign(null, digest, privateEd25519Key)`.
+6. Guardar la firma como Base64 estándar con padding.
+
+Nunca se firman los 64 caracteres ASCII del hexadecimal. La clave pública se guarda como PEM SPKI. Su fingerprint es SHA-256 hexadecimal minúsculo de los bytes DER SPKI, y `keyId` es `ed25519:` seguido de ese fingerprint. La clave privada usa PEM PKCS#8, sólo existe en archivo externo protegido y debe montarse `:ro` en contenedores.
+
+### Append y locks
+
+Toda escritura bloquea primero la única fila de `chain_head` con `SELECT ... FOR UPDATE`. Bajo ese lock lee secuencia/hash, comprueba que la clave privada corresponde a una clave pública cuyo último evento de ciclo de vida es `ACTIVATE`, obtiene `clock_timestamp()` de PostgreSQL con precisión de milisegundos, construye, firma e inserta el evento y actualiza la cabecera. La secuencia es `last_sequence + 1`, por lo que un rollback no deja huecos. La API interna permite ejecutar una operación de negocio en el mismo `PoolClient`; cualquier fallo revierte evento, cabecera y negocio. El orden obligatorio futuro es cabecera, luego locks de proyección. No se hacen llamadas de red en la transacción.
+
+Rotación y revocación también bloquean `chain_head`. La rotación inserta la nueva pública, registra `RETIRE` para la anterior y `ACTIVATE` para la nueva en una transacción. El historial tiene una secuencia monotónica propia para resolver empates de reloj. Nunca se actualizan claves ni firmas anteriores. `REVOKE` requiere motivo y expresa una decisión operativa, no invalida retroactivamente las matemáticas de una firma. Sin una clave activa que corresponda al archivo privado, las escrituras y readiness fallan de forma segura.
+
+### Checkpoints y tareas
+
+El payload separado por dominio contiene exactamente:
+
+```json
+{
+  "payloadType": "CHECKPOINT_V1",
+  "protocolVersion": "1",
+  "installationId": "uuid",
+  "checkpointSequence": "decimal positivo",
+  "localDate": "YYYY-MM-DD",
+  "generatedAt": "UTC con milisegundos",
+  "lastEventSequence": "decimal no negativo",
+  "lastEventHash": "64 hex minúsculas",
+  "previousCheckpointHash": "64 hex minúsculas",
+  "keyId": "ed25519:<fingerprint>"
+}
+```
+
+Se aplica el mismo SHA-256/Ed25519. El primer checkpoint usa 64 ceros como hash anterior. `localDate` es única por instalación y la creación bloquea `chain_head`, por lo que snapshot, secuencia e idempotencia son consistentes aun con concurrencia. `generatedAt` siempre es la hora real; un job retrasado conserva su fecha objetivo pero no finge haber sido generado antes.
+
+El scheduler calcula con Temporal la siguiente medianoche de la zona IANA persistida, incluidos cambios DST, y crea por adelantado un job único `daily-checkpoint:<fecha>`. Los jobs usan `FOR UPDATE SKIP LOCKED`, lease de cinco minutos y reintento; un proceso nuevo recupera jobs `PENDING` o `RUNNING` con lease vencido. Los checkpoints y jobs no exponen endpoints.
+
+### Hashes de versiones históricas
+
+El componente mínimo de versionado canonicaliza `{payloadType:"HISTORICAL_VERSION_V1", schemaVersion:"1", versionType, versionId, effectiveFrom, content}`. El SHA-256 del texto resultante es `content_hash`. La futura fila histórica conservará por separado `recorded_at` y vigencia; el evento firmado referenciará `versionId` y `contentHash`, sin duplicar toda la configuración.
+
+### Vectores reproducibles
+
+Se usa la semilla privada del vector 1 de RFC 8032 (`9d61...7f60`). Su clave pública es la del mismo vector y el identificador SPKI de este protocolo es `ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9`.
+
+Evento ficticio canónico:
+
+```text
+{"actor":{"type":"SYSTEM","userId":null},"data":{"message":"prueba"},"effectiveAt":null,"employeeId":null,"eventId":"00000000-0000-4000-8000-000000000002","eventType":"TEST_EVENT","installationId":"00000000-0000-4000-8000-000000000001","keyId":"ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9","payloadType":"INTEGRITY_EVENT_V1","previousHash":"0000000000000000000000000000000000000000000000000000000000000000","recordedAt":"2030-01-01T00:00:00.000Z","references":[],"schemaVersion":"1","sequence":"1","source":"SYSTEM"}
+```
+
+SHA-256: `4c392c6f8432d0b132a959965e5786f4c80100b1c81b528b1a555c65ddfe6598`
+
+Firma Base64: `bU1/nVJuAcXvaqdzKIZTXUsWeGlrVYubj8dOr1qJXWT8Q6CxxWaMYqyIcPYPk5yflM6dv4ANAA8yZHKc74quAg==`
+
+Checkpoint ficticio canónico:
+
+```text
+{"checkpointSequence":"1","generatedAt":"2030-01-02T00:00:00.000Z","installationId":"00000000-0000-4000-8000-000000000001","keyId":"ed25519:06e3fd8fda29bb60ab59557de61edb0aecdb231134be30e75b455f8e1b792fa9","lastEventHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","lastEventSequence":"1","localDate":"2030-01-01","payloadType":"CHECKPOINT_V1","previousCheckpointHash":"0000000000000000000000000000000000000000000000000000000000000000","protocolVersion":"1"}
+```
+
+SHA-256: `bc2aebc42a6006367b244f2d63c505210ba74b67766a5ad1d8ae31e7578b11b2`
+
+Firma Base64: `Sd1rIek+ExZIP7GBbU1jtVT3BswP/CA5xvuqlUhY/OcIFFicZ3VBAtx4em1XrsF+mlh8NysyELnXW2bD6Za6CA==`
+
+Las pruebas incluyen además el vector JCS de RFC 8785, SHA-256 de `abc` y la firma Ed25519 vacía de RFC 8032.
+
+### Límites
+
+JCS y firmas detectan cambios al verificarse, pero no impiden a un administrador privilegiado borrar o reemplazar base, aplicación y claves. Los checkpoints son internos, no timestamp certificado ni anclaje externo. Las firmas no prueban presencia física, exactitud GPS, hora legal ni cumplimiento normativo. La custodia, respaldo cifrado y referencia pública externa de claves siguen siendo controles operativos indispensables.
 
 ## WhatsApp
 Adaptador Meta y fake para pruebas. GET challenge con token; POST verificar X-Hub-Signature-256 sobre bytes raw con comparación constante antes de parsear. Persistir inbox deduplicado por message ID antes de responder HTTP 2xx; worker interno procesa con reintentos, lease y transacciones. Outbox persistente para respuestas, envío fuera de transacción; entrega exactamente una vez no garantizada por red, pero checada sí idempotente. Conversación por teléfono con estado, expiración, nonce/ID de interacción, jornada y movimiento; ubicación asociada a solicitud vigente, rechazar obsoletos. Validar identidad, fecha local, estado, zona, corte y antigüedad. Solicitud de ubicación mediante capacidad soportada por Meta, confirmar API/versiones y políticas antes de producción. No almacenar raw payload más allá de necesidad operativa.
