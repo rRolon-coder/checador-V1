@@ -1,44 +1,145 @@
-import { useEffect, useState } from 'react';
+import type { Role } from '@checador/contracts';
+import { useMutation } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+} from 'react-router-dom';
 
-import { getReadiness } from './api/health';
+import { logout } from './api/auth';
+import { AuthProvider, useAuth } from './auth/AuthContext';
+import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { HomePage } from './pages/HomePage';
+import { LoginPage } from './pages/LoginPage';
+import { AccessDeniedPage, SessionExpiredPage } from './pages/StatusPages';
+import { UserManagementPage } from './pages/UserManagementPage';
 
-type ConnectionState = 'checking' | 'connected' | 'error';
+function LoadingPage() {
+  return (
+    <main className="centered-page">
+      <p role="status">Cargando sesión…</p>
+    </main>
+  );
+}
 
-export function App() {
-  const [connectionState, setConnectionState] =
-    useState<ConnectionState>('checking');
+function PublicRoute({ children }: { children: ReactNode }) {
+  const auth = useAuth();
+  if (auth.isLoading) return <LoadingPage />;
+  return children;
+}
 
-  useEffect(() => {
-    const controller = new AbortController();
+function ProtectedRoute({
+  children,
+  allowPasswordChange = false,
+  roles,
+}: {
+  children: ReactNode;
+  allowPasswordChange?: boolean;
+  roles?: Role[];
+}) {
+  const auth = useAuth();
+  if (auth.isLoading) return <LoadingPage />;
+  if (auth.expired) return <Navigate to="/session-expired" replace />;
+  if (auth.session === null) return <Navigate to="/login" replace />;
+  if (auth.session.user.mustChangePassword && !allowPasswordChange) {
+    return <Navigate to="/change-password" replace />;
+  }
+  if (roles !== undefined && !roles.some(auth.hasRole)) {
+    return <Navigate to="/access-denied" replace />;
+  }
+  return children;
+}
 
-    void getReadiness(controller.signal)
-      .then(() => setConnectionState('connected'))
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) {
-          setConnectionState('error');
-        }
-      });
-
-    return () => controller.abort();
-  }, []);
-
-  const messages: Record<ConnectionState, string> = {
-    checking: 'Comprobando conexión…',
-    connected: 'Frontend, backend y PostgreSQL están conectados.',
-    error: 'No fue posible conectar con el backend y PostgreSQL.',
-  };
+function AuthenticatedLayout() {
+  const auth = useAuth();
+  const mutation = useMutation({
+    mutationFn: () => logout(auth.session!.csrfToken),
+    onSuccess: () => auth.setSession(null),
+  });
 
   return (
-    <main className="page">
-      <section className="card" aria-labelledby="page-title">
-        <p className="eyebrow">Fase 0</p>
-        <h1 id="page-title">Checador</h1>
-        <p>Entorno inicial del sistema de control de asistencia.</p>
-        <p className={`status status--${connectionState}`} role="status">
-          <span aria-hidden="true" className="status__indicator" />
-          {messages[connectionState]}
-        </p>
-      </section>
-    </main>
+    <div className="app-shell">
+      <header className="topbar">
+        <Link className="brand" to="/">
+          Checador
+        </Link>
+        <nav aria-label="Navegación principal">
+          <Link to="/">Inicio</Link>
+          {auth.hasRole('ADMIN') ? <Link to="/admin/users">Cuentas</Link> : null}
+          <Link to="/account/password">Contraseña</Link>
+        </nav>
+        <div className="account-menu">
+          <span>{auth.session?.user.displayName}</span>
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => mutation.mutate()}
+          >
+            Cerrar sesión
+          </button>
+        </div>
+      </header>
+      <main className="app-content">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={
+          <PublicRoute>
+            <LoginPage />
+          </PublicRoute>
+        }
+      />
+      <Route path="/session-expired" element={<SessionExpiredPage />} />
+      <Route path="/access-denied" element={<AccessDeniedPage />} />
+      <Route
+        path="/change-password"
+        element={
+          <ProtectedRoute allowPasswordChange>
+            <ChangePasswordPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        element={
+          <ProtectedRoute>
+            <AuthenticatedLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<HomePage />} />
+        <Route path="account/password" element={<ChangePasswordPage />} />
+        <Route
+          path="admin/users"
+          element={
+            <ProtectedRoute roles={['ADMIN']}>
+              <UserManagementPage />
+            </ProtectedRoute>
+          }
+        />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
   );
 }

@@ -7,9 +7,13 @@ import { createLogger } from './logger.js';
 
 const environment = parseEnvironment(process.env);
 const logger = createLogger(environment.LOG_LEVEL);
-const { pool } = createDatabase(environment.DATABASE_URL);
+const { pool } = createDatabase(
+  environment.DATABASE_URL,
+  environment.DATABASE_RUNTIME_ROLE,
+);
 const app = createApp({
-  database: { query: (text) => pool.query(text) },
+  pool,
+  environment,
   logger,
 });
 

@@ -5,9 +5,10 @@ PostgreSQL, migraciones Drizzle SQL revisadas. UUID para identidades, bigint par
 ## Entidades
 | Tabla | Campos esenciales y restricciones |
 |---|---|
-| users | id, username normalizado UNIQUE, password_hash, enabled, must_change_password, created_at |
+| users | id, username normalizado UNIQUE, display_name, password_hash, enabled, must_change_password, created_at, updated_at |
 | user_roles | user_id, role; PK compuesta; auditor exclusivo mediante servicio transaccional y restricción/trigger |
 | sessions | sid PK, sess json, expire; índice expire; formato connect-pg-simple |
+| auth_rate_limits | scope ACCOUNT/IP, key_hash, attempts, window_started_at, blocked_until; PK(scope,key_hash); estado operativo mutable |
 | employees | id, user_id UNIQUE FK, employee_number UNIQUE, full_name |
 | employee_status_versions | id, employee_id, status, reason, effective_from, suspension_end_date nullable, recorded_at, actor_id, content_hash; historial append-only |
 | employee_phone_versions | id, employee_id, phone_e164, action BIND/UNBIND, effective_from, actor_id, content_hash |
@@ -50,3 +51,7 @@ users 1—N roles; users 0—1 employees; employees 1—N estados, teléfonos, a
 
 ## Migraciones y recuperación
 Crear esquema base, roles y grants; bootstrap instalación y clave pública; migraciones aditivas preferidas. Nunca reserializar payload firmado histórico. Backups externos cifrados de BD y respaldo separado de claves; probar restore y reconstrucción de proyecciones. Documentar pérdida de eventos tras restore, no ocultarla. Política de conservación legal pendiente; sin purgas automáticas de evidencia.
+
+## Implementación de fase 1
+
+La migración `0000_exotic_randall_flagg.sql` implementa `users`, `user_roles`, `sessions`, `activity_logs` y `auth_rate_limits`. También crea los grupos `NOLOGIN` `checador_migrator` y `checador_runtime`; la conexión del backend asume el segundo y sólo recibe privilegios sobre las operaciones necesarias. La exclusividad concurrente de AUDITOR se refuerza mediante trigger y lock advisory por usuario. `activity_logs` rechaza UPDATE, DELETE y TRUNCATE mediante triggers, y el rol runtime carece además de esos privilegios. La aplicación serializa cambios administrativos con un lock advisory global y comprueba dentro de la transacción que permanezca al menos un ADMIN habilitado. `auth_rate_limits` y `sessions` son estado operativo mutable; no forman parte de la evidencia histórica.

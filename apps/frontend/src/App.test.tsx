@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 
 import { render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './App';
@@ -10,25 +11,28 @@ afterEach(() => {
 });
 
 describe('App', () => {
-  it('muestra que la comunicación está disponible', async () => {
+  it('muestra el inicio de sesión cuando no existe una sesión activa', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
-          status: 'ok',
-          service: 'backend',
-          database: 'ok',
-          timestamp: '2026-01-01T00:00:00.000Z',
+          code: 'AUTH_REQUIRED',
+          message: 'Debes iniciar sesión.',
+          requestId: 'test-request',
         }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
+        { status: 401, headers: { 'Content-Type': 'application/json' } },
       ),
     );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
 
-    render(<App />);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>,
+    );
 
-    expect(
-      await screen.findByText(
-        'Frontend, backend y PostgreSQL están conectados.',
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Checador' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeInTheDocument();
   });
 });

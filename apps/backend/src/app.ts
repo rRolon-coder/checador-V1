@@ -4,20 +4,45 @@ import {
 } from '@checador/contracts';
 import express from 'express';
 import type { Logger } from 'pino';
+import type { Pool } from 'pg';
+
+import type { Environment } from './config/env.js';
+import { createAuthRouter } from './modules/auth/auth-routes.js';
+import { AuthService } from './modules/auth/auth-service.js';
+import { createUserRouter } from './modules/users/user-routes.js';
+import { UserService } from './modules/users/user-service.js';
+import { openApiDocument } from './openapi.js';
+import { ApiError, errorHandler } from './shared/errors.js';
+import { requestContext } from './shared/request-context.js';
+import { createSessionMiddleware } from './shared/session.js';
 
 export interface HealthDatabase {
   query: (text: string) => Promise<unknown>;
 }
 
 interface AppDependencies {
-  database: HealthDatabase;
+  pool: Pool;
+  healthDatabase?: HealthDatabase;
+  environment: Environment;
   logger: Logger;
 }
 
-export function createApp({ database, logger }: AppDependencies) {
+export function createApp({
+  pool,
+  healthDatabase = pool,
+  environment,
+  logger,
+}: AppDependencies) {
   const app = express();
+  const users = new UserService(pool);
+  const auth = new AuthService(pool, environment);
 
   app.disable('x-powered-by');
+  if (environment.TRUST_PROXY_HOPS > 0) {
+    app.set('trust proxy', environment.TRUST_PROXY_HOPS);
+  }
+  app.use(requestContext(logger));
+  app.use(createSessionMiddleware(pool, environment));
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/api/health/live', (_request, response) => {
@@ -32,7 +57,7 @@ export function createApp({ database, logger }: AppDependencies) {
 
   app.get('/api/health/ready', async (_request, response) => {
     try {
-      await database.query('select 1');
+      await healthDatabase.query('select 1');
       response.json(
         readinessResponseSchema.parse({
           status: 'ok',
@@ -53,6 +78,18 @@ export function createApp({ database, logger }: AppDependencies) {
       );
     }
   });
+
+  app.get('/api/openapi.json', (_request, response) => {
+    response.json(openApiDocument);
+  });
+
+  app.use('/api/auth', createAuthRouter(auth, users));
+  app.use('/api/users', createUserRouter(users));
+
+  app.use((_request, _response, next) => {
+    next(new ApiError(404, 'NOT_FOUND', 'El recurso solicitado no existe.'));
+  });
+  app.use(errorHandler);
 
   return app;
 }
