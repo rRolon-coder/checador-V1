@@ -9,8 +9,18 @@ import type { Pool } from 'pg';
 import type { Environment } from './config/env.js';
 import { createAuthRouter } from './modules/auth/auth-routes.js';
 import { AuthService } from './modules/auth/auth-service.js';
+import { createEmployeeRouter } from './modules/employees/employee-routes.js';
+import { EmployeeService } from './modules/employees/employee-service.js';
+import { FileSigningKeyProvider } from './modules/integrity/crypto.js';
+import { IntegrityEventService } from './modules/integrity/event-service.js';
+import { createScheduleRouter } from './modules/schedules/schedule-routes.js';
+import { ScheduleService } from './modules/schedules/schedule-service.js';
+import { createSettingsRouter } from './modules/settings/settings-routes.js';
+import { SettingsService } from './modules/settings/settings-service.js';
 import { createUserRouter } from './modules/users/user-routes.js';
 import { UserService } from './modules/users/user-service.js';
+import { createZoneRouter } from './modules/zones/zone-routes.js';
+import { ZoneService } from './modules/zones/zone-service.js';
 import { openApiDocument } from './openapi.js';
 import { ApiError, errorHandler } from './shared/errors.js';
 import { requestContext } from './shared/request-context.js';
@@ -30,6 +40,7 @@ interface AppDependencies {
   integrityHealth?: IntegrityHealth;
   environment: Environment;
   logger: Logger;
+  integrityEvents?: IntegrityEventService;
 }
 
 export function createApp({
@@ -38,10 +49,19 @@ export function createApp({
   integrityHealth,
   environment,
   logger,
+  integrityEvents,
 }: AppDependencies) {
   const app = express();
   const users = new UserService(pool);
   const auth = new AuthService(pool, environment);
+  const events = integrityEvents ?? new IntegrityEventService(
+    pool,
+    new FileSigningKeyProvider(environment.SIGNING_PRIVATE_KEY_PATH),
+  );
+  const employees = new EmployeeService(pool, events);
+  const schedules = new ScheduleService(pool, events);
+  const zones = new ZoneService(pool, events);
+  const settings = new SettingsService(pool, events);
 
   app.disable('x-powered-by');
   if (environment.TRUST_PROXY_HOPS > 0) {
@@ -111,6 +131,10 @@ export function createApp({
 
   app.use('/api/auth', createAuthRouter(auth, users));
   app.use('/api/users', createUserRouter(users));
+  app.use('/api/employees', createEmployeeRouter(users, employees, schedules, zones));
+  app.use('/api/schedules', createScheduleRouter(users, schedules));
+  app.use('/api/zones', createZoneRouter(users, zones));
+  app.use('/api/settings', createSettingsRouter(users, settings));
 
   app.use((_request, _response, next) => {
     next(new ApiError(404, 'NOT_FOUND', 'El recurso solicitado no existe.'));

@@ -16,6 +16,7 @@
     "test": "vitest run src",
     "test:integration": "vitest run integration",
     "test:integrity": "vitest run integration/integrity.integration.test.ts",
+    "test:phase3": "vitest run integration/phase3.integration.test.ts",
     "test:coverage": "vitest run src --coverage",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts"
@@ -30,6 +31,7 @@
     "drizzle-orm": "0.45.4",
     "express": "5.2.1",
     "express-session": "1.19.0",
+    "libphonenumber-js": "^1.12.31",
     "pg": "8.16.3",
     "pino": "10.1.0",
     "zod": "4.6.7"

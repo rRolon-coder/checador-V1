@@ -22,6 +22,20 @@
       "when": 1796918342831,
       "tag": "0002_right_phalanx",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796923387603,
+      "tag": "0003_handy_hannibal_king",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796924055688,
+      "tag": "0004_perpetual_azazel",
+      "breakpoints": true
     }
   ]
 }

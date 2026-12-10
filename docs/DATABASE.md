@@ -73,3 +73,30 @@ Roles PostgreSQL:
 La primera migración necesita una cuenta de aprovisionamiento con `CREATEROLE` para crear estos grupos. En producción se crean cuentas LOGIN distintas y se concede únicamente el grupo correspondiente; no se reutiliza el LOGIN migrador en `DATABASE_URL` del proceso HTTP. Desarrollo usa el usuario propietario de Compose para aplicar migraciones, pero el proceso cambia inmediatamente a runtime. Las pruebas consultan `current_user`, `rolsuper` y `relowner` para comprobar esta separación.
 
 La protección no cubre a un superusuario, al administrador del host ni a quien pueda sustituir migraciones, binarios o la clave privada. Los triggers son defensa adicional y no sustituyen backups, custodia externa de claves ni revisión de privilegios.
+
+## Implementación backend de fase 3
+
+Las migraciones `0003_handy_hannibal_king.sql` y
+`0004_perpetual_azazel.sql` implementan trabajadores, estados, teléfonos,
+horarios, asignaciones, zonas y settings. Las identidades estables (`employees`,
+`schedules`, `zones`) permanecen separadas de sus versiones. Todas las versiones
+conservan el contenido JSON, su serialización JCS exacta, `content_hash`, instante
+de registro, vigencia, actor nullable para operaciones `SYSTEM` y el `event_id`
+firmado que las originó.
+
+Las tablas históricas y sus siete días de horario rechazan `UPDATE`, `DELETE` y
+`TRUNCATE` mediante triggers. El runtime sólo puede insertar historia.
+`active_phone_bindings` es una proyección mutable que aplica unicidad concurrente
+tanto por trabajador como por E.164. Las restricciones únicas de identidad y
+vigencia impiden dos estados o configuraciones ambiguas para el mismo instante o
+fecha.
+
+`EMPLOYEE_REACTIVATION` amplía los jobs persistentes. Su payload referencia la
+versión de suspensión esperada; antes de reactivar se bloquea el trabajador y se
+comprueba que esa versión continúe vigente. Un cambio administrativo posterior
+convierte el job en obsoleto y se completa sin crear otra versión.
+
+Los roles propietarios y migradores reciben los nuevos objetos; `checador_runtime`
+puede actualizar `employees` y la proyección telefónica, pero no alterar catálogos
+históricos. Estas restricciones no protegen frente a un superusuario o administrador
+del host.

@@ -13,6 +13,7 @@ amplía alcance.
 | 0 | Implementada | Workspaces, TypeScript, Express, React/Vite, PostgreSQL, Drizzle, pruebas y entorno local. |
 | 1 | Implementada | Autenticación, sesiones, roles, administración de cuentas, contratos y UI inicial. |
 | 2 | Implementada | JCS/SHA-256/Ed25519, cadena global, claves, checkpoints, jobs y versionado mínimo. |
+| 3 backend | Implementada | API de trabajadores, estados, teléfonos, horarios, zonas, settings, historia firmada y reactivaciones. Frontend pendiente. |
 
 ## Flujo común Contract First
 

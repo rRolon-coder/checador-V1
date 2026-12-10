@@ -186,6 +186,31 @@ Las pruebas incluyen además el vector JCS de RFC 8785, SHA-256 de `abc` y la fi
 
 JCS y firmas detectan cambios al verificarse, pero no impiden a un administrador privilegiado borrar o reemplazar base, aplicación y claves. Los checkpoints son internos, no timestamp certificado ni anclaje externo. Las firmas no prueban presencia física, exactitud GPS, hora legal ni cumplimiento normativo. La custodia, respaldo cifrado y referencia pública externa de claves siguen siendo controles operativos indispensables.
 
+## Trabajadores y configuración histórica — fase 3 backend
+
+Los módulos `employees`, `schedules`, `zones` y `settings` usan contratos Zod
+compartidos y rutas autenticadas. ADMIN lee y modifica; AUDITOR sólo lee; EMPLOYEE
+no accede a catálogos administrativos. Cada mutación protegida calcula primero el
+hash `HISTORICAL_VERSION_V1`, agrega un evento a la cadena y escribe versión,
+proyección y actividad dentro de la misma transacción.
+
+Las configuraciones laborales iniciales pueden entrar en vigor en la fecha local
+actual. Versiones y reasignaciones posteriores de horario, tolerancias y cierre se
+programan para el día local siguiente. Teléfonos, estados, zonas y autorizaciones
+geográficas son inmediatos. Las fechas locales se resuelven con la zona IANA de la
+instalación; no dependen de `TZ` del host.
+
+Teléfonos se interpretan inicialmente con país MX si no incluyen prefijo y se
+normalizan con `libphonenumber-js` a E.164. Las coordenadas y radios llegan como
+decimales canónicos, se almacenan como `numeric` y se normalizan de nuevo al salir.
+Haversine usa radio terrestre medio IUGG `6371008.8 m`; una distancia calculada
+`<= radio` pertenece a la zona, sin tolerancia adicional.
+
+La configuración inicial se crea una vez mediante una mutación ADMIN firmada:
+entrada tardía 10 min, salida anticipada 10 min, gracia de cierre 120 min,
+conversación 900 s y recepción retrasada 300 s. Son decisiones iniciales de
+implementación configurables, no conclusiones legales.
+
 ## WhatsApp
 Adaptador Meta y fake para pruebas. GET challenge con token; POST verificar X-Hub-Signature-256 sobre bytes raw con comparación constante antes de parsear. Persistir inbox deduplicado por message ID antes de responder HTTP 2xx; worker interno procesa con reintentos, lease y transacciones. Outbox persistente para respuestas, envío fuera de transacción; entrega exactamente una vez no garantizada por red, pero checada sí idempotente. Conversación por teléfono con estado, expiración, nonce/ID de interacción, jornada y movimiento; ubicación asociada a solicitud vigente, rechazar obsoletos. Validar identidad, fecha local, estado, zona, corte y antigüedad. Solicitud de ubicación mediante capacidad soportada por Meta, confirmar API/versiones y políticas antes de producción. No almacenar raw payload más allá de necesidad operativa.
 

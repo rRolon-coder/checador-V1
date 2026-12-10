@@ -19,6 +19,8 @@ const environment: Environment = {
   SIGNING_PRIVATE_KEY_PATH: './invalid-test-key.pem',
   CHECKPOINT_SCHEDULER_ENABLED: false,
   CHECKPOINT_POLL_INTERVAL_MS: 60_000,
+  JOB_SCHEDULER_ENABLED: false,
+  JOB_POLL_INTERVAL_MS: 60_000,
   SESSION_SECRET: 'test-session-secret-with-at-least-32-characters',
   SESSION_TTL_MS: 28_800_000,
   SESSION_COOKIE_NAME: 'checador.sid',
@@ -106,5 +108,16 @@ describe('health checks', () => {
       signing: 'error',
     });
     expect(JSON.stringify(response.body)).not.toContain('private path detail');
+  });
+});
+
+describe('phase 3 authorization boundaries',()=>{
+  it('denies anonymous access to every new catalog',async()=>{
+    const app=createApp({pool,environment,logger});
+    for(const path of ['/api/employees','/api/schedules','/api/zones','/api/settings/current']){
+      const response=await request(app).get(path);
+      expect(response.status).toBe(401);
+      expect(response.body).toMatchObject({code:'AUTH_REQUIRED'});
+    }
   });
 });
