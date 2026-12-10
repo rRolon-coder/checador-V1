@@ -43,6 +43,13 @@
       "when": 1796926256232,
       "tag": "0005_living_beyonder",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796931413981,
+      "tag": "0006_solid_pride",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,10 @@ import { createUserRouter } from './modules/users/user-routes.js';
 import { UserService } from './modules/users/user-service.js';
 import { createZoneRouter } from './modules/zones/zone-routes.js';
 import { ZoneService } from './modules/zones/zone-service.js';
+import { createWhatsAppProvider } from './modules/whatsapp/provider-factory.js';
+import type { WhatsAppProvider } from './modules/whatsapp/whatsapp-provider.js';
+import { createWhatsAppWebhookRouter } from './modules/whatsapp/whatsapp-webhook-routes.js';
+import { WhatsAppWebhookService } from './modules/whatsapp/webhook-service.js';
 import { openApiDocument } from './openapi.js';
 import { ApiError, errorHandler } from './shared/errors.js';
 import { requestContext } from './shared/request-context.js';
@@ -43,6 +47,7 @@ interface AppDependencies {
   environment: Environment;
   logger: Logger;
   integrityEvents?: IntegrityEventService;
+  whatsappProvider?: WhatsAppProvider;
 }
 
 export function createApp({
@@ -52,6 +57,7 @@ export function createApp({
   environment,
   logger,
   integrityEvents,
+  whatsappProvider,
 }: AppDependencies) {
   const app = express();
   const users = new UserService(pool);
@@ -65,12 +71,15 @@ export function createApp({
   const zones = new ZoneService(pool, events);
   const settings = new SettingsService(pool, events);
   const attendance = new AttendanceService(pool, events);
+  const provider = whatsappProvider ?? createWhatsAppProvider(environment);
+  const webhooks = new WhatsAppWebhookService(pool);
 
   app.disable('x-powered-by');
   if (environment.TRUST_PROXY_HOPS > 0) {
     app.set('trust proxy', environment.TRUST_PROXY_HOPS);
   }
   app.use(requestContext(logger));
+  app.use('/api/webhooks/whatsapp', createWhatsAppWebhookRouter(environment, provider, webhooks));
   app.use(createSessionMiddleware(pool, environment));
   app.use(express.json({ limit: '100kb' }));
 

@@ -63,6 +63,27 @@ WhatsApp. El job `ATTENDANCE_AUTO_CLOSE` es único por jornada, usa lease y marc
 jornada `INCOMPLETE` en el corte sin insertar un movimiento ficticio. El cierre
 conserva por separado su instante efectivo y el instante real firmado de ejecución.
 
+## Implementación de WhatsApp — fase 5
+
+La migración `0006_solid_pride.sql` añade `whatsapp_conversations`,
+`whatsapp_inbox` y `whatsapp_outbox`, además de los tipos de estado y los kinds
+`WHATSAPP_INBOX`/`WHATSAPP_OUTBOX` de jobs. Inbox usa el identificador externo como
+clave primaria. Outbox usa `dedup_key` única y conserva por separado el ID y estado
+reportados por el proveedor.
+
+`whatsapp_conversations` referencia al trabajador y restringe combinaciones
+incompatibles de estado, movimiento y motivo. Los teléfonos se validan en formato
+E.164. Índices por vencimiento, remitente y próximo intento soportan recuperación y
+procesamiento concurrente. Las tres tablas son estado operativo mutable: runtime
+puede seleccionar, insertar y actualizar, pero no borrar ni truncar. El contenido
+raw del webhook no se conserva; inbox guarda sólo el mensaje normalizado necesario
+para procesarlo.
+
+El registro de asistencia continúa siendo la evidencia append-only. Inbox, outbox y
+conversación son infraestructura recuperable y no sustituyen al evento firmado. Un
+mensaje repetido no crea otro inbox ni otro job, y la clave de idempotencia del
+movimiento impide duplicar una checada aunque se repita el procesamiento.
+
 ## Migraciones y recuperación
 Crear esquema base, roles y grants; bootstrap instalación y clave pública; migraciones aditivas preferidas. Nunca reserializar payload firmado histórico. Backups externos cifrados de BD y respaldo separado de claves; probar restore y reconstrucción de proyecciones. Documentar pérdida de eventos tras restore, no ocultarla. Política de conservación legal pendiente; sin purgas automáticas de evidencia.
 

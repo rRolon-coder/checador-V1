@@ -69,6 +69,10 @@ frontend continúa como entregable independiente.
 
 ### Fase 5 — WhatsApp
 
+Estado backend: implementada con proveedor fake comprobado y adaptador Meta probado
+con transporte HTTP simulado. La conexión contra una cuenta real de Meta queda como
+validación operativa previa a producción.
+
 - **Backend:** adaptador fake y Meta, firma del webhook, inbox/outbox, conversación,
   deduplicación, reintentos y confirmación sólo después del commit.
 - **Contratos públicos:** sólo configuración/estado administrativo que realmente se

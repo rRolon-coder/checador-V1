@@ -1,6 +1,6 @@
 # Checador
 
-Backend implementado hasta la fase 3 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones laborales versionadas y un núcleo interno de evidencia con JCS, SHA-256, Ed25519, cadena global y checkpoints persistentes. Todavía no incluye jornadas, movimientos de asistencia ni integración con Meta.
+Backend implementado hasta la fase 5 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones versionadas, jornadas, movimientos y una integración desacoplada con WhatsApp Cloud API. El núcleo de evidencia utiliza JCS, SHA-256, Ed25519, una cadena global y checkpoints persistentes. El proveedor fake permite desarrollo sin credenciales externas; la conexión real con Meta requiere configuración propia y no se activa por defecto.
 
 ## Requisitos
 
@@ -18,7 +18,7 @@ Las versiones de dependencias quedan fijadas por `package-lock.json`. PostgreSQL
    Copy-Item apps/backend/.env.example apps/backend/.env
    ```
 
-2. Sustituir `replace-with-a-local-password` por la misma contraseña local en ambos archivos y reemplazar `SESSION_SECRET` por al menos 32 caracteres aleatorios. Los archivos `.env` están excluidos de Git.
+2. Sustituir `replace-with-a-local-password` por la misma contraseña local en ambos archivos y reemplazar `SESSION_SECRET` por al menos 32 caracteres aleatorios. Los archivos `.env` están excluidos de Git. Para desarrollo se mantiene `WHATSAPP_PROVIDER=fake`; los placeholders de Meta no se utilizan. No guardar credenciales reales en archivos versionados.
 3. Instalar las dependencias:
 
    ```powershell
@@ -124,6 +124,58 @@ retrasada. El contrato completo y los ejemplos están en `/api/openapi.json`.
 `JOB_POLL_INTERVAL_MS` su frecuencia de consulta. Los jobs vencidos se recuperan
 después de reiniciar.
 
+## Motor de asistencia y WhatsApp
+
+Los movimientos ordinarios (`CHECK_IN`, `TEMPORARY_EXIT`, `TEMPORARY_RETURN` y
+`CHECK_OUT`) se registran únicamente mediante el servicio interno de asistencia;
+no existe un endpoint web para crear checadas. Las consultas autenticadas están
+documentadas en OpenAPI bajo `/api/attendance`.
+
+La integración de fase 5 expone solamente el webhook técnico:
+
+| Método y ruta | Uso |
+|---|---|
+| `GET /api/webhooks/whatsapp` | Challenge de suscripción de Meta mediante verify token. |
+| `POST /api/webhooks/whatsapp` | Recepción firmada de mensajes y estados de entrega. |
+
+El POST valida `X-Hub-Signature-256` sobre el cuerpo original, persiste primero en
+el inbox y responde después. Los workers procesan inbox y outbox con leases,
+reintentos e idempotencia por identificador externo. Una confirmación fallida no
+revierte un movimiento ya confirmado con su evento firmado.
+
+### Probar con el proveedor fake
+
+1. Mantener `WHATSAPP_PROVIDER=fake`, definir valores locales para
+   `WHATSAPP_APP_SECRET` y `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, y aplicar migraciones.
+2. Preparar trabajador, teléfono, horario, zona y configuraciones vigentes.
+3. Ejecutar la prueba integral aislada (la URL debe terminar en `_test`):
+
+   ```powershell
+   $env:TEST_PHASE5_DATABASE_URL='postgresql://<test-user>:<test-password>@127.0.0.1:5432/checador_phase5_test'
+   npm run test:phase5
+   ```
+
+La suite construye webhooks Meta firmados localmente y comprueba conversación,
+ubicación, deduplicación, caducidad, mensajes retrasados y recuperación. No se
+publicó un endpoint de simulación y el proveedor fake no realiza llamadas de red.
+
+### Conectar WhatsApp Cloud API
+
+1. Configurar `WHATSAPP_PROVIDER=meta`, la versión vigente en
+   `WHATSAPP_GRAPH_API_VERSION`, `WHATSAPP_PHONE_NUMBER_ID`,
+   `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET` y un
+   `WHATSAPP_WEBHOOK_VERIFY_TOKEN` aleatorio.
+2. Exponer por HTTPS `https://<host>/api/webhooks/whatsapp` y registrarla como URL
+   de callback en Meta.
+3. Suscribir las notificaciones de mensajes y confirmar que el challenge responde.
+4. Reiniciar el backend. En producción, el arranque falla si falta una credencial
+   requerida para el proveedor Meta.
+
+La ventana de conversación se limita a respuestas iniciadas por el usuario. Esta
+fase no implementa campañas, mensajes proactivos ni plantillas comerciales. La
+integración real debe validarse en una cuenta de prueba de Meta antes de producción;
+el repositorio prueba el adaptador Meta con HTTP simulado.
+
 ## Health checks
 
 - `GET /api/health/live`: confirma que el proceso HTTP responde; no depende de PostgreSQL.
@@ -186,6 +238,8 @@ Invoke-RestMethod http://127.0.0.1:3000/api/health/ready
 | `npm run test:integration` | Ejecuta autenticación contra PostgreSQL real indicado por `TEST_DATABASE_URL`. |
 | `npm run test:integrity` | Ejecuta criptografía, concurrencia y permisos contra `TEST_INTEGRITY_DATABASE_URL`. |
 | `npm run test:phase3` | Ejecuta trabajadores, versionado, concurrencia y permisos contra `TEST_PHASE3_DATABASE_URL`. |
+| `npm run test:phase4` | Ejecuta el motor de asistencia contra `TEST_PHASE4_DATABASE_URL`. |
+| `npm run test:phase5` | Ejecuta WhatsApp fake, webhook, inbox/outbox y conversación contra `TEST_PHASE5_DATABASE_URL`. |
 | `npm run test:coverage` | Ejecuta pruebas de aplicaciones con cobertura. |
 | `npm run db:generate` | Genera una migración revisable a partir del esquema Drizzle. |
 | `npm run db:migrate` | Aplica migraciones pendientes a la URL configurada. |

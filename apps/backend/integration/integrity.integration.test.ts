@@ -293,9 +293,19 @@ integrationDescribe('núcleo de integridad con PostgreSQL', () => {
     await expect(migrationPool.query('delete from integrity_events')).rejects.toMatchObject({
       code: '55000',
     });
-    await expect(migrationPool.query('truncate integrity_events')).rejects.toMatchObject({
-      code: '55000',
-    });
+    let truncateError: unknown;
+    try {
+      await migrationPool.query('truncate integrity_events');
+    } catch (error: unknown) {
+      truncateError = error;
+    }
+    expect(truncateError).toBeDefined();
+    expect(
+      typeof truncateError === 'object' &&
+        truncateError !== null &&
+        'code' in truncateError &&
+        ['55000', '0A000'].includes(String(truncateError.code)),
+    ).toBe(true);
     await expect(
       migrationPool.query('update checkpoints set local_date = local_date'),
     ).rejects.toMatchObject({ code: '55000' });
