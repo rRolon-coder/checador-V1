@@ -1,0 +1,10 @@
+.admin-header { height: var(--admin-header-height); background: var(--on-time-surface); display: flex; align-items: center; justify-content: space-between; padding: 0 28px; gap: 12px; }
+.admin-header .admin-header-action { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border-radius: 3px; background: transparent; color: var(--admin-heading); font-size: 12px; font-weight: 500; }
+.admin-header .admin-header-action:hover { background: #f1f8ff; }
+.admin-header #admin-menu-toggle:hover { background: transparent; }
+.admin-header-welcome { color: var(--admin-heading); font-weight: 500; }
+@media (max-width: 599px) {
+  .admin-header { padding-inline: 16px; gap: 8px; }
+  .admin-header-welcome { font-size: 10px; }
+  .admin-header .admin-header-action { font-size: 11px; gap: 5px; }
+}

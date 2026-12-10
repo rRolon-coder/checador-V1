@@ -8,6 +8,7 @@ import {
   Outlet,
   Route,
   Routes,
+  useLocation,
 } from 'react-router-dom';
 
 import { logout } from './api/auth';
@@ -17,6 +18,7 @@ import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { AccessDeniedPage, SessionExpiredPage } from './pages/StatusPages';
 import { UserManagementPage } from './pages/UserManagementPage';
+import { AdminDashboardLayout } from './components/admin/AdminDashboardLayout';
 
 function LoadingPage() {
   return (
@@ -56,10 +58,15 @@ function ProtectedRoute({
 
 function AuthenticatedLayout() {
   const auth = useAuth();
+  const location = useLocation();
   const mutation = useMutation({
     mutationFn: () => logout(auth.session!.csrfToken),
     onSuccess: () => auth.setSession(null),
   });
+
+  if (auth.hasRole('ADMIN') && location.pathname === '/') {
+    return <AdminDashboardLayout><Outlet /></AdminDashboardLayout>;
+  }
 
   return (
     <div className="app-shell">

@@ -1,7 +1,9 @@
 import { useAuth } from '../auth/AuthContext';
+import { AdminDashboardPage } from './AdminDashboardPage';
 
 export function HomePage() {
   const { session } = useAuth();
+  if (session?.user.roles.includes('ADMIN')) return <AdminDashboardPage />;
   return (
     <section className="panel">
       <p className="eyebrow">Sesión activa</p>

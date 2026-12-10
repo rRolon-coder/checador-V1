@@ -1,0 +1,16 @@
+.admin-panel { padding: 20px 30px; background: var(--on-time-surface); min-height: 482px; }
+.admin-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; min-height: 30px; }
+.admin-panel-pagination { display: flex; align-items: center; gap: 4px; color: var(--admin-heading); }
+.admin-panel-pagination button { display: grid; place-items: center; background: transparent; padding: 5px; border-radius: 3px; }
+.admin-panel-pagination button:hover { background: transparent; }
+.admin-chevron-previous { transform: rotate(180deg); }
+.admin-panel--activity { padding: 20px 0; background: transparent; min-height: 0; }
+.admin-panel-body { min-width: 0; }
+.admin-panel-empty { padding: 20px 14px; border-radius: var(--admin-radius); background: white; box-shadow: var(--admin-shadow); color: var(--admin-muted); font-size: 12px; }
+.admin-panel-empty p + p { margin-top: 8px; }
+@media (max-width: 599px) {
+  .admin-panel { min-height: 240px; padding: 16px; }
+  .admin-panel--activity { min-height: 0; padding: 16px 0; }
+  .admin-panel h2 { font-size: 14px; }
+  .admin-panel-pagination button { min-width: 32px; min-height: 36px; }
+}

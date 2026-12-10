@@ -167,7 +167,13 @@ traducible de `message`.
 - Layout autenticado y navegación básica según roles.
 - Gestión ADMIN de cuentas y roles.
 - Pantallas de acceso denegado y sesión expirada.
-- Página inicial de sesión sin dashboards funcionales.
+- Dashboard visual exclusivo ADMIN en `/`, con menú lateral responsive y selección
+  local de filtros. Conserva el enlace a cuentas y logout real. El menú muestra
+  el nombre visible de la sesión debajo del rol; no incluye cambio de contraseña.
+  Los otros roles conservan su página inicial de sesión.
+- El dashboard todavía no consulta asistencia: muestra cantidades desconocidas (`—`)
+  y avisos de disponibilidad pendiente, sin colaboradores ni movimientos simulados.
+  Actualizar, paginación, historial y configuración permanecen deshabilitados.
 
 ## Funcionalidad pendiente
 
@@ -175,7 +181,8 @@ traducible de `message`.
 - Horarios, zonas y settings administrativos (fase 3).
 - Historial de asistencia y supervisión (fases 4 y 6).
 - Configuración/diagnóstico WhatsApp (fase 5).
-- Dashboard, PDF/Excel y filtros (fase 7).
+- Integración de métricas, filtros, paginación y actualización del dashboard;
+  PDF/Excel (fase 7). La selección visual no filtra datos hasta acordar la API.
 - Extracción de evidencia para auditor (fase 8).
 
 No crear páginas o datos reales para módulos pendientes antes de acordar contratos.
