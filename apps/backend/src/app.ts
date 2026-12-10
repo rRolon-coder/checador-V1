@@ -7,6 +7,8 @@ import type { Logger } from 'pino';
 import type { Pool } from 'pg';
 
 import type { Environment } from './config/env.js';
+import { createAttendanceRouter } from './modules/attendance/attendance-routes.js';
+import { AttendanceService } from './modules/attendance/attendance-service.js';
 import { createAuthRouter } from './modules/auth/auth-routes.js';
 import { AuthService } from './modules/auth/auth-service.js';
 import { createEmployeeRouter } from './modules/employees/employee-routes.js';
@@ -62,6 +64,7 @@ export function createApp({
   const schedules = new ScheduleService(pool, events);
   const zones = new ZoneService(pool, events);
   const settings = new SettingsService(pool, events);
+  const attendance = new AttendanceService(pool, events);
 
   app.disable('x-powered-by');
   if (environment.TRUST_PROXY_HOPS > 0) {
@@ -135,6 +138,7 @@ export function createApp({
   app.use('/api/schedules', createScheduleRouter(users, schedules));
   app.use('/api/zones', createZoneRouter(users, zones));
   app.use('/api/settings', createSettingsRouter(users, settings));
+  app.use('/api/attendance', createAttendanceRouter(users, attendance));
 
   app.use((_request, _response, next) => {
     next(new ApiError(404, 'NOT_FOUND', 'El recurso solicitado no existe.'));

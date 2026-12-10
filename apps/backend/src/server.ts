@@ -5,6 +5,7 @@ import { getRuntimeDatabaseUrl, parseEnvironment } from './config/env.js';
 import { createDatabase } from './db/client.js';
 import { createLogger } from './logger.js';
 import { CheckpointScheduler } from './modules/jobs/checkpoint-scheduler.js';
+import { AttendanceAutoCloseScheduler } from './modules/jobs/attendance-auto-close-scheduler.js';
 import { EmployeeReactivationScheduler } from './modules/jobs/employee-reactivation-scheduler.js';
 import { CheckpointService } from './modules/integrity/checkpoint-service.js';
 import { FileSigningKeyProvider } from './modules/integrity/crypto.js';
@@ -29,6 +30,7 @@ const scheduler = new CheckpointScheduler(
   environment.CHECKPOINT_POLL_INTERVAL_MS,
 );
 const reactivationScheduler = new EmployeeReactivationScheduler(pool,events,logger,environment.JOB_POLL_INTERVAL_MS);
+const attendanceCloseScheduler = new AttendanceAutoCloseScheduler(pool,events,logger,environment.JOB_POLL_INTERVAL_MS);
 const app = createApp({
   pool,
   environment,
@@ -44,12 +46,13 @@ const server = app.listen(environment.PORT, environment.HOST, () => {
   );
 });
 if (environment.CHECKPOINT_SCHEDULER_ENABLED) scheduler.start();
-if (environment.JOB_SCHEDULER_ENABLED) reactivationScheduler.start();
+if (environment.JOB_SCHEDULER_ENABLED) { reactivationScheduler.start(); attendanceCloseScheduler.start(); }
 
 function shutdown(signal: NodeJS.Signals) {
   logger.info({ signal }, 'Cerrando backend');
   scheduler.stop();
   reactivationScheduler.stop();
+  attendanceCloseScheduler.stop();
   server.close(() => {
     void pool.end().then(() => {
       process.exitCode = 0;

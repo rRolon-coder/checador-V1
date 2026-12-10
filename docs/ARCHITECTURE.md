@@ -211,6 +211,24 @@ entrada tardía 10 min, salida anticipada 10 min, gracia de cierre 120 min,
 conversación 900 s y recepción retrasada 300 s. Son decisiones iniciales de
 implementación configurables, no conclusiones legales.
 
+## Motor de asistencia — fase 4 backend
+
+`AttendanceService` es el único punto interno de registro ordinario. No existe una
+ruta HTTP web para checar. El servicio resuelve fecha y horario en la zona IANA de
+la instalación, valida transición, estado laboral, geocerca y versión autorizada,
+normaliza coordenadas y distancia, y agrega la evidencia mediante
+`IntegrityEventService`. La cadena se bloquea primero; dentro de su callback se
+bloquean trabajador y jornada, se revalidan las referencias y se persisten jornada,
+movimiento y evidencia antes del mismo commit.
+
+En geocercas superpuestas se elige primero la menor distancia calculada y, en empate,
+el UUID de zona en orden ascendente. Los movimientos siguientes conservan la
+identidad de zona de la entrada, aunque usan y firman la versión vigente aplicable.
+Las entradas se clasifican `ON_TIME/LATE`; las salidas `EARLY/ON_TIME/AFTER_SCHEDULE`.
+El job persistente de cierre usa como instante efectivo el menor entre fin+gracia y
+la medianoche local siguiente, registra su ejecución real y nunca fabrica regreso o
+salida.
+
 ## WhatsApp
 Adaptador Meta y fake para pruebas. GET challenge con token; POST verificar X-Hub-Signature-256 sobre bytes raw con comparación constante antes de parsear. Persistir inbox deduplicado por message ID antes de responder HTTP 2xx; worker interno procesa con reintentos, lease y transacciones. Outbox persistente para respuestas, envío fuera de transacción; entrega exactamente una vez no garantizada por red, pero checada sí idempotente. Conversación por teléfono con estado, expiración, nonce/ID de interacción, jornada y movimiento; ubicación asociada a solicitud vigente, rechazar obsoletos. Validar identidad, fecha local, estado, zona, corte y antigüedad. Solicitud de ubicación mediante capacidad soportada por Meta, confirmar API/versiones y políticas antes de producción. No almacenar raw payload más allá de necesidad operativa.
 

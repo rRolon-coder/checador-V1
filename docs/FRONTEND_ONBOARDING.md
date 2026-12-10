@@ -173,6 +173,13 @@ vez `POST /api/settings/initialize`. Los valores iniciales publicados son 10/10
 minutos de tolerancia, 120 minutos de gracia, 900 segundos de conversación y 300
 segundos de recepción retrasada.
 
+La fase 4 backend agrega `GET /api/attendance/state`,
+`GET /api/attendance/days`, `GET /api/attendance/days/:id` y
+`GET /api/attendance/days/:id/movements`. ADMIN y AUDITOR consultan cualquier
+trabajador; EMPLOYEE queda restringido por el servidor a su trabajador vinculado y
+pierde este acceso al quedar INACTIVE. Un trabajador SUSPENDED conserva consulta de
+historial. No existe endpoint web para registrar movimientos.
+
 ## Funcionalidad web implementada
 
 - Login.
@@ -186,7 +193,8 @@ segundos de recepción retrasada.
 
 - Interfaces de trabajadores, teléfonos, estados, horarios, zonas y settings; sus
   contratos y endpoints backend de fase 3 ya están disponibles.
-- Historial de asistencia y supervisión (fases 4 y 6).
+- Interfaces de historial de asistencia y supervisión; los contratos de consulta de
+  fase 4 ya están disponibles. Las correcciones permanecen pendientes para fase 6.
 - Configuración/diagnóstico WhatsApp (fase 5).
 - Dashboard, PDF/Excel y filtros (fase 7).
 - Extracción de evidencia para auditor (fase 8).

@@ -49,6 +49,10 @@ Para cada módulo desde fase 3:
 
 ### Fase 4 — motor de asistencia
 
+**Estado backend: implementado.** Contratos y consultas públicas disponibles; el
+registro queda como servicio interno para la integración de fase 5. La interfaz
+frontend continúa como entregable independiente.
+
 - **Backend:** estados OUTSIDE/WORKING/ON_PERMISSION, cuatro movimientos, jornada,
   proyecciones, geofence, corte y jobs; append firmado atómico sin movimientos
   ficticios.

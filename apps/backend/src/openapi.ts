@@ -14,6 +14,7 @@ import {
 } from '@checador/contracts';
 import { z } from 'zod';
 import { phase3Paths,phase3Schemas,phase3Tags } from './phase3-openapi.js';
+import { phase4Paths,phase4Schemas,phase4Tags } from './phase4-openapi.js';
 
 const json = (schema: z.ZodType) => z.toJSONSchema(schema);
 
@@ -67,9 +68,11 @@ export const openApiDocument = {
     { name: 'Authentication', description: 'Sesión, CSRF y contraseñas.' },
     { name: 'Users', description: 'Administración de cuentas; requiere ADMIN.' },
     ...phase3Tags,
+    ...phase4Tags,
   ],
   paths: {
     ...phase3Paths,
+    ...phase4Paths,
     '/api/openapi.json': {
       get: {
         tags: ['Documentation'],
@@ -290,6 +293,7 @@ export const openApiDocument = {
       UpdateUserRequest: json(updateUserRequestSchema),
       UserListResponse: json(userListResponseSchema),
       ...phase3Schemas,
+      ...phase4Schemas,
     },
   },
 } as const;
