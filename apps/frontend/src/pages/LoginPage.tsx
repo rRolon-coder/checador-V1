@@ -6,11 +6,15 @@ import { Navigate } from 'react-router-dom';
 import { login } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import logo from '../assets/LogoPrincipal.svg';
+import passwordEye from '../assets/icons/password-eye.svg';
+import './LoginPage.css';
 
 export function LoginPage() {
   const auth = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const mutation = useMutation({
     mutationFn: login,
     onSuccess: (session) => auth.setSession(session),
@@ -34,34 +38,54 @@ export function LoginPage() {
         : null;
 
   return (
-    <main className="centered-page">
-      <form className="panel auth-panel" onSubmit={submit}>
-        <p className="eyebrow">Acceso seguro</p>
-        <h1>Checador</h1>
-        <label>
-          Usuario
-          <input
-            autoComplete="username"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            required
-          />
-        </label>
-        <label>
-          Contraseña
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </label>
-        {message === null ? null : <p className="error-message">{message}</p>}
-        <button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Ingresando…' : 'Iniciar sesión'}
-        </button>
-      </form>
+    <main className="login-page">
+      <div className="login-content">
+        <img className="login-logo" src={logo} alt="ON TIME" width={227} height={69} />
+        <form className="login-form" onSubmit={submit} aria-labelledby="login-title">
+          <h1 id="login-title">Inicia sesión</h1>
+          <label className="login-field">
+            <span className="login-sr-only">Usuario</span>
+            <input
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="Ingresa usuario..."
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              required
+            />
+          </label>
+          <div className="login-password-field">
+            <label className="login-field">
+              <span className="login-sr-only">Contraseña</span>
+              <input
+                id="login-password"
+                type={passwordVisible ? 'text' : 'password'}
+                autoComplete="current-password"
+                placeholder="Ingresa contraseña..."
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </label>
+            <button
+              className="login-password-toggle"
+              type="button"
+              aria-label={passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              aria-controls="login-password"
+              onClick={() => setPasswordVisible((visible) => !visible)}
+            >
+              <img src={passwordEye} alt="" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="login-feedback" aria-live="polite">
+            {message === null ? null : <p className="login-error">{message}</p>}
+          </div>
+          <button className="login-submit" type="submit" disabled={mutation.isPending}>
+            {mutation.isPending ? 'Ingresando…' : 'Comenzar'}
+          </button>
+        </form>
+      </div>
     </main>
   );
 }
