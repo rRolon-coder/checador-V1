@@ -64,7 +64,7 @@ function AuthenticatedLayout() {
     onSuccess: () => auth.setSession(null),
   });
 
-  if (auth.hasRole('ADMIN') && location.pathname === '/') {
+  if (auth.hasRole('ADMIN') && (location.pathname === '/' || location.pathname === '/admin/users')) {
     return <AdminDashboardLayout><Outlet /></AdminDashboardLayout>;
   }
 

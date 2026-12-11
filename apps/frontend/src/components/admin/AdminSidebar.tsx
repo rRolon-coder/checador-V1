@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import logo from '../../assets/LogoPrincipal.svg';
 import profileIcon from '../../assets/icons/user-menu.svg';
 import dashboardIcon from '../../assets/icons/Menu/Dashboard.svg';
@@ -18,6 +18,7 @@ interface AdminSidebarProps {
 }
 
 export function AdminSidebar({ open, onClose, displayName, onLogout, loggingOut }: AdminSidebarProps) {
+  const { pathname } = useLocation();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -29,17 +30,8 @@ export function AdminSidebar({ open, onClose, displayName, onLogout, loggingOut 
       }
       return;
     }
-    const media = window.matchMedia('(min-width: 1024px)');
-    const syncDialog = () => {
-      if (element.open) element.close();
-      if (open) {
-        if (media.matches) element.show();
-        else element.showModal();
-      }
-    };
-    syncDialog();
-    media.addEventListener('change', syncDialog);
-    return () => media.removeEventListener('change', syncDialog);
+    // Keep the header's hamburger interactive, including on mobile.
+    if (!element.open) element.show();
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -51,10 +43,12 @@ export function AdminSidebar({ open, onClose, displayName, onLogout, loggingOut 
   }, [open, onClose]);
 
   return (
+    <>
+    {open ? <button className="admin-sidebar-backdrop" type="button"
+      aria-label="Cerrar navegación" tabIndex={-1} onClick={onClose} /> : null}
     <dialog ref={dialog} id="admin-sidebar" className="admin-sidebar" aria-label="Menú de administración"
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <div className="admin-sidebar-top">
-        <button type="button" className="admin-sidebar-close" onClick={onClose}>Cerrar menú</button>
         <Link className="admin-sidebar-brand" to="/" aria-label="ON TIME, inicio" onClick={onClose}>
           <span><img src={logo} alt="ON TIME" /></span>
         </Link>
@@ -63,8 +57,8 @@ export function AdminSidebar({ open, onClose, displayName, onLogout, loggingOut 
           <div><strong>Administrador General</strong><p>{displayName}</p></div>
         </div>
         <nav className="admin-sidebar-nav" aria-label="Navegación de administración">
-          <Link to="/" aria-current="page" onClick={onClose}><img src={dashboardIcon} alt="" />Dashboard</Link>
-          <Link to="/admin/users"><img src={usersIcon} alt="" />Usuarios</Link>
+          <Link to="/" aria-current={pathname === '/' ? 'page' : undefined} onClick={onClose}><img src={dashboardIcon} alt="" />Dashboard</Link>
+          <Link to="/admin/users" aria-current={pathname === '/admin/users' ? 'page' : undefined} onClick={onClose}><img src={usersIcon} alt="" />Usuarios</Link>
           <button type="button" disabled><img src={historyIcon} alt="" /><span>Historial de asistencia</span></button>
           <button type="button" disabled><img src={settingsIcon} alt="" /><span>Configuración</span></button>
         </nav>
@@ -73,5 +67,6 @@ export function AdminSidebar({ open, onClose, displayName, onLogout, loggingOut 
         <img src={logoutIcon} alt="" />{loggingOut ? 'Cerrando…' : 'Cerrar sesión'}
       </button>
     </dialog>
+    </>
   );
 }

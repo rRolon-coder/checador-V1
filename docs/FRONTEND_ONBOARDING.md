@@ -166,6 +166,18 @@ traducible de `message`.
 - Cambio obligatorio y voluntario de contraseña.
 - Layout autenticado y navegación básica según roles.
 - Gestión ADMIN de cuentas y roles.
+- Administración de cuentas con tabla responsive, búsqueda local por nombre visible
+  o usuario y filtros por rol/habilitación sobre la respuesta real de `/api/users`.
+  Los iconos abren edición, restablecimiento de contraseña y gestión de acceso
+  (habilitación y revocación de sesiones). No hay eliminación de cuentas.
+  “Registrar usuario” abre un modal accesible sobre el panel. Cancelar o Escape
+  limpia el formulario; durante el envío se bloquean el cierre y los envíos duplicados.
+  Al crear la cuenta se actualiza el listado y se cierra el modal; los errores
+  mantienen los datos para corregirlos. Conserva usuario, nombre visible (obligatorio
+  en la API aunque no figure en el mockup), contraseña temporal y roles compatibles.
+  El número de empleado y el estado operativo de jornada no forman parte del
+  contrato de cuentas: se muestra `—` para el número y el estado de habilitación
+  de la cuenta, sin presentar este último como estado laboral.
 - Pantallas de acceso denegado y sesión expirada.
 - Dashboard visual exclusivo ADMIN en `/`, con menú lateral responsive y selección
   local de filtros. Conserva el enlace a cuentas y logout real. El menú muestra

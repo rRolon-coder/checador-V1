@@ -1,14 +1,12 @@
 import {
-  createUserRequestSchema,
   type PublicUser,
   type Role,
 } from '@checador/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ApiClientError } from '../api/client';
 import {
-  createUser,
   listUsers,
   resetPassword,
   revokeSessions,
@@ -16,6 +14,13 @@ import {
 } from '../api/users';
 import { useAuth } from '../auth/AuthContext';
 import { RolePicker } from '../components/RolePicker';
+import editIcon from '../assets/icons/Accions/boxicons_edit-alt-filled.svg';
+import passwordIcon from '../assets/icons/Accions/mynaui_lock-password-solid.svg';
+import accessIcon from '../assets/icons/Accions/fluent_person-delete-20-filled.svg';
+import searchIcon from '../assets/icons/search.svg';
+import addIcon from '../assets/icons/add-user.svg';
+import { CreateUserModal } from '../components/admin/CreateUserModal';
+import './UserManagementPage.css';
 
 function errorMessage(error: unknown): string | null {
   if (error instanceof ApiClientError) return error.message;
@@ -23,81 +28,23 @@ function errorMessage(error: unknown): string | null {
   return null;
 }
 
-function CreateUserForm() {
-  const { session } = useAuth();
-  const queryClient = useQueryClient();
-  const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [temporaryPassword, setTemporaryPassword] = useState('');
-  const [roles, setRoles] = useState<Role[]>(['EMPLOYEE']);
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const mutation = useMutation({
-    mutationFn: (input: Parameters<typeof createUser>[0]) =>
-      createUser(input, session!.csrfToken),
-    onSuccess: async () => {
-      setUsername('');
-      setDisplayName('');
-      setTemporaryPassword('');
-      setRoles(['EMPLOYEE']);
-      await queryClient.invalidateQueries({ queryKey: ['users'] });
-    },
-  });
+type UserAction = 'edit' | 'password' | 'access';
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setValidationError(null);
-    const parsed = createUserRequestSchema.safeParse({
-      username,
-      displayName,
-      temporaryPassword,
-      roles,
-    });
-    if (!parsed.success) {
-      setValidationError(
-        'Revisa usuario, nombre, contraseña temporal y selecciona una combinación válida de roles.',
-      );
-      return;
-    }
-    mutation.mutate(parsed.data);
-  };
+const roleLabels: Record<Role, string> = {
+  ADMIN: 'Administrador', AUDITOR: 'Auditor', EMPLOYEE: 'Trabajador',
+};
 
-  return (
-    <form className="panel form-grid" onSubmit={submit}>
-      <div className="section-heading">
-        <div>
-          <p className="eyebrow">Administración</p>
-          <h2>Nueva cuenta</h2>
-        </div>
-      </div>
-      <label>
-        Usuario
-        <input value={username} onChange={(event) => setUsername(event.target.value)} required />
-      </label>
-      <label>
-        Nombre visible
-        <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required />
-      </label>
-      <label>
-        Contraseña temporal
-        <input
-          type="password"
-          minLength={12}
-          autoComplete="new-password"
-          value={temporaryPassword}
-          onChange={(event) => setTemporaryPassword(event.target.value)}
-          required
-        />
-      </label>
-      <RolePicker roles={roles} onChange={setRoles} />
-      {validationError === null && !mutation.isError ? null : (
-        <p className="error-message">{validationError ?? errorMessage(mutation.error)}</p>
-      )}
-      <button type="submit" disabled={mutation.isPending}>Crear cuenta</button>
-    </form>
-  );
-}
-
-function UserEditor({ user }: { user: PublicUser }) {
+function UserEditor({ user, action, onClose }: {
+  user: PublicUser;
+  action: UserAction;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
   const { session } = useAuth();
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(user.displayName);
@@ -133,14 +80,21 @@ function UserEditor({ user }: { user: PublicUser }) {
     errorMessage(revokeMutation.error);
 
   return (
-    <article className="user-card">
-      <div className="section-heading">
+    <dialog ref={dialog} className="users-editor" aria-labelledby="users-editor-title"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}>
+      <div className="users-editor-heading">
         <div>
-          <h3>{user.username}</h3>
-          <p className="muted">
+          <h2 id="users-editor-title">
+            {action === 'edit' ? 'Editar cuenta' : action === 'password' ? 'Restablecer contraseña' : 'Administrar acceso'}
+          </h2>
+          <p>{user.displayName} · {user.username}</p>
+          <p className="users-editor-hint">
             {user.mustChangePassword ? 'Cambio de contraseña pendiente' : 'Contraseña definitiva'}
           </p>
         </div>
+        <button type="button" className="users-secondary" onClick={onClose}>Cerrar</button>
+      </div>
+      {action !== 'password' ? <div className="users-editor-fields">
         <label className="switch-label">
           <input
             type="checkbox"
@@ -149,16 +103,19 @@ function UserEditor({ user }: { user: PublicUser }) {
           />
           Habilitada
         </label>
-      </div>
+      {action === 'edit' ? <>
       <label>
         Nombre visible
         <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
       </label>
       <RolePicker roles={roles} onChange={setRoles} />
+      </> : null}
       <button type="button" onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending}>
-        Guardar cambios
+        {updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}
       </button>
-      <div className="inline-form">
+      {updateMutation.isSuccess ? <p role="status">Cambios guardados.</p> : null}
+      </div> : null}
+      {action === 'password' ? <div className="users-editor-fields">
         <label>
           Nueva contraseña temporal
           <input
@@ -177,7 +134,10 @@ function UserEditor({ user }: { user: PublicUser }) {
         >
           Restablecer
         </button>
-      </div>
+        {resetMutation.isSuccess ? <p role="status">Contraseña temporal restablecida.</p> : null}
+      </div> : null}
+      {action === 'access' ? <>
+      <p className="users-editor-hint">Revocar sesiones cerrará las sesiones activas de esta cuenta.</p>
       <button
         type="button"
         className="secondary"
@@ -186,36 +146,105 @@ function UserEditor({ user }: { user: PublicUser }) {
       >
         Revocar sesiones
       </button>
-      {currentError === null ? null : <p className="error-message">{currentError}</p>}
+      </> : null}
+      {currentError === null ? null : <p className="error-message" role="alert">{currentError}</p>}
       {revokeMutation.isSuccess ? <p className="success-message">Sesiones revocadas.</p> : null}
-    </article>
+    </dialog>
   );
 }
 
 export function UserManagementPage() {
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: listUsers });
+  const [search, setSearch] = useState('');
+  const [role, setRole] = useState('');
+  const [status, setStatus] = useState('');
+  const [editor, setEditor] = useState<{ user: PublicUser; action: UserAction } | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const [creating, setCreating] = useState(false);
+  const registration = useRef<HTMLButtonElement>(null);
+  const visibleUsers = usersQuery.data?.filter((user) => {
+    const query = search.trim().toLocaleLowerCase('es');
+    return `${user.displayName} ${user.username}`.toLocaleLowerCase('es').includes(query)
+      && (!role || user.roles.some((userRole) => userRole === role))
+      && (!status || user.enabled === (status === 'enabled'));
+  });
+  const closeEditor = () => {
+    setEditor(null);
+    requestAnimationFrame(() => trigger.current?.focus());
+  };
 
   return (
-    <div className="content-stack">
-      <CreateUserForm />
-      <section className="panel">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Cuentas</p>
-            <h2>Usuarios registrados</h2>
-          </div>
-          <button className="secondary" type="button" onClick={() => void usersQuery.refetch()}>
-            Actualizar
+    <div className="users-module">
+      <section className="users-admin" aria-labelledby="users-title">
+        <h1 id="users-title">Administración de usuarios</h1>
+        <div className="users-toolbar">
+          <label className="users-search">
+            <span className="users-sr-only">Buscar por nombre o usuario</span>
+            <img src={searchIcon} alt="" />
+            <input type="search" placeholder="Buscar usuario..." value={search} onChange={(event) => setSearch(event.target.value)} />
+          </label>
+          <label className="users-select">
+            <span className="users-sr-only">Filtrar por rol</span>
+            <select value={role} onChange={(event) => setRole(event.target.value)}>
+              <option value="">Todos los roles</option>
+              {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label className="users-select">
+            <span className="users-sr-only">Filtrar por estado de cuenta</span>
+            <select value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="">Todos los estados</option>
+              <option value="enabled">Habilitada</option>
+              <option value="disabled">Deshabilitada</option>
+            </select>
+          </label>
+          <button className="users-register" type="button" ref={registration} onClick={() => setCreating(true)}>
+            <img src={addIcon} alt="" />Registrar usuario
           </button>
         </div>
-        {usersQuery.isLoading ? <p>Cargando cuentas…</p> : null}
-        {usersQuery.isError ? (
-          <p className="error-message">{errorMessage(usersQuery.error) ?? 'No fue posible cargar las cuentas.'}</p>
-        ) : null}
-        <div className="user-grid">
-          {usersQuery.data?.map((user) => <UserEditor key={user.id} user={user} />)}
+        <div className="users-table-panel" aria-busy={usersQuery.isFetching}>
+          {usersQuery.isLoading ? <p role="status">Cargando cuentas…</p> : null}
+          {usersQuery.isError ? <p className="error-message" role="alert">{errorMessage(usersQuery.error) ?? 'No fue posible cargar las cuentas.'}</p> : null}
+          <table className="users-table" aria-label="Cuentas registradas">
+            <thead><tr>
+              <th scope="col">Número</th><th scope="col">Nombre visible</th><th scope="col">Usuario</th>
+              <th scope="col">Rol</th><th scope="col">Estado de cuenta</th><th scope="col">Acciones</th>
+            </tr></thead>
+            <tbody>
+              {visibleUsers?.map((user) => <tr key={user.id}>
+                <td data-label="Número"><span aria-label="Número de empleado no disponible">—</span></td>
+                <td data-label="Nombre visible">{user.displayName}</td>
+                <td data-label="Usuario">{user.username}</td>
+                <td data-label="Rol">{user.roles.map((userRole) => roleLabels[userRole]).join(', ')}</td>
+                <td data-label="Estado de cuenta"><span className={`users-state users-state--${user.enabled ? 'enabled' : 'disabled'}`}>{user.enabled ? 'Habilitada' : 'Deshabilitada'}</span></td>
+                <td data-label="Acciones"><div className="users-actions">
+                  {([
+                    { action: 'edit', label: 'Editar cuenta', icon: editIcon },
+                    { action: 'password', label: 'Restablecer contraseña', icon: passwordIcon },
+                    { action: 'access', label: 'Administrar acceso', icon: accessIcon },
+                  ] as const).map(({ action, label, icon }) => <button key={action} type="button" title={label}
+                    aria-label={`${label}: ${user.username}`} onClick={(event) => {
+                      trigger.current = event.currentTarget;
+                      setEditor({ user, action });
+                    }}><img src={icon} alt="" /></button>)}
+                </div></td>
+              </tr>)}
+            </tbody>
+          </table>
+          {!usersQuery.isLoading && !usersQuery.isError && visibleUsers?.length === 0 ? <p className="users-empty" role="status">{usersQuery.data?.length === 0 ? 'No hay cuentas registradas.' : 'No hay cuentas que coincidan con los filtros.'}</p> : null}
+        </div>
+        <div className="users-list-footer">
+          <p>El número de empleado y el estado de jornada aún no están disponibles. Se muestra el estado de la cuenta.</p>
+          <button className="users-secondary" type="button" onClick={() => void usersQuery.refetch()} disabled={usersQuery.isFetching}>
+            {usersQuery.isFetching ? 'Actualizando…' : 'Actualizar'}
+          </button>
         </div>
       </section>
+      {creating ? <CreateUserModal onClose={() => {
+        setCreating(false);
+        requestAnimationFrame(() => registration.current?.focus());
+      }} /> : null}
+      {editor ? <UserEditor key={`${editor.user.id}-${editor.action}`} {...editor} onClose={closeEditor} /> : null}
     </div>
   );
 }

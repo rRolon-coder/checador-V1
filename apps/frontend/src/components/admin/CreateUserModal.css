@@ -1,0 +1,74 @@
+.create-user-modal {
+  box-sizing: border-box;
+  width: min(425px, calc(100% - 32px));
+  max-height: calc(100svh - 32px);
+  margin: auto;
+  padding: 29px 33px 48px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  background: var(--on-time-surface, #fff);
+  color: var(--admin-heading, #30579f);
+  box-shadow: 0 12px 40px #17233133;
+  font: 400 12px/1.5 var(--on-time-font, "Poppins", sans-serif);
+}
+.create-user-modal::backdrop { background: #17233155; }
+.admin-dashboard .create-user-modal h2 {
+  margin: 0 0 30px;
+  color: var(--admin-heading);
+  font: 500 16px/20px var(--admin-font);
+}
+.create-user-fields { width: min(335px, 100%); display: grid; gap: 18px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.create-user-fields > label { display: block; }
+.create-user-fields > label input, .create-user-field input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #f1f8ff;
+  color: var(--admin-heading);
+  font: 400 12px/18px var(--on-time-font);
+}
+.create-user-fields > label input::placeholder, .create-user-field input::placeholder { color: #687487; opacity: 1; font-size: 10px; }
+.create-user-modal input:focus-visible, .create-user-modal select:focus-visible { outline: 2px solid var(--admin-blue); outline-offset: 2px; }
+.create-user-roles select {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  font: 500 12px/18px var(--on-time-font);
+  min-height: 42px;
+  padding: 10px 30px 10px 10px;
+  border-radius: 4px;
+  background: white url('../../assets/icons/chevron-down.svg') no-repeat right 10px center;
+  box-shadow: 2px 2px 6px #00000017;
+  color: #347bc5;
+  font-weight: 500;
+  cursor: pointer;
+}
+.create-user-feedback { min-height: 77px; padding: 12px 0; color: #687487; font-size: 10px; }
+.admin-dashboard .create-user-error { margin-top: 8px; color: #a02b38; font-size: 12px; }
+.create-user-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-dashboard .create-user-actions button {
+  min-height: 30px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 0;
+  background: var(--admin-blue);
+  color: white;
+  font: 500 12px/18px var(--on-time-font);
+}
+.admin-dashboard .create-user-actions button + button { background: white; color: #347bc5; box-shadow: 0 2px 1px #00000017; }
+.admin-dashboard .create-user-actions button:hover:not(:disabled) { background: #347bc5; }
+.admin-dashboard .create-user-actions button + button:hover:not(:disabled) { background: #e5e7eb; }
+.create-user-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 480px) {
+  .create-user-modal { padding: 28px 24px 32px; }
+  .create-user-fields > label input, .create-user-field input { height: 44px; font-size: 16px; }
+  .create-user-roles select, .admin-dashboard .create-user-actions button { min-height: 44px; }
+}
+
+.create-user-field { display: grid; gap: 5px; min-width: 0; }
+.create-user-field > label { font-size: 12px; font-weight: 500; }
+.create-user-field-hint { color: #687487; font-size: 10px; font-weight: 400; line-height: 1.5; }

@@ -1,6 +1,6 @@
 .admin-sidebar { position: fixed; inset: var(--admin-header-height) auto 0 0; margin: 0; width: var(--admin-sidebar-width); max-width: calc(100vw - 32px); height: calc(100svh - var(--admin-header-height)); max-height: none; padding: 10px; border: 0; background: #f9f9fc; box-shadow: var(--admin-shadow); color: #4667a5; font: 400 10px/1.4 var(--admin-font); z-index: 5; }
 .admin-sidebar[open] { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
-.admin-sidebar::backdrop { background: #17233155; }
+.admin-sidebar-backdrop { display: none; }
 .admin-sidebar-top { display: grid; gap: 25px; }
 .admin-sidebar-brand { display: block; padding: 15px 10px; }
 .admin-sidebar-brand span { display: block; width: 93px; height: 28px; }
@@ -15,6 +15,18 @@
 .admin-sidebar-nav button:disabled { opacity: 1; color: #61718e; }
 .admin-sidebar-nav button:disabled:hover { background: #e5e7eb; }
 .admin-sidebar .admin-sidebar-logout { min-height: 42px; width: 100%; }
-.admin-sidebar .admin-sidebar-close { background: transparent; color: var(--admin-heading); padding: 8px; justify-self: end; font-size: 12px; }
-@media (min-width: 1024px) { .admin-sidebar .admin-sidebar-close { display: none; } }
-@media (max-width: 1023px) { .admin-sidebar-nav a, .admin-sidebar-nav button { min-height: 44px; } }
+@media (max-width: 1023px) {
+  .admin-sidebar-nav a, .admin-sidebar-nav button { min-height: 44px; }
+  .admin-sidebar-backdrop, .admin-sidebar-backdrop:hover {
+    display: block;
+    position: fixed;
+    inset: var(--admin-header-height) 0 0;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: #17233155;
+    z-index: 4;
+    cursor: default;
+  }
+}
