@@ -20,6 +20,7 @@ import accessIcon from '../assets/icons/Accions/fluent_person-delete-20-filled.s
 import searchIcon from '../assets/icons/search.svg';
 import addIcon from '../assets/icons/add-user.svg';
 import { CreateUserModal } from '../components/admin/CreateUserModal';
+import { EmployeeStatusModal } from '../components/admin/EmployeeStatusModal';
 import './UserManagementPage.css';
 
 function errorMessage(error: unknown): string | null {
@@ -244,7 +245,7 @@ export function UserManagementPage() {
         setCreating(false);
         requestAnimationFrame(() => registration.current?.focus());
       }} /> : null}
-      {editor ? <UserEditor key={`${editor.user.id}-${editor.action}`} {...editor} onClose={closeEditor} /> : null}
+      {editor?.action === 'access' ? <EmployeeStatusModal user={editor.user} onClose={closeEditor} /> : editor ? <UserEditor key={`${editor.user.id}-${editor.action}`} {...editor} onClose={closeEditor} /> : null}
     </div>
   );
 }

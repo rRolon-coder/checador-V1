@@ -181,8 +181,8 @@ segundos de recepción retrasada.
 - Gestión ADMIN de cuentas y roles.
 - Administración de cuentas con tabla responsive, búsqueda local por nombre visible
   o usuario y filtros por rol/habilitación sobre la respuesta real de `/api/users`.
-  Los iconos abren edición, restablecimiento de contraseña y gestión de acceso
-  (habilitación y revocación de sesiones). No hay eliminación de cuentas.
+  Los iconos abren edición, restablecimiento de contraseña y gestión de estado
+  laboral/acceso (habilitación y revocación de sesiones). No hay eliminación de cuentas.
   “Registrar usuario” abre un modal accesible sobre el panel. Cancelar o Escape
   limpia el formulario; durante el envío se bloquean el cierre y los envíos duplicados.
   Al crear la cuenta se actualiza el listado y se cierra el modal; los errores
@@ -202,7 +202,7 @@ segundos de recepción retrasada.
 
 ## Funcionalidad pendiente
 
-- Interfaces de trabajadores, teléfonos, estados, horarios, zonas y settings; sus
+- Interfaces completas de trabajadores, teléfonos, historial de estados, horarios, zonas y settings; sus
   contratos y endpoints backend de fase 3 ya están disponibles.
 - Historial de asistencia y supervisión (fases 4 y 6).
 - Configuración/diagnóstico WhatsApp (fase 5).
@@ -239,3 +239,22 @@ No crear páginas o datos reales para módulos pendientes antes de acordar contr
 
 `main` es producción, `staging` contiene cambios aprobados próximos a desplegar y
 `develop` integra ambos equipos. No existen ramas permanentes de frontend/backend.
+
+### Modal de estado laboral y acceso
+
+El tercer icono de Acciones abre un modal independiente que resuelve la vinculación
+por `userId` mediante `GET /api/employees?page=&pageSize=100`, recorriendo páginas.
+Usa el ID del trabajador en `POST /api/employees/:id/status`: baja temporal
+(`SUSPENDED`, motivo obligatorio de hasta 500 caracteres y fecha final opcional),
+baja definitiva (`INACTIVE`) y reactivación (`ACTIVE`, para suspendidos/inactivos).
+Las dos últimas admiten motivo opcional. La suspensión es inmediata; con fecha final
+la reactivación automática se programa para el día siguiente en la zona de instalación,
+y sin fecha final es manual. La baja definitiva permite reactivación manual.
+
+Las opciones independientes de habilitación (`PATCH /api/users/:id`) y revocación
+(`POST /api/users/:id/revoke-sessions`) también están disponibles sin trabajador.
+Los cambios laborales no modifican `enabled` ni revocan sesiones. El modal agrega
+los campos autorizados que no aparecen en Figma, conserva datos ante errores,
+bloquea envíos duplicados y cierre durante el envío, e invalida cuentas y trabajadores
+al completar antes de cerrarse. La tabla sigue mostrando el estado de acceso;
+el estado laboral se consulta en el modal.

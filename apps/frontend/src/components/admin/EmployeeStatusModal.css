@@ -1,0 +1,38 @@
+.employee-status-modal {
+  box-sizing: border-box;
+  width: min(425px, calc(100% - 32px));
+  min-height: 388px;
+  max-height: calc(100svh - 32px);
+  margin: auto;
+  padding: 29px 33px 48px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 0;
+  background: var(--on-time-surface, #fff);
+  color: var(--admin-heading, #30579f);
+  box-shadow: 0 12px 40px #17233133;
+  font: 400 12px/1.5 var(--on-time-font, 'Poppins', sans-serif);
+}
+.employee-status-modal::backdrop { background: #17233155; }
+.admin-dashboard .employee-status-modal h2 { display: flex; gap: 8px; align-items: center; margin: 0 0 16px; color: var(--admin-heading); font: 500 16px/20px var(--admin-font); }
+.employee-status-modal h2 img { flex: none; width: 15px; height: 15px; }
+.employee-status-person { overflow-wrap: anywhere; font-weight: 500; }
+.employee-status-fields { display: grid; gap: 8px; min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
+.employee-status-select { margin-bottom: 10px; }
+.employee-status-select select { appearance: none; box-sizing: border-box; width: 100%; min-height: 42px; padding: 10px 30px 10px 10px; border: 0; border-radius: 4px; background: white url('../../assets/icons/chevron-down.svg') no-repeat right 10px center; box-shadow: 2px 2px 6px #00000017; color: #347bc5; font: 500 12px/18px var(--on-time-font); cursor: pointer; }
+.employee-status-fields textarea, .employee-status-fields input { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px; border: 0; border-radius: 6px; background: #f1f8ff; color: var(--admin-heading); font: 400 12px/18px var(--on-time-font); }
+.employee-status-fields textarea { resize: vertical; }
+.admin-dashboard .employee-status-help { color: #687487; font-size: 11px; margin: 0; }
+.employee-status-feedback { min-height: 28px; padding: 12px 0; color: #a02b38; }
+.employee-status-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.admin-dashboard .employee-status-actions button { min-height: 30px; padding: 6px 10px; border: 0; border-radius: 0; background: var(--admin-blue); color: white; font: 500 12px/18px var(--on-time-font); }
+.admin-dashboard .employee-status-actions button + button { background: white; color: #347bc5; box-shadow: 0 2px 1px #00000017; }
+.admin-dashboard .employee-status-actions button:hover:not(:disabled) { background: #347bc5; }
+.admin-dashboard .employee-status-actions button + button:hover:not(:disabled) { background: #e5e7eb; }
+.employee-status-modal :is(input, textarea, select, button):focus-visible { outline: 2px solid var(--admin-blue); outline-offset: 2px; }
+.employee-status-modal button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 480px) {
+  .employee-status-modal { padding: 28px 24px 32px; }
+  .employee-status-fields :is(input, textarea, select) { font-size: 16px; }
+  .employee-status-fields :is(input, select), .admin-dashboard .employee-status-actions button { min-height: 44px; }
+}
