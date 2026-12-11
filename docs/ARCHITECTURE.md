@@ -253,7 +253,11 @@ La conversación persistente usa `IDLE`, `AWAITING_ACTION`, `AWAITING_REASON` y
 asociada a una solicitud vigente invoca el motor de asistencia. El timestamp del
 mensaje es el instante efectivo, `received_at` es la recepción local y el motor
 mantiene su propio registro de persistencia. La tolerancia de recepción proviene de
-la configuración versionada. No se almacena el payload raw después de normalizarlo.
+la configuración versionada. Para identificación se canonicaliza la variante móvil
+mexicana legado `+521...` que Meta puede emitir hacia el E.164 administrativo
+`+52...`; después de identificar al trabajador, conversación y outbox usan ese
+E.164 canónico para coincidir con el destinatario permitido por Meta. No se almacena
+el payload raw después de normalizarlo.
 
 ## Tiempo y tareas
 Instantes timestamptz UTC; fecha laboral y horario en zona IANA de instalación. Usar biblioteca de tiempo con zona explícita; no depender TZ host. Reloj sincronizado NTP. Corte exclusivo al menor de fin+gracia y siguiente medianoche local. Jobs persistentes PG con lease, reintentos y unicidad lógica: cierres, reactivaciones, checkpoints, inbox/outbox. Recuperar al iniciar y escanear periódicamente. No generar salidas ficticias ni retrofechar ejecución. La tolerancia de recepción inicial es 300 segundos y la conversación expira inicialmente tras 900 segundos de inactividad; ambos valores son versionados y configurables.
