@@ -1,6 +1,6 @@
 # Checador
 
-Implementación hasta la fase 2 del sistema de control de asistencia. Incluye autenticación, administración de cuentas y un núcleo interno de evidencia con JCS, SHA-256, Ed25519, cadena global y checkpoints persistentes. Todavía no incluye trabajadores, asistencia, catálogos laborales ni WhatsApp.
+Backend implementado hasta la fase 3 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones laborales versionadas y un núcleo interno de evidencia con JCS, SHA-256, Ed25519, cadena global y checkpoints persistentes. Todavía no incluye jornadas, movimientos de asistencia ni integración con Meta.
 
 ## Requisitos
 
@@ -105,6 +105,25 @@ Roles disponibles: `ADMIN`, `EMPLOYEE` y `AUDITOR`. `ADMIN` puede coexistir con 
 | `POST /api/users/:id/reset-password` | Restablecer contraseña temporal; sólo ADMIN. |
 | `POST /api/users/:id/revoke-sessions` | Revocar sesiones; sólo ADMIN. |
 
+## Endpoints backend de fase 3
+
+- `/api/employees`: trabajadores paginados, detalle, cuentas vinculadas, estados,
+  teléfonos y snapshots históricos.
+- `/api/schedules`: horarios semanales, versiones y trabajadores asignados.
+- `/api/zones`: geocercas circulares y versiones.
+- `/api/settings`: configuración vigente, histórica y programada.
+
+Las operaciones de lectura requieren ADMIN o AUDITOR. Las mutaciones requieren
+ADMIN y CSRF. EMPLOYEE no accede a catálogos administrativos. En una instalación
+nueva, inicializar una vez los valores globales con
+`POST /api/settings/initialize`: 10 minutos de tolerancia de entrada, 10 de salida
+anticipada, 120 de gracia, 900 segundos de conversación y 300 de recepción
+retrasada. El contrato completo y los ejemplos están en `/api/openapi.json`.
+
+`JOB_SCHEDULER_ENABLED` controla las reactivaciones temporales y
+`JOB_POLL_INTERVAL_MS` su frecuencia de consulta. Los jobs vencidos se recuperan
+después de reiniciar.
+
 ## Health checks
 
 - `GET /api/health/live`: confirma que el proceso HTTP responde; no depende de PostgreSQL.
@@ -166,6 +185,7 @@ Invoke-RestMethod http://127.0.0.1:3000/api/health/ready
 | `npm test` | Ejecuta las pruebas unitarias e HTTP iniciales. |
 | `npm run test:integration` | Ejecuta autenticación contra PostgreSQL real indicado por `TEST_DATABASE_URL`. |
 | `npm run test:integrity` | Ejecuta criptografía, concurrencia y permisos contra `TEST_INTEGRITY_DATABASE_URL`. |
+| `npm run test:phase3` | Ejecuta trabajadores, versionado, concurrencia y permisos contra `TEST_PHASE3_DATABASE_URL`. |
 | `npm run test:coverage` | Ejecuta pruebas de aplicaciones con cobertura. |
 | `npm run db:generate` | Genera una migración revisable a partir del esquema Drizzle. |
 | `npm run db:migrate` | Aplica migraciones pendientes a la URL configurada. |
@@ -208,6 +228,16 @@ npm run test:integration
 La suite cubre sesiones persistentes, expiración y revocación, CSRF, rate limit, cambio obligatorio, permisos, auditor exclusivo, cuenta deshabilitada, restablecimiento y protección concurrente del último administrador.
 
 La suite de integridad requiere una base separada terminada en `_test`. No limpia evidencia entre ejecuciones: continúa la cadena, rota a una clave nueva y utiliza fechas de checkpoint posteriores. Cubre genesis, concurrencia, rollbacks, reinicio, ownership, grants, append-only, checkpoints, jobs, rotación, revocación y rechazo de claves inválidas.
+
+La suite de fase 3 usa otra base aislada y tampoco elimina historia. Ejemplo:
+
+```powershell
+$env:TEST_PHASE3_DATABASE_URL='postgresql://checador_app:<password>@127.0.0.1:55432/checador_phase3_test'
+npm run test:phase3
+```
+
+Cubre trabajadores, cuentas vinculadas, teléfonos concurrentes, horarios, zonas,
+settings iniciales, reactivaciones, permisos append-only y acceso HTTP por rol/CSRF.
 
 ## Prueba manual
 

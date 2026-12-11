@@ -8,8 +8,9 @@ registrará exclusivamente por WhatsApp con ubicación autorizada. La web sirve 
 administración, consulta, reportes y extracción de evidencia según rol. No es SaaS y
 no incluye nómina, horas extra, QR/NFC, MFA ni checado web.
 
-Las fases 0, 1 y 2 están implementadas. La fase 3 todavía no comenzó. Consultar
-`REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
+Las fases 0, 1 y 2 están implementadas. El backend de fase 3 está disponible; su
+interfaz frontend sigue pendiente. Consultar `REQUIREMENTS.md` para distinguir
+decisiones aprobadas de propuestas.
 
 ## Roles
 
@@ -160,6 +161,18 @@ traducible de `message`.
 | `POST /api/users/:id/reset-password` | ADMIN + CSRF | Restablecer credencial temporal. |
 | `POST /api/users/:id/revoke-sessions` | ADMIN + CSRF | Revocar sesiones. |
 
+La fase 3 backend agrega recursos paginados en `/api/employees`, `/api/schedules` y
+`/api/zones`, además de `/api/settings`. OpenAPI contiene el detalle completo,
+filtros, ejemplos y operaciones anidadas de estados, teléfonos y asignaciones.
+ADMIN puede mutar con CSRF; AUDITOR sólo consulta; EMPLOYEE no accede a estos
+catálogos. El frontend debe usar fechas `effectiveFromDate` como fechas locales y
+no convertirlas a UTC.
+
+Antes de mostrar configuración en una instalación nueva, un ADMIN ejecuta una sola
+vez `POST /api/settings/initialize`. Los valores iniciales publicados son 10/10
+minutos de tolerancia, 120 minutos de gracia, 900 segundos de conversación y 300
+segundos de recepción retrasada.
+
 ## Funcionalidad web implementada
 
 - Login.
@@ -189,8 +202,8 @@ traducible de `message`.
 
 ## Funcionalidad pendiente
 
-- Trabajadores, teléfonos, estados laborales y configuración histórica (fase 3).
-- Horarios, zonas y settings administrativos (fase 3).
+- Interfaces de trabajadores, teléfonos, estados, horarios, zonas y settings; sus
+  contratos y endpoints backend de fase 3 ya están disponibles.
 - Historial de asistencia y supervisión (fases 4 y 6).
 - Configuración/diagnóstico WhatsApp (fase 5).
 - Integración de métricas, filtros, paginación y actualización del dashboard;

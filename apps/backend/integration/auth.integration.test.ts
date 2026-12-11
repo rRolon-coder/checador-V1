@@ -40,6 +40,8 @@ integrationDescribe('autenticación y autorización con PostgreSQL', () => {
     SIGNING_PRIVATE_KEY_PATH: './invalid-test-key.pem',
     CHECKPOINT_SCHEDULER_ENABLED: false,
     CHECKPOINT_POLL_INTERVAL_MS: 60_000,
+    JOB_SCHEDULER_ENABLED: false,
+    JOB_POLL_INTERVAL_MS: 60_000,
     SESSION_SECRET: 'integration-session-secret-with-at-least-32-characters',
     SESSION_TTL_MS: 28_800_000,
     SESSION_COOKIE_NAME: 'checador.test.sid',

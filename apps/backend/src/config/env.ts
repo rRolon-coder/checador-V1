@@ -21,6 +21,16 @@ const environmentSchema = z.object({
     .min(1_000)
     .max(300_000)
     .default(60_000),
+  JOB_SCHEDULER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
+  JOB_POLL_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(1_000)
+    .max(300_000)
+    .default(60_000),
   SESSION_SECRET: z.string().min(32),
   SESSION_TTL_MS: z.coerce
     .number()

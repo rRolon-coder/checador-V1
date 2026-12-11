@@ -8,10 +8,12 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -36,6 +38,16 @@ export const activityActionEnum = pgEnum('activity_action', [
   'USER_ENABLED',
   'ROLES_CHANGED',
   'SESSIONS_REVOKED',
+  'EMPLOYEE_CREATED',
+  'EMPLOYEE_UPDATED',
+  'EMPLOYEE_ACCOUNT_LINKED',
+  'EMPLOYEE_STATUS_CHANGED',
+  'EMPLOYEE_PHONE_CHANGED',
+  'SCHEDULE_CHANGED',
+  'SCHEDULE_ASSIGNED',
+  'ZONE_CHANGED',
+  'ZONE_ASSIGNED',
+  'SETTINGS_CHANGED',
 ]);
 
 export const rateLimitScopeEnum = pgEnum('rate_limit_scope', [
@@ -66,6 +78,11 @@ export const jobStateEnum = pgEnum('job_state', [
   'RUNNING',
   'COMPLETED',
 ]);
+
+export const employeeStatusEnum = pgEnum('employee_status', ['ACTIVE', 'SUSPENDED', 'INACTIVE']);
+export const phoneBindingActionEnum = pgEnum('phone_binding_action', ['BIND', 'UNBIND']);
+export const scheduleAssignmentActionEnum = pgEnum('schedule_assignment_action', ['ASSIGN', 'UNASSIGN']);
+export const zoneAssignmentActionEnum = pgEnum('zone_assignment_action', ['GRANT', 'REVOKE']);
 
 export const users = pgTable(
   'users',
@@ -105,6 +122,24 @@ export const userRoles = pgTable(
   (table) => [
     primaryKey({ columns: [table.userId, table.role] }),
     index('user_roles_role_idx').on(table.role, table.userId),
+  ],
+);
+
+export const employees = pgTable(
+  'employees',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'restrict' }),
+    employeeNumber: varchar('employee_number', { length: 40 }).notNull(),
+    fullName: varchar('full_name', { length: 160 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('employees_user_unique').on(table.userId),
+    uniqueIndex('employees_number_unique').on(table.employeeNumber),
+    check('employees_number_not_blank', sql`nullif(trim(${table.employeeNumber}), '') is not null`),
+    check('employees_name_not_blank', sql`nullif(trim(${table.fullName}), '') is not null`),
   ],
 );
 
@@ -266,7 +301,7 @@ export const integrityEvents = pgTable(
       .notNull()
       .references(() => installation.id, { onDelete: 'restrict' }),
     eventType: varchar('event_type', { length: 80 }).notNull(),
-    employeeId: uuid('employee_id'),
+    employeeId: uuid('employee_id').references(() => employees.id, { onDelete: 'restrict' }),
     recordedAt: timestamp('recorded_at', { withTimezone: true, precision: 3 })
       .notNull(),
     effectiveAt: timestamp('effective_at', {
@@ -400,8 +435,220 @@ export const jobs = pgTable(
   (table) => [
     uniqueIndex('jobs_logical_key_unique').on(table.logicalKey),
     index('jobs_due_idx').on(table.state, table.runAt),
-    check('jobs_kind_supported', sql`${table.kind} = 'DAILY_CHECKPOINT'`),
+    check('jobs_kind_supported', sql`${table.kind} in ('DAILY_CHECKPOINT', 'EMPLOYEE_REACTIVATION')`),
     check('jobs_attempts_nonnegative', sql`${table.attempts} >= 0`),
+  ],
+);
+
+const historicalColumns = () => ({
+  recordedAt: timestamp('recorded_at', { withTimezone: true, precision: 3 }).notNull(),
+  actorId: uuid('actor_id').references(() => users.id, { onDelete: 'restrict' }),
+  content: jsonb('content').$type<Record<string, unknown>>().notNull(),
+  canonicalContent: text('canonical_content').notNull(),
+  contentHash: varchar('content_hash', { length: 64 }).notNull(),
+  eventId: uuid('event_id').notNull().references(() => integrityEvents.eventId, { onDelete: 'restrict' }),
+});
+
+export const employeeStatusVersions = pgTable(
+  'employee_status_versions',
+  {
+    id: uuid('id').primaryKey(),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    previousStatus: employeeStatusEnum('previous_status'),
+    status: employeeStatusEnum('status').notNull(),
+    reason: text('reason'),
+    effectiveFrom: timestamp('effective_from', { withTimezone: true, precision: 3 }).notNull(),
+    suspensionEndDate: date('suspension_end_date', { mode: 'string' }),
+    ...historicalColumns(),
+  },
+  (table) => [
+    uniqueIndex('employee_status_event_unique').on(table.eventId),
+    uniqueIndex('employee_status_effective_unique').on(table.employeeId, table.effectiveFrom),
+    index('employee_status_effective_idx').on(table.employeeId, table.effectiveFrom, table.recordedAt),
+    check('employee_status_hash_format', sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check('employee_status_reason_required', sql`${table.status} <> 'SUSPENDED' OR nullif(trim(${table.reason}), '') is not null`),
+    check('employee_status_end_only_suspended', sql`${table.status} = 'SUSPENDED' OR ${table.suspensionEndDate} is null`),
+  ],
+);
+
+export const employeePhoneVersions = pgTable(
+  'employee_phone_versions',
+  {
+    id: uuid('id').primaryKey(),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    phoneE164: varchar('phone_e164', { length: 16 }).notNull(),
+    action: phoneBindingActionEnum('action').notNull(),
+    effectiveFrom: timestamp('effective_from', { withTimezone: true, precision: 3 }).notNull(),
+    ...historicalColumns(),
+  },
+  (table) => [
+    uniqueIndex('employee_phone_event_unique').on(table.eventId),
+    index('employee_phone_history_idx').on(table.employeeId, table.effectiveFrom, table.recordedAt),
+    check('employee_phone_e164_format', sql`${table.phoneE164} ~ '^\\+[1-9][0-9]{7,14}$'`),
+    check('employee_phone_hash_format', sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+export const activePhoneBindings = pgTable(
+  'active_phone_bindings',
+  {
+    employeeId: uuid('employee_id').primaryKey().references(() => employees.id, { onDelete: 'restrict' }),
+    phoneE164: varchar('phone_e164', { length: 16 }).notNull(),
+    versionId: uuid('version_id').notNull().references(() => employeePhoneVersions.id, { onDelete: 'restrict' }),
+  },
+  (table) => [uniqueIndex('active_phone_number_unique').on(table.phoneE164)],
+);
+
+export const schedules = pgTable('schedules', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+});
+
+export const scheduleVersions = pgTable(
+  'schedule_versions',
+  {
+    id: uuid('id').primaryKey(),
+    scheduleId: uuid('schedule_id').notNull().references(() => schedules.id, { onDelete: 'restrict' }),
+    version: integer('version').notNull(),
+    name: varchar('name', { length: 120 }).notNull(),
+    enabled: boolean('enabled').notNull(),
+    effectiveFromDate: date('effective_from_date', { mode: 'string' }).notNull(),
+    ...historicalColumns(),
+  },
+  (table) => [
+    uniqueIndex('schedule_version_number_unique').on(table.scheduleId, table.version),
+    uniqueIndex('schedule_version_effective_unique').on(table.scheduleId, table.effectiveFromDate),
+    uniqueIndex('schedule_version_event_unique').on(table.eventId),
+    index('schedule_version_effective_idx').on(table.scheduleId, table.effectiveFromDate, table.version),
+    check('schedule_version_positive', sql`${table.version} > 0`),
+    check('schedule_version_hash_format', sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+export const scheduleVersionDays = pgTable(
+  'schedule_version_days',
+  {
+    versionId: uuid('version_id').notNull().references(() => scheduleVersions.id, { onDelete: 'restrict' }),
+    weekday: integer('weekday').notNull(),
+    isWorkday: boolean('is_workday').notNull(),
+    startTime: time('start_time', { precision: 0 }),
+    endTime: time('end_time', { precision: 0 }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.versionId, table.weekday] }),
+    check('schedule_day_weekday_range', sql`${table.weekday} between 1 and 7`),
+    check('schedule_day_times', sql`(${table.isWorkday} and ${table.startTime} is not null and ${table.endTime} is not null and ${table.endTime} > ${table.startTime}) or (not ${table.isWorkday} and ${table.startTime} is null and ${table.endTime} is null)`),
+  ],
+);
+
+export const employeeScheduleAssignments = pgTable(
+  'employee_schedule_assignments',
+  {
+    id: uuid('id').primaryKey(),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    scheduleId: uuid('schedule_id').references(() => schedules.id, { onDelete: 'restrict' }),
+    action: scheduleAssignmentActionEnum('action').notNull(),
+    effectiveFromDate: date('effective_from_date', { mode: 'string' }).notNull(),
+    ...historicalColumns(),
+  },
+  (table) => [
+    uniqueIndex('employee_schedule_event_unique').on(table.eventId),
+    uniqueIndex('employee_schedule_effective_unique').on(table.employeeId, table.effectiveFromDate),
+    index('employee_schedule_effective_idx').on(table.employeeId, table.effectiveFromDate, table.recordedAt),
+    check('employee_schedule_action_target', sql`(${table.action} = 'ASSIGN' and ${table.scheduleId} is not null) or (${table.action} = 'UNASSIGN' and ${table.scheduleId} is null)`),
+    check('employee_schedule_hash_format', sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+export const zones = pgTable('zones', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+});
+
+export const zoneVersions = pgTable(
+  'zone_versions',
+  {
+    id: uuid('id').primaryKey(),
+    zoneId: uuid('zone_id').notNull().references(() => zones.id, { onDelete: 'restrict' }),
+    version: integer('version').notNull(),
+    name: varchar('name', { length: 120 }).notNull(),
+    description: varchar('description', { length: 500 }),
+    latitude: numeric('latitude', { precision: 11, scale: 8 }).notNull(),
+    longitude: numeric('longitude', { precision: 12, scale: 8 }).notNull(),
+    radiusMeters: numeric('radius_meters', { precision: 12, scale: 3 }).notNull(),
+    enabled: boolean('enabled').notNull(),
+    effectiveFrom: timestamp('effective_from', { withTimezone: true, precision: 3 }).notNull(),
+    ...historicalColumns(),
+  },
+  (table) => [
+    uniqueIndex('zone_version_number_unique').on(table.zoneId, table.version),
+    uniqueIndex('zone_version_effective_unique').on(table.zoneId, table.effectiveFrom),
+    uniqueIndex('zone_version_event_unique').on(table.eventId),
+    index('zone_version_effective_idx').on(table.zoneId, table.effectiveFrom, table.version),
+    check('zone_version_positive', sql`${table.version} > 0`),
+    check('zone_latitude_range', sql`${table.latitude} between -90 and 90`),
+    check('zone_longitude_range', sql`${table.longitude} between -180 and 180`),
+    check('zone_radius_positive', sql`${table.radiusMeters} > 0`),
+    check('zone_version_hash_format', sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+export const employeeZoneAssignmentEvents = pgTable(
+  'employee_zone_assignment_events',
+  {
+    id: uuid('id').primaryKey(),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    zoneId: uuid('zone_id').notNull().references(() => zones.id, { onDelete: 'restrict' }),
+    action: zoneAssignmentActionEnum('action').notNull(),
+    effectiveFrom: timestamp('effective_from', { withTimezone: true, precision: 3 }).notNull(),
+    ...historicalColumns(),
+  },
+  (table) => [
+    uniqueIndex('employee_zone_event_unique').on(table.eventId),
+    uniqueIndex('employee_zone_effective_unique').on(table.employeeId, table.zoneId, table.effectiveFrom),
+    index('employee_zone_effective_idx').on(table.employeeId, table.zoneId, table.effectiveFrom, table.recordedAt),
+    check('employee_zone_hash_format', sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+export const settingsVersions = pgTable(
+  'settings_versions',
+  {
+    id: uuid('id').primaryKey(),
+    version: integer('version').notNull(),
+    effectiveFromDate: date('effective_from_date', { mode: 'string' }).notNull(),
+    entryLateMinutes: integer('entry_late_minutes').notNull(),
+    exitEarlyMinutes: integer('exit_early_minutes').notNull(),
+    cutoffGraceMinutes: integer('cutoff_grace_minutes').notNull(),
+    ...historicalColumns(),
+  },
+  (table) => [
+    uniqueIndex('settings_version_number_unique').on(table.version),
+    uniqueIndex('settings_version_effective_unique').on(table.effectiveFromDate),
+    uniqueIndex('settings_version_event_unique').on(table.eventId),
+    index('settings_version_effective_idx').on(table.effectiveFromDate, table.version),
+    check('settings_values_range', sql`${table.entryLateMinutes} between 0 and 1440 and ${table.exitEarlyMinutes} between 0 and 1440 and ${table.cutoffGraceMinutes} between 0 and 1440`),
+    check('settings_hash_format', sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+export const whatsappSettingsVersions = pgTable(
+  'whatsapp_settings_versions',
+  {
+    id: uuid('id').primaryKey(),
+    version: integer('version').notNull(),
+    effectiveFrom: timestamp('effective_from', { withTimezone: true, precision: 3 }).notNull(),
+    conversationTtlSeconds: integer('conversation_ttl_seconds').notNull(),
+    receiveToleranceSeconds: integer('receive_tolerance_seconds').notNull(),
+    ...historicalColumns(),
+  },
+  (table) => [
+    uniqueIndex('whatsapp_settings_version_number_unique').on(table.version),
+    uniqueIndex('whatsapp_settings_effective_unique').on(table.effectiveFrom),
+    uniqueIndex('whatsapp_settings_version_event_unique').on(table.eventId),
+    index('whatsapp_settings_effective_idx').on(table.effectiveFrom, table.version),
+    check('whatsapp_settings_values_range', sql`${table.conversationTtlSeconds} between 60 and 2592000 and ${table.receiveToleranceSeconds} between 60 and 2592000`),
+    check('whatsapp_settings_hash_format', sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
   ],
 );
 

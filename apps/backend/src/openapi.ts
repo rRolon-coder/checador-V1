@@ -13,6 +13,7 @@ import {
   userListResponseSchema,
 } from '@checador/contracts';
 import { z } from 'zod';
+import { phase3Paths,phase3Schemas,phase3Tags } from './phase3-openapi.js';
 
 const json = (schema: z.ZodType) => z.toJSONSchema(schema);
 
@@ -55,7 +56,7 @@ export const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'Checador API',
-    version: '0.2.0',
+    version: '0.3.0',
     description:
       'API de mismo origen. Usa sesiones PostgreSQL mediante cookie y protección CSRF en operaciones mutantes.',
   },
@@ -65,8 +66,10 @@ export const openApiDocument = {
     { name: 'Documentation', description: 'Contrato HTTP publicado por el backend.' },
     { name: 'Authentication', description: 'Sesión, CSRF y contraseñas.' },
     { name: 'Users', description: 'Administración de cuentas; requiere ADMIN.' },
+    ...phase3Tags,
   ],
   paths: {
+    ...phase3Paths,
     '/api/openapi.json': {
       get: {
         tags: ['Documentation'],
@@ -286,6 +289,7 @@ export const openApiDocument = {
       ResetPasswordRequest: json(resetPasswordRequestSchema),
       UpdateUserRequest: json(updateUserRequestSchema),
       UserListResponse: json(userListResponseSchema),
+      ...phase3Schemas,
     },
   },
 } as const;

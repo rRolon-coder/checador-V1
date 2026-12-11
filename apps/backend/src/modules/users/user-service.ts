@@ -238,6 +238,20 @@ export class UserService {
       );
 
       if (input.roles !== undefined) {
+        const linkedEmployee = await client.query<{ id: string }>(
+          'select id from employees where user_id = $1',
+          [userId],
+        );
+        if (
+          linkedEmployee.rows[0] !== undefined &&
+          (!input.roles.includes('EMPLOYEE') || input.roles.includes('AUDITOR'))
+        ) {
+          throw new ApiError(
+            409,
+            'ACCOUNT_LINKED_TO_EMPLOYEE',
+            'Desvincula primero la cuenta del trabajador para retirar el rol EMPLOYEE.',
+          );
+        }
         await client.query('delete from user_roles where user_id = $1', [userId]);
         await insertRoles(client, userId, input.roles);
       }
