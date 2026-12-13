@@ -13,6 +13,8 @@
   box-shadow: 0 12px 40px #17233133;
   font: 400 12px/1.5 var(--on-time-font, 'Poppins', sans-serif);
 }
+.employee-status-modal[open] { display: flex; flex-direction: column; }
+.employee-status-modal form { display: flex; flex: 1 0 auto; flex-direction: column; }
 .employee-status-modal::backdrop { background: #17233155; }
 .admin-dashboard .employee-status-modal h2 { display: flex; gap: 8px; align-items: center; margin: 0 0 16px; color: var(--admin-heading); font: 500 16px/20px var(--admin-font); }
 .employee-status-modal h2 img { flex: none; width: 15px; height: 15px; }
@@ -23,8 +25,9 @@
 .employee-status-fields textarea, .employee-status-fields input { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px; border: 0; border-radius: 6px; background: #f1f8ff; color: var(--admin-heading); font: 400 12px/18px var(--on-time-font); }
 .employee-status-fields textarea { resize: vertical; }
 .admin-dashboard .employee-status-help { color: #687487; font-size: 11px; margin: 0; }
-.employee-status-feedback { min-height: 28px; padding: 12px 0; color: #a02b38; }
-.employee-status-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.employee-status-feedback { flex: 1 0 auto; min-height: 28px; padding: 12px 0; color: #a02b38; }
+/* Figma 102:130: 355px wide, y=310 in the 425×388 modal; 48px below. */
+.employee-status-actions { display: grid; grid-template-columns: 172fr 171fr; gap: 12px; margin-inline: 2px; }
 .admin-dashboard .employee-status-actions button { min-height: 30px; padding: 6px 10px; border: 0; border-radius: 0; background: var(--admin-blue); color: white; font: 500 12px/18px var(--on-time-font); }
 .admin-dashboard .employee-status-actions button + button { background: white; color: #347bc5; box-shadow: 0 2px 1px #00000017; }
 .admin-dashboard .employee-status-actions button:hover:not(:disabled) { background: #347bc5; }

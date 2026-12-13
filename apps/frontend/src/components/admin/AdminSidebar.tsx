@@ -59,7 +59,7 @@ export function AdminSidebar({ open, onClose, displayName, onLogout, loggingOut 
         <nav className="admin-sidebar-nav" aria-label="Navegación de administración">
           <Link to="/" aria-current={pathname === '/' ? 'page' : undefined} onClick={onClose}><img src={dashboardIcon} alt="" />Dashboard</Link>
           <Link to="/admin/users" aria-current={pathname === '/admin/users' ? 'page' : undefined} onClick={onClose}><img src={usersIcon} alt="" />Usuarios</Link>
-          <button type="button" disabled><img src={historyIcon} alt="" /><span>Historial de asistencia</span></button>
+          <Link to="/admin/attendance" aria-current={pathname === '/admin/attendance' ? 'page' : undefined} onClick={onClose}><img src={historyIcon} alt="" /><span>Historial de asistencia</span></Link>
           <button type="button" disabled><img src={settingsIcon} alt="" /><span>Configuración</span></button>
         </nav>
       </div>

@@ -4,11 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { getCurrentSession } from '../api/auth';
+import { ApiClientError } from '../api/client';
 import { createUser, listUsers, resetPassword, revokeSessions, updateUser } from '../api/users';
 
-import { findEmployeeForUser, changeEmployeeStatus } from '../api/employees';
+import { listEmployees, createEmployee, findEmployeeForUser, changeEmployeeStatus } from '../api/employees';
 
-vi.mock('../api/employees', () => ({ findEmployeeForUser: vi.fn(), changeEmployeeStatus: vi.fn() }));
+vi.mock('../api/employees', () => ({ listEmployees: vi.fn(), createEmployee: vi.fn(), findEmployeeForUser: vi.fn(), changeEmployeeStatus: vi.fn() }));
 vi.mock('../api/auth', () => ({ getCurrentSession: vi.fn(), logout: vi.fn() }));
 vi.mock('../api/users', () => ({ listUsers: vi.fn(), createUser: vi.fn(), updateUser: vi.fn(), resetPassword: vi.fn(), revokeSessions: vi.fn() }));
 
@@ -35,7 +36,9 @@ afterAll(() => {
   });
 });
 beforeEach(() => {
+  vi.mocked(listEmployees).mockResolvedValue([]);
   vi.mocked(findEmployeeForUser).mockResolvedValue(null);
+  vi.mocked(createEmployee).mockResolvedValue({ ...employee, status: 'ACTIVE', currentSchedule: null, authorizedZones: [] });
   vi.mocked(getCurrentSession).mockResolvedValue(authenticatedSessionSchema.parse({ user: { ...account, id: '00000000-0000-4000-8000-000000000001', roles: ['ADMIN'] }, csrfToken: csrf }));
   vi.mocked(listUsers).mockResolvedValue([account, secondAccount]);
   vi.mocked(updateUser).mockResolvedValue(account);
@@ -137,25 +140,31 @@ describe('Creación de cuentas en modal', () => {
     expect(window.location.pathname).toBe('/admin/users');
   });
 
-  it('evita envíos duplicados y actualiza el listado al completar con el CSRF vigente', async () => {
+  it.each(['EMPLOYEE', 'ADMIN,EMPLOYEE'])('crea y vincula el trabajador para %s sin envíos duplicados', async (selectedRole) => {
     let complete!: (value: typeof account) => void;
     vi.mocked(createUser).mockReturnValue(new Promise((resolve) => { complete = resolve; }));
     const dialog = await openCreateForm();
-    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'ADMIN,EMPLOYEE' } });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: selectedRole } });
+    expect(within(dialog).getByLabelText('Número de empleado')).toBeVisible();
+    expect(within(dialog).getByLabelText('Número de empleado')).toBeRequired();
+    fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP001' } });
     const form = dialog.querySelector('form')!;
     fireEvent.submit(form);
     fireEvent.submit(form);
     await waitFor(() => expect(createUser).toHaveBeenCalledTimes(1));
-    expect(createUser).toHaveBeenCalledWith({ username: 'nueva.cuenta', displayName: 'Nueva cuenta', temporaryPassword: 'solo-prueba-12345', roles: ['ADMIN', 'EMPLOYEE'] }, csrf);
+    expect(createUser).toHaveBeenCalledWith({ username: 'nueva.cuenta', displayName: 'Nueva cuenta', temporaryPassword: 'solo-prueba-12345', roles: selectedRole.split(',') }, csrf);
     expect(within(dialog).getByRole('button', { name: 'Creando…' })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBeDisabled();
     fireEvent(dialog, new Event('cancel', { bubbles: true, cancelable: true }));
     expect(dialog).toBeInTheDocument();
-    const created = { ...account, username: 'nueva.cuenta', displayName: 'Nueva cuenta' };
+    const created = publicUserSchema.parse({ ...account, username: 'nueva.cuenta', displayName: 'Nueva cuenta', roles: selectedRole.split(',') });
     vi.mocked(listUsers).mockResolvedValue([created, secondAccount]);
+    vi.mocked(listEmployees).mockResolvedValue([{ ...employee, userId: created.id, employeeNumber: 'EMP001' }]);
     complete(created);
+    await waitFor(() => expect(createEmployee).toHaveBeenCalledWith({ employeeNumber: 'EMP001', fullName: created.displayName, userId: created.id }, csrf));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await screen.findByText('nueva.cuenta')).toBeInTheDocument();
+    expect(await screen.findByText('EMP001')).toBeInTheDocument();
     expect(listUsers).toHaveBeenCalledTimes(2);
   });
 
@@ -171,8 +180,10 @@ describe('Creación de cuentas en modal', () => {
     fireEvent.submit(dialog.querySelector('form')!);
     expect(createUser).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'EMPLOYEE' } });
+    fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP001' } });
     fireEvent.submit(dialog.querySelector('form')!);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('No fue posible crear la cuenta');
+    expect(createEmployee).not.toHaveBeenCalled();
     expect(input).toHaveValue('nueva.cuenta');
     expect(within(dialog).getByLabelText('Nombre de la persona')).toHaveValue('Nueva cuenta');
     expect(within(dialog).getByRole('button', { name: 'Crear usuario' })).toBeEnabled();
@@ -242,4 +253,138 @@ it('cancela sin guardar y permite suspensión sin fecha final', async () => {
   fireEvent.change(within(dialog).getByLabelText('Motivo (obligatorio)'), { target: { value: 'Permiso' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
   await waitFor(() => expect(changeEmployeeStatus).toHaveBeenCalledWith(employee.id, { status: 'SUSPENDED', reason: 'Permiso', suspensionEndDate: null }, csrf));
+});
+
+it.each(['ADMIN', 'AUDITOR'])('crea %s sin campos ni solicitudes laborales', async (role) => {
+  vi.mocked(createUser).mockResolvedValue({ ...account, roles: [role as 'ADMIN' | 'AUDITOR'] });
+  const dialog = await openCreateForm();
+  fireEvent.change(within(dialog).getByLabelText('Selecciona un rol'), { target: { value: role } });
+  expect(within(dialog).queryByLabelText('Número de empleado')).not.toBeInTheDocument();
+  fireEvent.submit(dialog.querySelector('form')!);
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(createUser).toHaveBeenCalledTimes(1);
+  expect(createEmployee).not.toHaveBeenCalled();
+  expect(findEmployeeForUser).not.toHaveBeenCalled();
+});
+
+it('valida el número antes de crear la cuenta y reintenta solo el perfil tras un conflicto', async () => {
+  const created = { ...account, username: 'nueva.cuenta', displayName: 'Nueva cuenta' };
+  vi.mocked(createUser).mockResolvedValue(created);
+  vi.mocked(createEmployee).mockRejectedValueOnce(new ApiClientError(409, {
+    code: 'EMPLOYEE_CONFLICT', message: 'El número de trabajador o la cuenta ya están vinculados.', requestId: 'test-conflict',
+  }));
+  const dialog = await openCreateForm();
+  fireEvent.change(within(dialog).getByLabelText('Selecciona un rol'), { target: { value: 'EMPLOYEE' } });
+  const number = within(dialog).getByLabelText('Número de empleado');
+  for (const invalid of ['', '   ', 'X'.repeat(41)]) {
+    fireEvent.change(number, { target: { value: invalid } });
+    fireEvent.submit(dialog.querySelector('form')!);
+    expect(createUser).not.toHaveBeenCalled();
+  }
+  fireEvent.change(number, { target: { value: 'EMP001' } });
+  fireEvent.submit(dialog.querySelector('form')!);
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('El número de trabajador o la cuenta ya están vinculados.');
+  expect(within(dialog).getByRole('status')).toHaveTextContent('La cuenta ya existe');
+  expect(within(dialog).getByLabelText('Nombre de usuario')).toBeDisabled();
+  expect(within(dialog).queryByLabelText('Contraseña temporal')).not.toBeInTheDocument();
+  fireEvent.change(number, { target: { value: 'EMP002' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Completar perfil' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(createUser).toHaveBeenCalledTimes(1);
+  expect(createEmployee).toHaveBeenCalledTimes(2);
+  expect(createEmployee).toHaveBeenLastCalledWith({ employeeNumber: 'EMP002', fullName: created.displayName, userId: created.id }, csrf);
+});
+
+it('recupera un alta parcial tras cerrar y recargar, y el modal reconoce las opciones laborales', async () => {
+  vi.mocked(createUser).mockResolvedValue(account);
+  vi.mocked(createEmployee).mockRejectedValueOnce(new Error('network'));
+  const dialog = await openCreateForm();
+  fireEvent.change(within(dialog).getByLabelText('Selecciona un rol'), { target: { value: 'EMPLOYEE' } });
+  fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP001' } });
+  fireEvent.submit(dialog.querySelector('form')!);
+  await within(dialog).findByRole('alert');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+  cleanup();
+  await renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: `Administrar acceso: ${account.username}` }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Completar perfil de trabajador' }));
+  const recovery = screen.getByRole('dialog', { name: 'Completar perfil de trabajador' });
+  expect(within(recovery).getByLabelText('Nombre de usuario')).toHaveValue(account.username);
+  vi.mocked(createEmployee).mockImplementationOnce(() => {
+    const linked = { ...employee, status: 'ACTIVE' as const };
+    vi.mocked(findEmployeeForUser).mockResolvedValue(linked);
+    return Promise.resolve({ ...linked, currentSchedule: null, authorizedZones: [] });
+  });
+  fireEvent.change(within(recovery).getByLabelText('Número de empleado'), { target: { value: 'EMP001' } });
+  fireEvent.click(within(recovery).getByRole('button', { name: 'Completar perfil' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(createUser).toHaveBeenCalledTimes(1);
+  expect(createEmployee).toHaveBeenLastCalledWith({ employeeNumber: 'EMP001', fullName: account.displayName, userId: account.id }, csrf);
+  fireEvent.click(screen.getByRole('button', { name: `Administrar acceso: ${account.username}` }));
+  expect(await screen.findByRole('option', { name: 'Baja temporal' })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'Baja definitiva' })).toBeInTheDocument();
+  expect(screen.queryByText('Esta cuenta no tiene un trabajador vinculado.')).not.toBeInTheDocument();
+});
+
+it('reconcilia un perfil ya creado cuando se perdió la respuesta, sin duplicarlo', async () => {
+  vi.mocked(createUser).mockResolvedValue(account);
+  vi.mocked(createEmployee).mockRejectedValueOnce(new Error('response lost'));
+  const dialog = await openCreateForm();
+  fireEvent.change(within(dialog).getByLabelText('Selecciona un rol'), { target: { value: 'EMPLOYEE' } });
+  fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP001' } });
+  fireEvent.submit(dialog.querySelector('form')!);
+  await within(dialog).findByRole('alert');
+  vi.mocked(findEmployeeForUser).mockResolvedValue(employee);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Completar perfil' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(createUser).toHaveBeenCalledTimes(1);
+  expect(createEmployee).toHaveBeenCalledTimes(1);
+});
+
+
+it('actualiza el campo laboral al alternar todos los roles del selector', async () => {
+  const dialog = await openCreateForm();
+  const select = within(dialog).getByLabelText('Selecciona un rol');
+  for (const role of ['EMPLOYEE', 'ADMIN', 'ADMIN,EMPLOYEE', 'EMPLOYEE', 'AUDITOR', 'EMPLOYEE']) {
+    fireEvent.change(select, { target: { value: role } });
+    expect(select).toHaveValue(role);
+    if (role.split(',').includes('EMPLOYEE')) {
+      const input = within(dialog).getByLabelText('Número de empleado');
+      expect(input).toBeVisible();
+      expect(input).toBeRequired();
+      expect(input).toHaveAttribute('placeholder', 'Ej. EMP001');
+    } else {
+      expect(within(dialog).queryByLabelText('Número de empleado')).not.toBeInTheDocument();
+    }
+  }
+  expect(createUser).not.toHaveBeenCalled();
+  expect(createEmployee).not.toHaveBeenCalled();
+});
+
+
+it('muestra números por userId y conserva el guion sin perfil laboral', async () => {
+  vi.mocked(listEmployees).mockResolvedValue([
+    { ...employee, id: secondAccount.id, userId: null, employeeNumber: 'SIN-CUENTA' },
+    employee,
+  ]);
+  await renderPage();
+  expect(await screen.findByText(employee.employeeNumber)).toBeInTheDocument();
+  const workerRow = screen.getByText(account.username).closest('tr')!;
+  expect(within(workerRow).getByText(employee.employeeNumber)).toBeInTheDocument();
+  const auditorRow = screen.getByText(secondAccount.username).closest('tr')!;
+  expect(within(auditorRow).getByLabelText('Número de empleado no disponible')).toHaveTextContent('—');
+  expect(screen.queryByText('SIN-CUENTA')).not.toBeInTheDocument();
+});
+
+it('mantiene cuentas visibles si falla la consulta laboral y recupera números al actualizar', async () => {
+  vi.mocked(listEmployees).mockRejectedValueOnce(new Error('network'));
+  await renderPage();
+  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible actualizar los números');
+  expect(screen.getByText(account.username)).toBeInTheDocument();
+  vi.mocked(listEmployees).mockResolvedValue([employee]);
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  expect(await screen.findByText(employee.employeeNumber)).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(listUsers).toHaveBeenCalledTimes(2);
+  expect(listEmployees).toHaveBeenCalledTimes(2);
 });

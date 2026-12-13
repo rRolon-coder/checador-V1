@@ -1,20 +1,24 @@
-import { createUserRequestSchema, type Role } from '@checador/contracts';
+import { createEmployeeRequestSchema, createUserRequestSchema, type PublicUser, type Role } from '@checador/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiClientError } from '../../api/client';
 import { createUser } from '../../api/users';
+import { createEmployee, findEmployeeForUser } from '../../api/employees';
 import { useAuth } from '../../auth/AuthContext';
 import './CreateUserModal.css';
 
-export function CreateUserModal({ onClose }: { onClose: () => void }) {
+export function CreateUserModal({ onClose, existingUser }: { onClose: () => void; existingUser?: PublicUser | undefined }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const submitting = useRef(false);
   const { session } = useAuth();
   const queryClient = useQueryClient();
-  const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
+  const [createdUser, setCreatedUser] = useState<PublicUser | undefined>(existingUser);
+  const [username, setUsername] = useState(existingUser?.username ?? '');
+  const [displayName, setDisplayName] = useState(existingUser?.displayName ?? '');
   const [temporaryPassword, setTemporaryPassword] = useState('');
-  const [roles, setRoles] = useState<Role[]>([]);
+  const [roles, setRoles] = useState<Role[]>(existingUser?.roles ?? []);
+  const [employeeNumber, setEmployeeNumber] = useState('');
+  const needsEmployee = roles.includes('EMPLOYEE');
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -24,10 +28,32 @@ export function CreateUserModal({ onClose }: { onClose: () => void }) {
   }, []);
 
   const mutation = useMutation({
-    mutationFn: (input: Parameters<typeof createUser>[0]) => createUser(input, session!.csrfToken),
+    retry: false,
+    mutationFn: async () => {
+      let account = createdUser;
+      if (!account) {
+        account = await createUser(createUserRequestSchema.parse({ username, displayName, temporaryPassword, roles }), session!.csrfToken);
+        setCreatedUser(account);
+        setTemporaryPassword('');
+      }
+      if (needsEmployee) {
+        // A previous request may have committed even if its response was lost.
+        const linked = await findEmployeeForUser(account.id);
+        if (!linked) await createEmployee({ employeeNumber: employeeNumber.trim(), fullName: account.displayName, userId: account.id }, session!.csrfToken);
+      }
+    },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['users'] }),
+        queryClient.invalidateQueries({ queryKey: ['employees'] }),
+      ]);
       onClose();
+    },
+    onError: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['users'] }),
+        queryClient.invalidateQueries({ queryKey: ['employees'] }),
+      ]);
     },
     onSettled: () => { submitting.current = false; },
   });
@@ -38,27 +64,33 @@ export function CreateUserModal({ onClose }: { onClose: () => void }) {
     setValidationError(null);
     mutation.reset();
     const parsed = createUserRequestSchema.safeParse({ username, displayName, temporaryPassword, roles });
-    if (!parsed.success) {
+    if (!createdUser && !parsed.success) {
       setValidationError('Revisa usuario, nombre, contraseña temporal y selecciona una combinación válida de roles.');
       return;
     }
+    if (needsEmployee && !createEmployeeRequestSchema.safeParse({ employeeNumber, fullName: displayName }).success) {
+      setValidationError('Revisa el nombre y el número de empleado (entre 1 y 40 caracteres, sin contar espacios al inicio o al final).');
+      return;
+    }
     submitting.current = true;
-    mutation.mutate(parsed.data);
+    mutation.mutate();
   };
   const error = validationError ?? (mutation.isError
-    ? mutation.error instanceof ApiClientError ? mutation.error.message : 'No fue posible crear la cuenta. Intenta nuevamente.'
+    ? mutation.error instanceof ApiClientError ? mutation.error.message : createdUser
+      ? 'No fue posible completar el perfil laboral. Reintenta para comprobar la vinculación y completar el registro.'
+      : 'No fue posible crear la cuenta. Intenta nuevamente.'
     : null);
 
   return (
     <dialog ref={dialog} className="create-user-modal" aria-labelledby="create-user-title"
       onCancel={(event) => { event.preventDefault(); if (!submitting.current) onClose(); }}>
-      <h2 id="create-user-title">Crear nuevo usuario</h2>
+      <h2 id="create-user-title">{existingUser ? 'Completar perfil de trabajador' : 'Crear nuevo usuario'}</h2>
       <form onSubmit={submit} aria-busy={mutation.isPending}>
         <fieldset className="create-user-fields" disabled={mutation.isPending}>
           <legend className="create-user-sr-only">Datos de la nueva cuenta</legend>
           <div className="create-user-field">
             <label htmlFor="create-user-username">Nombre de usuario</label>
-            <input id="create-user-username" autoFocus autoComplete="off" placeholder="Ej. worker01" value={username}
+            <input id="create-user-username" disabled={!!createdUser} autoFocus={!existingUser} autoComplete="off" placeholder="Ej. worker01" value={username}
               onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={64}
               aria-describedby="create-user-username-hint" required />
             <p id="create-user-username-hint" className="create-user-field-hint">
@@ -67,22 +99,22 @@ export function CreateUserModal({ onClose }: { onClose: () => void }) {
           </div>
           <div className="create-user-field">
             <label htmlFor="create-user-display-name">Nombre de la persona</label>
-            <input id="create-user-display-name" autoComplete="off" placeholder="Ej. Ana López" value={displayName}
+            <input id="create-user-display-name" disabled={!!createdUser} autoComplete="off" placeholder="Ej. Ana López" value={displayName}
               onChange={(event) => setDisplayName(event.target.value)} maxLength={120}
               aria-describedby="create-user-display-name-hint" required />
             <p id="create-user-display-name-hint" className="create-user-field-hint">
               Nombre que se mostrará dentro del sistema.
             </p>
           </div>
-          <label>
+          {!createdUser ? <label>
             <span className="create-user-sr-only">Contraseña temporal</span>
             <input type="password" autoComplete="new-password" placeholder="Ingresa contraseña de usuario"
               value={temporaryPassword} onChange={(event) => setTemporaryPassword(event.target.value)}
               minLength={12} maxLength={128} aria-describedby="create-user-password-hint" required />
-          </label>
+          </label> : null}
           <label className="create-user-roles">
             <span className="create-user-sr-only">Selecciona un rol</span>
-            <select value={roles.join(',')} onChange={(event) => setRoles(event.target.value ? event.target.value.split(',') as Role[] : [])} required>
+            <select disabled={!!createdUser} value={roles.join(',')} onChange={(event) => setRoles(event.target.value ? event.target.value.split(',') as Role[] : [])} required>
               <option value="" disabled>Selecciona un rol</option>
               <option value="ADMIN">Administrador</option>
               <option value="AUDITOR">Auditor</option>
@@ -90,15 +122,24 @@ export function CreateUserModal({ onClose }: { onClose: () => void }) {
               <option value="ADMIN,EMPLOYEE">Administrador y Trabajador</option>
             </select>
           </label>
+          {needsEmployee ? <div className="create-user-field">
+            <label htmlFor="create-user-employee-number">Número de empleado</label>
+            <input id="create-user-employee-number" autoFocus={!!existingUser} autoComplete="off" placeholder="Ej. EMP001"
+              value={employeeNumber} onChange={(event) => setEmployeeNumber(event.target.value)} minLength={1} maxLength={40}
+              aria-describedby="create-user-employee-number-hint" required />
+            <p id="create-user-employee-number-hint" className="create-user-field-hint">Identificador laboral único, de 1 a 40 caracteres.</p>
+          </div> : null}
         </fieldset>
         <div className="create-user-feedback">
-          <p id="create-user-password-hint">Contraseña temporal: mínimo 12 caracteres.</p>
+          {!createdUser ? <p id="create-user-password-hint">Contraseña temporal: mínimo 12 caracteres.</p> : null}
+          {createdUser && needsEmployee ? <p role="status">La cuenta ya existe. Falta completar o verificar el perfil laboral. No se creará otra cuenta.
+            Si cierras, puedes retomar desde «Administrar acceso» de esta cuenta y «Completar perfil de trabajador».</p> : null}
           <p>Rol seleccionado: {roles.map((role) => ({ ADMIN: 'Administrador', AUDITOR: 'Auditor', EMPLOYEE: 'Trabajador' })[role]).join(', ') || 'Ninguno'}</p>
           {error ? <p className="create-user-error" role="alert">{error}</p> : null}
         </div>
         <div className="create-user-actions">
-          <button type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Creando…' : 'Crear usuario'}</button>
-          <button type="button" disabled={mutation.isPending} onClick={onClose}>Cancelar</button>
+          <button type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Creando…' : createdUser ? 'Completar perfil' : 'Crear usuario'}</button>
+          <button type="button" disabled={mutation.isPending} onClick={onClose}>{createdUser ? 'Cerrar' : 'Cancelar'}</button>
         </div>
       </form>
     </dialog>

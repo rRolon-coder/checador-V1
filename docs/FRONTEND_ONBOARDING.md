@@ -8,8 +8,9 @@ registrará exclusivamente por WhatsApp con ubicación autorizada. La web sirve 
 administración, consulta, reportes y extracción de evidencia según rol. No es SaaS y
 no incluye nómina, horas extra, QR/NFC, MFA ni checado web.
 
-Las fases 0, 1 y 2 están implementadas. El backend de fase 3 está disponible; su
-interfaz frontend sigue pendiente. Consultar `REQUIREMENTS.md` para distinguir
+Las fases 0, 1 y 2 están implementadas. El backend de fase 3 está disponible; el
+frontend integra alta laboral vinculada y cambios de estado, con el resto de su
+gestión pendiente. Consultar `REQUIREMENTS.md` para distinguir
 decisiones aprobadas de propuestas.
 
 ## Roles
@@ -185,12 +186,19 @@ segundos de recepción retrasada.
   laboral/acceso (habilitación y revocación de sesiones). No hay eliminación de cuentas.
   “Registrar usuario” abre un modal accesible sobre el panel. Cancelar o Escape
   limpia el formulario; durante el envío se bloquean el cierre y los envíos duplicados.
-  Al crear la cuenta se actualiza el listado y se cierra el modal; los errores
+  Para roles sin EMPLOYEE, al crear la cuenta se actualiza el listado y se cierra el
+  modal. Para EMPLOYEE (incluido ADMIN+EMPLOYEE), exige número de empleado único
+  de 1 a 40 caracteres y valida ambos contratos antes de crear la cuenta. Después
+  crea el trabajador con el UUID devuelto, reutilizando el nombre visible como
+  nombre completo. El backend establece ACTIVE; sólo se cierra al completar ambos
+  pasos y actualizar las consultas de usuarios y trabajadores. Los errores
   mantienen los datos para corregirlos. Conserva usuario, nombre visible (obligatorio
   en la API aunque no figure en el mockup), contraseña temporal y roles compatibles.
-  El número de empleado y el estado operativo de jornada no forman parte del
-  contrato de cuentas: se muestra `—` para el número y el estado de habilitación
-  de la cuenta, sin presentar este último como estado laboral.
+  La tabla obtiene el número real consultando todas las páginas de `/api/employees`
+  y relacionando `employee.userId` con `user.id`; muestra `—` sin trabajador vinculado.
+  La consulta se invalida al registrar el perfil y el botón Actualizar recarga cuentas
+  y trabajadores. Si falla la consulta laboral se muestra un aviso sin ocultar las cuentas.
+  El estado mostrado sigue siendo la habilitación de la cuenta, no el estado laboral.
 - Pantallas de acceso denegado y sesión expirada.
 - Dashboard visual exclusivo ADMIN en `/`, con menú lateral responsive y selección
   local de filtros. Conserva el enlace a cuentas y logout real. El menú muestra
@@ -198,7 +206,8 @@ segundos de recepción retrasada.
   Los otros roles conservan su página inicial de sesión.
 - El dashboard todavía no consulta asistencia: muestra cantidades desconocidas (`—`)
   y avisos de disponibilidad pendiente, sin colaboradores ni movimientos simulados.
-  Actualizar, paginación, historial y configuración permanecen deshabilitados.
+  Actualizar y paginación del dashboard permanecen deshabilitados. Configuración
+  sigue pendiente; el menú Historial de asistencia abre la estructura visual ADMIN.
 
 ## Funcionalidad pendiente
 
@@ -258,3 +267,51 @@ los campos autorizados que no aparecen en Figma, conserva datos ante errores,
 bloquea envíos duplicados y cierre durante el envío, e invalida cuentas y trabajadores
 al completar antes de cerrarse. La tabla sigue mostrando el estado de acceso;
 el estado laboral se consulta en el modal.
+
+### Recuperación del alta laboral parcial
+
+El registro usa `POST /api/users` seguido de `POST /api/employees`; no es una
+transacción conjunta. Si falla la cuenta, no se intenta crear al trabajador. Si
+falla el segundo paso, se conserva el UUID confirmado, se bloquean los datos de la
+cuenta y se borra la contraseña del estado del formulario. El administrador puede
+corregir el número y reintentar únicamente el perfil; la unicidad la valida el
+backend. Antes de crearlo se consulta la vinculación para reconocer una operación
+que se hubiera confirmado aunque se perdiera su respuesta.
+
+Cerrar el modal descarta el número sin guardar, pero no elimina ni deshabilita la
+cuenta. Tras cerrar, navegar o recargar, se puede retomar desde «Administrar acceso»
+de una cuenta EMPLOYEE sin trabajador, mediante «Completar perfil de trabajador».
+Este acceso reutiliza el modal y el UUID de la cuenta existente; no almacena
+contraseñas ni pendientes en el almacenamiento del navegador. Si se pierde la
+respuesta del alta de la propia cuenta, debe comprobarse el listado actualizado
+para recuperarla desde este mismo acceso, sin asumir un UUID ni crear otra cuenta.
+
+
+### Historial de asistencia ADMIN — estructura visual
+
+Ruta protegida `/admin/attendance`, accesible desde el sidebar para ADMIN, basada
+en Figma `70:2186` (1440px, enfoque Desktop First). Reutiliza header, sidebar,
+fuentes, tokens e iconos existentes; calendario y separador de fechas se exportaron
+como SVG originales desde el MCP. La tabla conserva las siete columnas del diseño
+(Número, Nombre completo, Movimiento, Fecha, Hora, Plataforma, Motivo), con un
+contenedor de 577px de altura mínima en escritorio. En pantallas menores los filtros
+se apilan y la tabla permite desplazamiento horizontal sin desbordar la página.
+
+No hay endpoint, contrato compartido ni servicio de historial/movimientos/jornadas.
+La pantalla muestra disponibilidad pendiente, no una respuesta vacía de una API.
+No copia los registros de ejemplo de Figma, no genera estadísticas y no consulta
+endpoints ficticios. Fechas inicial/final y Limpiar filtros funcionan localmente;
+trabajador, tipo de movimiento y Aplicar filtros quedan deshabilitados. No hay
+interacciones de prototipo definidas en el nodo de Figma. Los campos de fecha usan
+el selector nativo accesible con presentación día/mes/año y placeholder
+`dd/mm/aa`, en lugar de la fecha ficticia `00/00/00` del mockup.
+
+Pendiente de coordinación backend: contratos de movimientos y consulta paginada,
+filtros de trabajador/fechas/tipo, errores y permisos, representación de fecha/hora,
+motivos y procedencia. Los estados ACTIVE/SUSPENDED/INACTIVE son laborales y no se
+reutilizan como tipos de movimiento. `MOBILE` en Figma no es una plataforma definida
+en los contratos actuales; no se interpreta como WhatsApp ni se crea un enum local.
+El catálogo real de trabajadores (`listEmployees`) podrá alimentar el filtro cuando
+se conecte la consulta de asistencia. El historial propio EMPLOYEE y la consulta
+AUDITOR quedan pendientes de sus flujos y contratos; esta pantalla no amplía sus
+permisos. No hay exportación ni paginación visual en este nodo y no se agregan.

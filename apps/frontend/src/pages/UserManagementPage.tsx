@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { ApiClientError } from '../api/client';
+import { listEmployees } from '../api/employees';
 import {
   listUsers,
   resetPassword,
@@ -156,12 +157,17 @@ function UserEditor({ user, action, onClose }: {
 
 export function UserManagementPage() {
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: listUsers });
+  const employeesQuery = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees });
+  const employeeNumbers = new Map(employeesQuery.data?.filter((employee) => employee.userId !== null)
+    .map((employee) => [employee.userId, employee.employeeNumber]));
+  const refreshing = usersQuery.isFetching || employeesQuery.isFetching;
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
   const [editor, setEditor] = useState<{ user: PublicUser; action: UserAction } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [creating, setCreating] = useState(false);
+  const [employeeAccount, setEmployeeAccount] = useState<PublicUser | undefined>();
   const registration = useRef<HTMLButtonElement>(null);
   const visibleUsers = usersQuery.data?.filter((user) => {
     const query = search.trim().toLocaleLowerCase('es');
@@ -203,9 +209,10 @@ export function UserManagementPage() {
             <img src={addIcon} alt="" />Registrar usuario
           </button>
         </div>
-        <div className="users-table-panel" aria-busy={usersQuery.isFetching}>
+        <div className="users-table-panel" aria-busy={refreshing}>
           {usersQuery.isLoading ? <p role="status">Cargando cuentas…</p> : null}
           {usersQuery.isError ? <p className="error-message" role="alert">{errorMessage(usersQuery.error) ?? 'No fue posible cargar las cuentas.'}</p> : null}
+          {employeesQuery.isError ? <p className="error-message" role="alert">No fue posible actualizar los números de empleado. Intenta con «Actualizar».</p> : null}
           <table className="users-table" aria-label="Cuentas registradas">
             <thead><tr>
               <th scope="col">Número</th><th scope="col">Nombre visible</th><th scope="col">Usuario</th>
@@ -213,7 +220,7 @@ export function UserManagementPage() {
             </tr></thead>
             <tbody>
               {visibleUsers?.map((user) => <tr key={user.id}>
-                <td data-label="Número"><span aria-label="Número de empleado no disponible">—</span></td>
+                <td data-label="Número">{employeeNumbers.get(user.id) ?? <span aria-label="Número de empleado no disponible">—</span>}</td>
                 <td data-label="Nombre visible">{user.displayName}</td>
                 <td data-label="Usuario">{user.username}</td>
                 <td data-label="Rol">{user.roles.map((userRole) => roleLabels[userRole]).join(', ')}</td>
@@ -235,17 +242,21 @@ export function UserManagementPage() {
           {!usersQuery.isLoading && !usersQuery.isError && visibleUsers?.length === 0 ? <p className="users-empty" role="status">{usersQuery.data?.length === 0 ? 'No hay cuentas registradas.' : 'No hay cuentas que coincidan con los filtros.'}</p> : null}
         </div>
         <div className="users-list-footer">
-          <p>El número de empleado y el estado de jornada aún no están disponibles. Se muestra el estado de la cuenta.</p>
-          <button className="users-secondary" type="button" onClick={() => void usersQuery.refetch()} disabled={usersQuery.isFetching}>
-            {usersQuery.isFetching ? 'Actualizando…' : 'Actualizar'}
+          <p>El número corresponde al trabajador vinculado. Se muestra el estado de la cuenta, no el de jornada.</p>
+          <button className="users-secondary" type="button" onClick={() => void Promise.all([usersQuery.refetch(), employeesQuery.refetch()])} disabled={refreshing}>
+            {refreshing ? 'Actualizando…' : 'Actualizar'}
           </button>
         </div>
       </section>
-      {creating ? <CreateUserModal onClose={() => {
+      {creating || employeeAccount ? <CreateUserModal existingUser={employeeAccount} onClose={() => {
         setCreating(false);
-        requestAnimationFrame(() => registration.current?.focus());
+        setEmployeeAccount(undefined);
+        requestAnimationFrame(() => (employeeAccount ? trigger.current : registration.current)?.focus());
       }} /> : null}
-      {editor?.action === 'access' ? <EmployeeStatusModal user={editor.user} onClose={closeEditor} /> : editor ? <UserEditor key={`${editor.user.id}-${editor.action}`} {...editor} onClose={closeEditor} /> : null}
+      {editor?.action === 'access' ? <EmployeeStatusModal user={editor.user} onClose={closeEditor} onCompleteEmployee={() => {
+        setEmployeeAccount(editor.user);
+        setEditor(null);
+      }} /> : editor ? <UserEditor key={`${editor.user.id}-${editor.action}`} {...editor} onClose={closeEditor} /> : null}
     </div>
   );
 }

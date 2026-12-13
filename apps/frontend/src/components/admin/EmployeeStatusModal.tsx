@@ -11,7 +11,7 @@ import './EmployeeStatusModal.css';
 type Action = '' | 'SUSPENDED' | 'INACTIVE' | 'ACTIVE' | 'access' | 'sessions';
 const statusLabels = { ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' };
 
-export function EmployeeStatusModal({ user, onClose }: { user: PublicUser; onClose: () => void }) {
+export function EmployeeStatusModal({ user, onClose, onCompleteEmployee }: { user: PublicUser; onClose: () => void; onCompleteEmployee: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const submitting = useRef(false);
   const { session } = useAuth();
@@ -75,6 +75,8 @@ export function EmployeeStatusModal({ user, onClose }: { user: PublicUser; onClo
       <button type="button" disabled={employeeQuery.isFetching || mutation.isPending} onClick={() => void employeeQuery.refetch()}>Reintentar</button></div> : null}
     {!employeeQuery.isError && employee ? <p>Estado laboral actual: <strong>{statusLabels[employee.status]}</strong></p> : null}
     {employeeQuery.isSuccess && !employee ? <p>Esta cuenta no tiene un trabajador vinculado.</p> : null}
+    {employeeQuery.isSuccess && !employee && user.roles.includes('EMPLOYEE') ?
+      <button type="button" disabled={mutation.isPending} onClick={onCompleteEmployee}>Completar perfil de trabajador</button> : null}
     <form onSubmit={submit} aria-busy={mutation.isPending}>
       <fieldset disabled={mutation.isPending} className="employee-status-fields">
         <legend className="users-sr-only">Operación sobre el trabajador o la cuenta</legend>
@@ -83,16 +85,14 @@ export function EmployeeStatusModal({ user, onClose }: { user: PublicUser; onClo
           <select autoFocus required value={action} onChange={(event) => {
             setAction(event.target.value as Action); setReason(''); setEndDate(''); setValidationError(null); mutation.reset();
           }}>
-            <option value="" disabled>Selecciona una opción para el usuario</option>
-            {employee && !employeeQuery.isError ? <optgroup label="Estado laboral">
+            <option value="" disabled hidden>Selecciona una opción para el usuario</option>
+            {employee && !employeeQuery.isError ? <>
               <option value="SUSPENDED">Baja temporal</option>
               <option value="INACTIVE">Baja definitiva</option>
               {employee.status !== 'ACTIVE' ? <option value="ACTIVE">Reactivar trabajador</option> : null}
-            </optgroup> : null}
-            <optgroup label="Administración de acceso">
-              <option value="access">{user.enabled ? 'Deshabilitar cuenta' : 'Habilitar cuenta'}</option>
-              <option value="sessions">Revocar sesiones</option>
-            </optgroup>
+            </> : null}
+            <option value="access">{user.enabled ? 'Deshabilitar cuenta' : 'Habilitar cuenta'}</option>
+            <option value="sessions">Revocar sesiones</option>
           </select>
         </label>
         {laborAction ? <>
