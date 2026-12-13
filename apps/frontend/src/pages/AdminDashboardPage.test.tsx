@@ -41,7 +41,7 @@ describe('Dashboard ADMIN', () => {
     expect(fetchMock.mock.calls.every(([path]) => path === '/api/auth/me')).toBe(true);
   });
 
-  it.each<Role>(['EMPLOYEE', 'AUDITOR'])('conserva el inicio original de %s', async (role) => {
+  it.each<Role>(['EMPLOYEE'])('conserva el inicio original de %s', async (role) => {
     renderSession([role]);
     expect(await screen.findByRole('heading', { name: 'Hola, Persona de prueba' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Estado actual de personal' })).not.toBeInTheDocument();

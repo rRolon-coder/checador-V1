@@ -203,7 +203,7 @@ segundos de recepción retrasada.
 - Dashboard visual exclusivo ADMIN en `/`, con menú lateral responsive y selección
   local de filtros. Conserva el enlace a cuentas y logout real. El menú muestra
   el nombre visible de la sesión debajo del rol; no incluye cambio de contraseña.
-  Los otros roles conservan su página inicial de sesión.
+  EMPLOYEE conserva su página inicial de sesión; AUDITOR se dirige a `/auditor`.
 - El dashboard todavía no consulta asistencia: muestra cantidades desconocidas (`—`)
   y avisos de disponibilidad pendiente, sin colaboradores ni movimientos simulados.
   Actualizar y paginación del dashboard permanecen deshabilitados. Configuración
@@ -315,3 +315,47 @@ El catálogo real de trabajadores (`listEmployees`) podrá alimentar el filtro c
 se conecte la consulta de asistencia. El historial propio EMPLOYEE y la consulta
 AUDITOR quedan pendientes de sus flujos y contratos; esta pantalla no amplía sus
 permisos. No hay exportación ni paginación visual en este nodo y no se agregan.
+
+
+### Pantalla principal AUDITOR
+
+`/auditor` es exclusiva AUDITOR y reproduce Figma `115:140`: cabecera con logo
+compacto, Panel de auditoría y cierre de sesión; título Datos para auditoría,
+fechas opcionales y Extraer datos. No hay sidebar, navegación a catálogos ni
+interacciones de prototipo en ese nodo. Se usa Desktop First con adaptación móvil;
+Poppins para campos/botón e Inter para cabecera/títulos según las propiedades de
+Figma. Ambos tipos ya están disponibles en el proyecto. Los SVG compactos de logo
+y descarga se exportaron del MCP; calendario, chevron y logout se reutilizan.
+
+El login existente llega a `/`; HomePage redirige AUDITOR a `/auditor`. El guard
+mantiene el cambio obligatorio de contraseña antes de permitir el acceso, incluso
+por URL directa. Después de cambiarla, el flujo existente vuelve a `/` y se aplica
+la misma redirección. ADMIN y EMPLOYEE conservan su inicio. La carga de sesión,
+sesión ausente/expirada y autorización reutilizan AuthProvider y ProtectedRoute.
+
+Integración real: `GET /api/auth/me` y `POST /api/auth/logout` con CSRF; login y
+cambio de contraseña conservan `/api/auth/csrf`, `/api/auth/login` y
+`/api/auth/change-password`. Logout muestra progreso, bloquea el botón durante la
+solicitud y conserva el panel con error en español si falla.
+
+AUDITOR puede leer employees (incluidos estados, teléfonos y asignaciones),
+schedules, zones y settings mediante sus GET actuales. No puede administrar
+cuentas (`/api/users` es ADMIN) ni ejecutar las mutaciones laborales ADMIN. Esos
+catálogos no aparecen en el diseño del panel, por lo que no se consultan ni se
+agregan pantallas para ellos.
+
+Pendiente: fase 8, contrato y endpoint de solicitud de extracción, estado de
+preparación y descarga de ZIP con evidencia, manifiesto y reportes. El núcleo de
+integridad de fase 2 no expone esta extracción. Extraer datos queda deshabilitado
+con aviso de disponibilidad pendiente; las fechas sólo mantienen selección local,
+sin solicitudes ficticias ni archivos vacíos presentados como exportaciones.
+
+Incompatibilidades/dudas: el título Panel de auditoría de Figma no autoriza ejecutar
+una auditoría, verificar evidencia ni emitir dictámenes; RF-09 sólo permite
+extracción. Figma ofrece fechas opcionales, pero falta acordar su semántica (zona
+horaria, inclusividad, tipo de fecha y alcance sin límites) y cómo se traducen a
+segmentos consecutivos/cadena completa. Los avisos de alcance sobre terceros y los
+estados reales de preparación/error/vacío se integrarán con ese contrato; no se
+simulan. El placeholder `dd/mm/aa` sustituye la fecha ficticia `00/00/00` y usa el
+selector nativo accesible. La atenuación del botón y el aviso son estados de
+indisponibilidad que no aparecen en el mockup activo.

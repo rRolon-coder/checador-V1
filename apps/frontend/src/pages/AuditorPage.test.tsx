@@ -1,0 +1,80 @@
+import { authenticatedSessionSchema, type Role } from '@checador/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { App } from '../App';
+import { getCurrentSession, login, logout, changePassword } from '../api/auth';
+
+vi.mock('../api/auth', () => ({ getCurrentSession: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }));
+const session = authenticatedSessionSchema.parse({ user: {
+  id: '00000000-0000-4000-8000-000000000001', username: 'auditor.test', displayName: 'Auditor de prueba',
+  enabled: true, mustChangePassword: false, roles: ['AUDITOR'],
+  createdAt: '2030-01-01T00:00:00.000Z', updatedAt: '2030-01-01T00:00:00.000Z',
+}, csrfToken: 'a'.repeat(64) });
+function renderApp(path = '/') {
+  window.history.replaceState({}, '', path);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><App /></QueryClientProvider>);
+}
+beforeEach(() => {
+  vi.mocked(getCurrentSession).mockResolvedValue(session);
+  vi.mocked(logout).mockResolvedValue(undefined);
+});
+afterEach(() => { cleanup(); vi.resetAllMocks(); window.history.replaceState({}, '', '/'); });
+
+it('dirige al auditor a su panel y no simula extracción ni agrega navegación administrativa', async () => {
+  renderApp();
+  expect(await screen.findByRole('heading', { name: 'Datos para auditoría' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/auditor');
+  expect(screen.getByRole('button', { name: 'Extraer datos' })).toBeDisabled();
+  expect(screen.getByRole('status')).toHaveTextContent('disponible próximamente');
+  expect(screen.queryByRole('link', { name: 'Cuentas' })).not.toBeInTheDocument();
+  const start = screen.getByLabelText('Fecha inicial');
+  const end = screen.getByLabelText('Fecha final');
+  fireEvent.change(start, { target: { value: '2030-01-01' } });
+  fireEvent.change(end, { target: { value: '2030-02-01' } });
+  expect(end).toHaveAttribute('min', '2030-01-01');
+  expect(start).toHaveAttribute('max', '2030-02-01');
+  expect(login).not.toHaveBeenCalled();
+});
+
+it.each<Role>(['ADMIN', 'EMPLOYEE'])('deniega el acceso directo a %s', async (role) => {
+  vi.mocked(getCurrentSession).mockResolvedValue({ ...session, user: { ...session.user, roles: [role] } });
+  renderApp('/auditor');
+  expect(await screen.findByRole('heading', { name: 'Acceso denegado' })).toBeInTheDocument();
+});
+
+it('mantiene el cambio obligatorio antes de abrir el panel y vuelve a él después', async () => {
+  vi.mocked(getCurrentSession).mockResolvedValue({ ...session, user: { ...session.user, mustChangePassword: true } });
+  vi.mocked(changePassword).mockResolvedValue(session);
+  renderApp('/auditor');
+  expect(await screen.findByRole('heading', { name: 'Cambiar contraseña' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Extraer datos' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Contraseña actual'), { target: { value: 'temporal-prueba-123' } });
+  fireEvent.change(screen.getByLabelText('Nueva contraseña'), { target: { value: 'definitiva-prueba-456' } });
+  fireEvent.change(screen.getByLabelText('Confirmar nueva contraseña'), { target: { value: 'definitiva-prueba-456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+  expect(await screen.findByRole('heading', { name: 'Datos para auditoría' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/auditor');
+});
+
+it('abre el panel después de iniciar sesión como auditor', async () => {
+  vi.mocked(getCurrentSession).mockResolvedValue(null);
+  vi.mocked(login).mockResolvedValue(session);
+  renderApp('/login');
+  fireEvent.change(await screen.findByLabelText('Usuario'), { target: { value: 'auditor.test' } });
+  fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'password-prueba-123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Comenzar' }));
+  expect(await screen.findByRole('heading', { name: 'Datos para auditoría' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/auditor');
+});
+
+it('permite reintentar logout y conserva el CSRF de la sesión', async () => {
+  vi.mocked(logout).mockRejectedValueOnce(new Error('private error'));
+  renderApp('/auditor');
+  fireEvent.click(await screen.findByRole('button', { name: 'Cerrar sesión' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible cerrar sesión');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+  expect(await screen.findByRole('heading', { name: 'Inicia sesión' })).toBeInTheDocument();
+  expect(logout).toHaveBeenLastCalledWith(session.csrfToken);
+});
