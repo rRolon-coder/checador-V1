@@ -85,3 +85,18 @@ it('redirige después de iniciar sesión', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Comenzar' }));
   expect(await screen.findByRole('heading', { name: 'Tu estado actual es' })).toBeInTheDocument();
 });
+
+it('integra el cambio voluntario y cancela hacia el historial de origen', async () => {
+  renderApp('/employee/history');
+  fireEvent.click(await screen.findByRole('link', { name: 'Cambiar contraseña' }));
+  expect(await screen.findByRole('heading', { name: 'Cambiar contraseña' })).toBeInTheDocument();
+  expect(screen.getAllByRole('banner')).toHaveLength(1);
+  expect(screen.getByText('Hola, Trabajador de prueba')).toBeInTheDocument();
+  expect(screen.queryByText('Checador')).not.toBeInTheDocument();
+  expect(screen.queryByText('Seguridad')).not.toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Navegación del trabajador' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('img', { name: 'ON TIME' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(window.location.pathname).toBe('/employee/history');
+  expect(changePassword).not.toHaveBeenCalled();
+});

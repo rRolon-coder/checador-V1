@@ -67,12 +67,16 @@ function AuthenticatedLayout() {
     onSuccess: () => auth.setSession(null),
   });
 
+  if (location.pathname === '/account/password' && auth.hasRole('EMPLOYEE') && !auth.hasRole('ADMIN')) {
+    return <EmployeeLayout />;
+  }
+
   if (auth.hasRole('ADMIN') && (location.pathname === '/' || location.pathname === '/admin/users' || location.pathname === '/admin/attendance')) {
     return <AdminDashboardLayout><Outlet /></AdminDashboardLayout>;
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${location.pathname === '/account/password' ? ' change-password-shell' : ''}`}>
       <header className="topbar">
         <Link className="brand" to="/">
           Checador

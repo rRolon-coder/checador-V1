@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { logout } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -13,6 +13,7 @@ import './EmployeePage.css';
 
 export function EmployeeLayout() {
   const { session, setSession } = useAuth();
+  const location = useLocation();
   const signOut = useMutation({
     mutationFn: () => logout(session!.csrfToken),
     onSuccess: () => setSession(null),
@@ -22,7 +23,7 @@ export function EmployeeLayout() {
       <div className="employee-header-inner">
         <details className="employee-menu">
           <summary aria-label="Menú de cuenta"><img src={menuIcon} alt="" /></summary>
-          <Link to="/account/password">Cambiar contraseña</Link>
+          <Link to="/account/password" state={{ from: location.pathname }}>Cambiar contraseña</Link>
         </details>
         <p>Hola, {session?.user.displayName}</p>
         <button type="button" aria-label="Cerrar sesión" title="Cerrar sesión" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
@@ -34,10 +35,10 @@ export function EmployeeLayout() {
       {signOut.isPending ? <p role="status">Cerrando sesión…</p> : null}
       {signOut.isError ? <p className="employee-error" role="alert">{signOut.error instanceof ApiClientError
         ? signOut.error.message : 'No fue posible cerrar sesión. Intenta nuevamente.'}</p> : null}
-      <nav className="employee-tabs" aria-label="Navegación del trabajador">
+      {location.pathname !== '/account/password' ? <nav className="employee-tabs" aria-label="Navegación del trabajador">
         <NavLink to="/employee" end>Estado actual</NavLink>
         <NavLink to="/employee/history">Historial</NavLink>
-      </nav>
+      </nav> : null}
       <Outlet />
     </main>
   </div>;

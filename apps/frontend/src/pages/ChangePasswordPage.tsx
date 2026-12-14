@@ -1,15 +1,23 @@
 import { changePasswordRequestSchema } from '@checador/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 
 import { changePassword } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import logo from '../assets/LogoPrincipal.svg';
+import './LoginPage.css';
+import './ChangePasswordPage.css';
+import './UserManagementPage.css';
 
 export function ChangePasswordPage() {
   const auth = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const employeeView = location.pathname === '/account/password' && auth.hasRole('EMPLOYEE') && !auth.hasRole('ADMIN') && !auth.session?.user.mustChangePassword;
+  const from: unknown = (location.state as { from?: unknown } | null)?.from;
+  const cancelDestination = from === '/employee/history' ? from : '/employee';
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -45,14 +53,17 @@ export function ChangePasswordPage() {
     mutation.error instanceof ApiClientError ? mutation.error.message : null;
 
   return (
-    <main className="centered-page">
-      <form className="panel auth-panel" onSubmit={submit}>
-        <p className="eyebrow">
+    <section className={employeeView ? 'employee-password-page' : 'login-page change-password-page'} aria-labelledby="change-password-title">
+      <form className={employeeView ? 'users-editor employee-password-form' : 'change-password-form'} onSubmit={submit}>
+        {!employeeView ? <>
+        <img className="login-logo" src={logo} alt="ON TIME" width={227} height={69} />
+        <p className="change-password-eyebrow">
           {auth.session?.user.mustChangePassword ? 'Cambio obligatorio' : 'Seguridad'}
         </p>
-        <h1>Cambiar contraseña</h1>
-        <p>La contraseña debe contener entre 12 y 128 caracteres.</p>
-        <label>
+        </> : null}
+        <h1 id="change-password-title">Cambiar contraseña</h1>
+        <p className="change-password-help">La contraseña debe contener entre 12 y 128 caracteres.</p>
+        <label className={employeeView ? 'employee-password-field' : 'login-field'}>
           Contraseña actual
           <input
             type="password"
@@ -62,7 +73,7 @@ export function ChangePasswordPage() {
             required
           />
         </label>
-        <label>
+        <label className={employeeView ? 'employee-password-field' : 'login-field'}>
           Nueva contraseña
           <input
             type="password"
@@ -73,7 +84,7 @@ export function ChangePasswordPage() {
             required
           />
         </label>
-        <label>
+        <label className={employeeView ? 'employee-password-field' : 'login-field'}>
           Confirmar nueva contraseña
           <input
             type="password"
@@ -85,12 +96,15 @@ export function ChangePasswordPage() {
           />
         </label>
         {localError === null && serverError === null ? null : (
-          <p className="error-message">{localError ?? serverError}</p>
+          <p className="login-error" role="alert">{localError ?? serverError}</p>
         )}
-        <button type="submit" disabled={mutation.isPending}>
+        <div className={employeeView ? 'employee-password-actions' : undefined}>
+        {employeeView ? <button type="button" className="users-secondary" disabled={mutation.isPending} onClick={() => { void navigate(cancelDestination); }}>Cancelar</button> : null}
+        <button className={employeeView ? undefined : 'login-submit'} type="submit" disabled={mutation.isPending}>
           Guardar contraseña
         </button>
+        </div>
       </form>
-    </main>
+    </section>
   );
 }
