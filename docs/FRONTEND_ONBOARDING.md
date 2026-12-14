@@ -330,7 +330,7 @@ y descarga se exportaron del MCP; calendario, chevron y logout se reutilizan.
 El login existente llega a `/`; HomePage redirige AUDITOR a `/auditor`. El guard
 mantiene el cambio obligatorio de contraseña antes de permitir el acceso, incluso
 por URL directa. Después de cambiarla, el flujo existente vuelve a `/` y se aplica
-la misma redirección. ADMIN y EMPLOYEE conservan su inicio. La carga de sesión,
+la misma redirección. ADMIN conserva su inicio; EMPLOYEE tiene su vista propia descrita a continuación. La carga de sesión,
 sesión ausente/expirada y autorización reutilizan AuthProvider y ProtectedRoute.
 
 Integración real: `GET /api/auth/me` y `POST /api/auth/logout` con CSRF; login y
@@ -359,3 +359,49 @@ estados reales de preparación/error/vacío se integrarán con ese contrato; no 
 simulan. El placeholder `dd/mm/aa` sustituye la fecha ficticia `00/00/00` y usa el
 selector nativo accesible. La atenuación del botón y el aviso son estados de
 indisponibilidad que no aparecen en el mockup activo.
+
+
+### Vista propia EMPLOYEE
+
+Rutas `/employee` (estado actual y movimientos del día) y `/employee/history`
+(historial propio), protegidas por EMPLOYEE y cambio obligatorio de contraseña.
+HomePage redirige desde `/` después del login/cambio de contraseña. La precedencia
+ADMIN se conserva para ADMIN+EMPLOYEE; esas cuentas pueden acceder explícitamente
+a las rutas propias, sin agregar un selector de rol no definido en Figma.
+
+Referencia MCP: `67:184` y pantalla móvil relacionada `71:2717`. Cabecera con
+nombre real de sesión, menú de cuenta para conservar Cambiar contraseña, logout,
+pestañas Estado actual/Historial, botón Actualizar, filtros de fechas y movimiento.
+Se reutilizan SVG y fuentes locales (Inter en títulos, Poppins en controles según
+Figma). Mobile First: márgenes de 17px, controles táctiles de al menos 44px, fechas
+apiladas en móviles estrechos; desde 768px, estado e historial del día en columnas,
+contenedor fluido compartido de hasta 1360px para cabecera, navegación y ambas
+vistas. Desde 1024px se amplía la columna de movimientos del día y se alinean
+filtros y rango de fechas horizontalmente; los controles mantienen anchos
+acotados. Las tarjetas vacías se ajustan al contenido sin alturas mínimas de móvil. No se reproduce la barra del sistema
+operativo (hora/batería) del mockup; se respetan safe areas del dispositivo.
+
+Integración real: `GET /api/auth/me` para sesión/nombre; `POST /api/auth/logout`
+con CSRF y manejo de progreso/error/reintento. Se conservan `/api/auth/csrf`,
+`/api/auth/login` y `/api/auth/change-password` del flujo existente. No se consulta
+`/api/employees`: sus GET (incluido detalle) sólo autorizan ADMIN/AUDITOR; filtrar
+ese catálogo en el cliente no sería una consulta propia segura.
+
+Pendiente backend: perfil laboral propio, estado operativo/jornada, movimientos
+del día e historial propio paginado y filtrado (fases 4–6). No existen endpoints ni
+contratos públicos de asistencia. Actualizar y Tipo de movimiento quedan
+inactivos; fechas mantienen selección local y límites cruzados sin solicitudes.
+El estado se muestra como no disponible y última actualización como «—»; no se
+infieren ACTIVE, WORKING, vínculo laboral ni falta de movimientos desde la sesión.
+`enabled` corresponde a la cuenta, ACTIVE/SUSPENDED/INACTIVE al perfil laboral y
+los estados de jornada requieren su contrato propio. No se muestran fechas ni
+registros de ejemplo de Figma, ni una respuesta vacía atribuida a una API.
+
+Dudas/incompatibilidades pendientes: acordar los valores de movimiento y su
+correspondencia con «En jornada», «Salida temporal» y «Fin de jornada» del diseño,
+zona horaria, fechas inclusivas y paginación. El icono verde de jornada activa se
+sustituye por un indicador neutro mientras el estado sea desconocido. La cabecera
+compartida conserva el menú de cuenta del diseño de historial; no se inventan
+pantallas de perfil. Los tamaños táctiles amplían algunos controles de 35/39px.
+No hay botón web de entrada/salida: el registro está previsto mediante WhatsApp
+(fase 5). No se requiere exportar iconos adicionales para estos estados vacíos.

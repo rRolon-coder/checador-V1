@@ -14,6 +14,7 @@ import {
 import { logout } from './api/auth';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { EmployeeLayout, EmployeeStatusPage, EmployeeHistoryPage } from './pages/EmployeePage';
 import { HomePage } from './pages/HomePage';
 import { AuditorPage } from './pages/AuditorPage';
 import { LoginPage } from './pages/LoginPage';
@@ -113,6 +114,10 @@ function AppRoutes() {
       <Route path="/session-expired" element={<SessionExpiredPage />} />
       <Route path="/access-denied" element={<AccessDeniedPage />} />
       <Route path="/auditor" element={<ProtectedRoute roles={['AUDITOR']}><AuditorPage /></ProtectedRoute>} />
+      <Route path="/employee" element={<ProtectedRoute roles={['EMPLOYEE']}><EmployeeLayout /></ProtectedRoute>}>
+        <Route index element={<EmployeeStatusPage />} />
+        <Route path="history" element={<EmployeeHistoryPage />} />
+      </Route>
       <Route
         path="/change-password"
         element={

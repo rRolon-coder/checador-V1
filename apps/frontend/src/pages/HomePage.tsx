@@ -6,6 +6,7 @@ export function HomePage() {
   const { session } = useAuth();
   if (session?.user.roles.includes('ADMIN')) return <AdminDashboardPage />;
   if (session?.user.roles.includes('AUDITOR')) return <Navigate to="/auditor" replace />;
+  if (session?.user.roles.includes('EMPLOYEE')) return <Navigate to="/employee" replace />;
   return (
     <section className="panel">
       <p className="eyebrow">Sesión activa</p>
