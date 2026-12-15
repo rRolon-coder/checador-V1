@@ -32,6 +32,8 @@ PostgreSQL, migraciones Drizzle SQL revisadas. UUID para identidades, bigint par
 | attendance_movements | id, attendance_day_id, event_id UNIQUE, movement_type, effective_at, received_at, recorded_at, motivo, coordenadas, distancia, referencias y hashes de zona/asignación/estado laboral, clasificación, source e idempotency_key UNIQUE nullable; append-only |
 | attendance_event_refs | event_id PK FK, attendance_day_id FK, movement_id UNIQUE nullable, event_kind MOVEMENT/AUTO_CLOSE y tiempos efectivo/registro; append-only índice por jornada |
 | attendance_day_annotations | day_id, latest_event_id, justification, disposition; proyección de justificaciones, admite día sin movimientos |
+| attendance_interventions | id, event_id UNIQUE, employee_id, attendance_day_id nullable, target_movement_id nullable, action JUSTIFY/COMPLETE/CORRECT/INVALIDATE, scope DAY/MOVEMENT, work_date, reason, operation_data, actor_user_id, recorded_at, revision UNIQUE por trabajador/fecha; append-only |
+| attendance_effective_projections | PK(employee_id,work_date), original_day_id nullable UNIQUE, latest_intervention_id, revision, projection JSONB, updated_at; proyección mutable, no evidencia original |
 | whatsapp_conversations | phone PK, employee_id, state, pending_movement, request_nonce, request_message_id, reason, expires_at, version |
 | whatsapp_inbox | message_id PK, received_at, message_at, normalized_payload, state, attempts, next_attempt_at, lease_until, error_code |
 | whatsapp_outbox | id, dedup_key UNIQUE, recipient, payload, state, attempts, next_attempt_at, lease_until, provider_message_id |
@@ -83,6 +85,19 @@ El registro de asistencia continúa siendo la evidencia append-only. Inbox, outb
 conversación son infraestructura recuperable y no sustituyen al evento firmado. Un
 mensaje repetido no crea otro inbox ni otro job, y la clave de idempotencia del
 movimiento impide duplicar una checada aunque se repita el procesamiento.
+
+## Implementación de correcciones — fase 6
+
+La migración `0007_wise_tigra.sql` agrega las intervenciones append-only y la
+proyección efectiva. El runtime sólo selecciona e inserta intervenciones; triggers
+rechazan UPDATE, DELETE y TRUNCATE. La proyección permite SELECT, INSERT y UPDATE al
+runtime, pero no DELETE ni TRUNCATE. Ambas tablas pertenecen a `checador_owner`.
+
+La revisión `(employee_id, work_date, revision)` serializa intervenciones y detecta
+clientes obsoletos. `operation_data` conserva valores reconocidos e identificadores
+administrativos, nunca ubicación ficticia. El evento firmado referencia jornada o
+movimiento cuando existe y la proyección puede representar una ausencia justificada
+sin fila original en `attendance_days`.
 
 ## Migraciones y recuperación
 Crear esquema base, roles y grants; bootstrap instalación y clave pública; migraciones aditivas preferidas. Nunca reserializar payload firmado histórico. Backups externos cifrados de BD y respaldo separado de claves; probar restore y reconstrucción de proyecciones. Documentar pérdida de eventos tras restore, no ocultarla. Política de conservación legal pendiente; sin purgas automáticas de evidencia.

@@ -259,6 +259,27 @@ mexicana legado `+521...` que Meta puede emitir hacia el E.164 administrativo
 E.164 canónico para coincidir con el destinatario permitido por Meta. No se almacena
 el payload raw después de normalizarlo.
 
+## Correcciones administrativas — fase 6 backend
+
+Las correcciones no actualizan `attendance_movements`, `attendance_event_refs` ni
+eventos previos. Cada operación `JUSTIFY`, `COMPLETE`, `CORRECT` o `INVALIDATE`
+agrega una fila append-only en `attendance_interventions` y un evento firmado
+`ATTENDANCE_<OPERACION>`. Evento, intervención, actividad y proyección efectiva se
+confirman en una sola transacción.
+
+`attendance_effective_projections` es una proyección mutable por trabajador y fecha
+laboral con revisión optimista. Las consultas detalladas separan `original`,
+`effective` e `interventions`. Los movimientos administrativos tienen procedencia
+explícita y `originalEvidence=null`: no se inventan coordenadas, recepción ni origen
+WhatsApp. Una rectificación conserva separadas la evidencia original y los valores
+reconocidos.
+
+La proyección valida orden temporal estricto, pertenencia al mismo día local y las
+transiciones OUTSIDE/WORKING/ON_PERMISSION. Una jornada reconocida completa termina
+en `CHECK_OUT`; invalidar un extremo puede producir `INCOMPLETE`, nunca una secuencia
+incompatible. Una ausencia justificada puede existir sin movimientos. Se rechazan
+intervenciones sobre jornadas abiertas y revisiones concurrentes obsoletas.
+
 ## Tiempo y tareas
 Instantes timestamptz UTC; fecha laboral y horario en zona IANA de instalación. Usar biblioteca de tiempo con zona explícita; no depender TZ host. Reloj sincronizado NTP. Corte exclusivo al menor de fin+gracia y siguiente medianoche local. Jobs persistentes PG con lease, reintentos y unicidad lógica: cierres, reactivaciones, checkpoints, inbox/outbox. Recuperar al iniciar y escanear periódicamente. No generar salidas ficticias ni retrofechar ejecución. La tolerancia de recepción inicial es 300 segundos y la conversación expira inicialmente tras 900 segundos de inactividad; ambos valores son versionados y configurables.
 

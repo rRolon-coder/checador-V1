@@ -14,6 +14,9 @@ amplía alcance.
 | 1 | Implementada | Autenticación, sesiones, roles, administración de cuentas, contratos y UI inicial. |
 | 2 | Implementada | JCS/SHA-256/Ed25519, cadena global, claves, checkpoints, jobs y versionado mínimo. |
 | 3 backend | Implementada | API de trabajadores, estados, teléfonos, horarios, zonas, settings, historia firmada y reactivaciones. Frontend pendiente. |
+| 4 backend | Implementada | Motor de asistencia, geocercas, jornadas, movimientos y cierre automático. |
+| 5 backend | Implementada | WhatsApp Cloud API, webhook, inbox/outbox y conversación persistente. |
+| 6 backend | Implementada | Intervenciones append-only e historial original/efectivo. Frontend pendiente. |
 
 ## Flujo común Contract First
 
@@ -87,6 +90,9 @@ validación operativa previa a producción.
   secretos del proveedor.
 
 ### Fase 6 — correcciones e historial
+
+**Estado backend: implementado.** Los contratos y OpenAPI están disponibles; las
+interfaces frontend siguen siendo un entregable independiente.
 
 - **Backend:** eventos correctivos append-only, justificaciones, reconocimiento,
   invalidación y corrección de corrección con proyección válida.

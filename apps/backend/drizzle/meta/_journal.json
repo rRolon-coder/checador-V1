@@ -50,6 +50,13 @@
       "when": 1796931413981,
       "tag": "0006_solid_pride",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797024068731,
+      "tag": "0007_wise_tigra",
+      "breakpoints": true
     }
   ]
 }

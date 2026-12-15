@@ -48,6 +48,7 @@ export const activityActionEnum = pgEnum('activity_action', [
   'ZONE_CHANGED',
   'ZONE_ASSIGNED',
   'SETTINGS_CHANGED',
+  'ATTENDANCE_INTERVENED',
 ]);
 
 export const rateLimitScopeEnum = pgEnum('rate_limit_scope', [
@@ -87,6 +88,8 @@ export const attendanceMovementTypeEnum = pgEnum('attendance_movement_type', ['C
 export const attendanceOperationalStateEnum = pgEnum('attendance_operational_state', ['OUTSIDE', 'WORKING', 'ON_PERMISSION']);
 export const attendanceDayStatusEnum = pgEnum('attendance_day_status', ['OPEN', 'COMPLETED', 'INCOMPLETE']);
 export const attendanceClassificationEnum = pgEnum('attendance_classification', ['ON_TIME', 'LATE', 'EARLY', 'AFTER_SCHEDULE']);
+export const attendanceInterventionActionEnum = pgEnum('attendance_intervention_action', ['JUSTIFY', 'COMPLETE', 'CORRECT', 'INVALIDATE']);
+export const attendanceInterventionScopeEnum = pgEnum('attendance_intervention_scope', ['DAY', 'MOVEMENT']);
 export const whatsappTaskStateEnum = pgEnum('whatsapp_task_state', ['PENDING', 'RUNNING', 'COMPLETED', 'DEAD']);
 export const whatsappConversationStateEnum = pgEnum('whatsapp_conversation_state', ['IDLE', 'AWAITING_ACTION', 'AWAITING_REASON', 'AWAITING_LOCATION']);
 export const whatsappOutboxTypeEnum = pgEnum('whatsapp_outbox_type', ['TEXT', 'BUTTONS', 'LOCATION_REQUEST']);
@@ -744,6 +747,53 @@ export const attendanceEventRefs = pgTable(
     uniqueIndex('attendance_event_refs_movement_unique').on(table.movementId),
     index('attendance_event_refs_day_idx').on(table.attendanceDayId, table.recordedAt),
     check('attendance_event_refs_kind', sql`${table.eventKind} in ('MOVEMENT', 'AUTO_CLOSE')`),
+  ],
+);
+
+export const attendanceInterventions = pgTable(
+  'attendance_interventions',
+  {
+    id: uuid('id').primaryKey(),
+    eventId: uuid('event_id').notNull().references(() => integrityEvents.eventId, { onDelete: 'restrict' }),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    attendanceDayId: uuid('attendance_day_id').references(() => attendanceDays.id, { onDelete: 'restrict' }),
+    targetMovementId: uuid('target_movement_id'),
+    action: attendanceInterventionActionEnum('action').notNull(),
+    scope: attendanceInterventionScopeEnum('scope').notNull(),
+    workDate: date('work_date', { mode: 'string' }).notNull(),
+    reason: varchar('reason', { length: 1000 }).notNull(),
+    operationData: jsonb('operation_data').$type<Record<string, unknown>>().notNull(),
+    actorUserId: uuid('actor_user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    recordedAt: timestamp('recorded_at', { withTimezone: true, precision: 3 }).notNull(),
+    revision: integer('revision').notNull(),
+  },
+  (table) => [
+    uniqueIndex('attendance_interventions_event_unique').on(table.eventId),
+    uniqueIndex('attendance_interventions_revision_unique').on(table.employeeId, table.workDate, table.revision),
+    index('attendance_interventions_history_idx').on(table.employeeId, table.workDate, table.revision),
+    index('attendance_interventions_day_idx').on(table.attendanceDayId),
+    check('attendance_interventions_reason_required', sql`nullif(trim(${table.reason}), '') is not null`),
+    check('attendance_interventions_revision_positive', sql`${table.revision} > 0`),
+    check('attendance_interventions_target_consistency', sql`(${table.scope} = 'DAY' and ${table.targetMovementId} is null) or (${table.scope} = 'MOVEMENT' and (${table.action} = 'COMPLETE' or ${table.targetMovementId} is not null))`),
+  ],
+);
+
+export const attendanceEffectiveProjections = pgTable(
+  'attendance_effective_projections',
+  {
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    workDate: date('work_date', { mode: 'string' }).notNull(),
+    originalDayId: uuid('original_day_id').references(() => attendanceDays.id, { onDelete: 'restrict' }),
+    latestInterventionId: uuid('latest_intervention_id').notNull().references(() => attendanceInterventions.id, { onDelete: 'restrict' }),
+    revision: integer('revision').notNull(),
+    projection: jsonb('projection').$type<Record<string, unknown>>().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.employeeId, table.workDate] }),
+    uniqueIndex('attendance_effective_original_day_unique').on(table.originalDayId),
+    index('attendance_effective_history_idx').on(table.employeeId, table.workDate),
+    check('attendance_effective_revision_positive', sql`${table.revision} > 0`),
   ],
 );
 

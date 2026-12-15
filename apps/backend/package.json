@@ -19,6 +19,7 @@
     "test:phase3": "vitest run integration/phase3.integration.test.ts",
     "test:phase4": "vitest run integration/phase4.integration.test.ts",
     "test:phase5": "vitest run integration/phase5.integration.test.ts",
+    "test:phase6": "vitest run integration/phase6.integration.test.ts",
     "test:coverage": "vitest run src --coverage",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts"

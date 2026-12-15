@@ -21,7 +21,8 @@ export type ActivityAction =
   | 'SCHEDULE_ASSIGNED'
   | 'ZONE_CHANGED'
   | 'ZONE_ASSIGNED'
-  | 'SETTINGS_CHANGED';
+  | 'SETTINGS_CHANGED'
+  | 'ATTENDANCE_INTERVENED';
 
 interface ActivityInput {
   actorId: string | null;

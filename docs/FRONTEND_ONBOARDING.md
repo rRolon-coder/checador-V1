@@ -180,6 +180,14 @@ trabajador; EMPLOYEE queda restringido por el servidor a su trabajador vinculado
 pierde este acceso al quedar INACTIVE. Un trabajador SUSPENDED conserva consulta de
 historial. No existe endpoint web para registrar movimientos.
 
+La fase 6 backend agrega `GET /api/attendance/history`,
+`GET /api/attendance/history/:employeeId/:workDate` y las mutaciones ADMIN
+`POST /api/attendance/interventions/{justify|complete|correct|invalidate}`. El
+detalle separa `original`, `effective` e `interventions`. En mutaciones se envía
+`expectedRevision`; un `409` exige recargar antes de reintentar. Un movimiento
+administrativo no tiene GPS ni evidencia WhatsApp. AUDITOR sólo consulta y EMPLOYEE
+sólo accede a su historial.
+
 ## Funcionalidad web implementada
 
 - Login.
@@ -193,8 +201,8 @@ historial. No existe endpoint web para registrar movimientos.
 
 - Interfaces de trabajadores, teléfonos, estados, horarios, zonas y settings; sus
   contratos y endpoints backend de fase 3 ya están disponibles.
-- Interfaces de historial de asistencia y supervisión; los contratos de consulta de
-  fase 4 ya están disponibles. Las correcciones permanecen pendientes para fase 6.
+- Interfaces de historial, comparación original/efectiva y correcciones; los
+  contratos backend de fases 4 y 6 ya están disponibles.
 - Configuración/diagnóstico WhatsApp (fase 5).
 - Dashboard, PDF/Excel y filtros (fase 7).
 - Extracción de evidencia para auditor (fase 8).
