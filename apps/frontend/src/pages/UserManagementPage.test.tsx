@@ -71,13 +71,14 @@ describe('Administración de cuentas', () => {
   it('guarda nombre, roles y habilitación con el CSRF vigente', async () => {
     await renderPage();
     fireEvent.click(await screen.findByRole('button', { name: `Editar cuenta: ${account.username}` }));
-    const dialog = screen.getByRole('dialog', { name: 'Editar cuenta' });
-    fireEvent.change(within(dialog).getByLabelText('Nombre visible'), { target: { value: 'Nombre actualizado' } });
-    fireEvent.click(within(dialog).getByLabelText('Administrador'));
-    fireEvent.click(within(dialog).getByLabelText('Habilitada'));
+    const dialog = screen.getByRole('dialog', { name: 'Editar usuario' });
+    fireEvent.change(within(dialog).getByLabelText('Nombre de la persona'), { target: { value: 'Nombre actualizado' } });
+    fireEvent.change(within(dialog).getByLabelText('Rol'), { target: { value: 'ADMIN,EMPLOYEE' } });
+    expect(within(dialog).getByLabelText('Nombre de usuario')).toHaveAttribute('readonly');
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Cuenta habilitada' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
-    await waitFor(() => expect(updateUser).toHaveBeenCalledWith(account.id, { displayName: 'Nombre actualizado', enabled: false, roles: ['EMPLOYEE', 'ADMIN'] }, csrf));
-    expect(await within(dialog).findByText('Cambios guardados.')).toBeInTheDocument();
+    await waitFor(() => expect(updateUser).toHaveBeenCalledWith(account.id, { displayName: 'Nombre actualizado', enabled: false, roles: ['ADMIN', 'EMPLOYEE'] }, csrf));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Editar usuario' })).not.toBeInTheDocument());
   });
 
   it('restablece contraseña temporal y limpia el campo al completar', async () => {

@@ -1,4 +1,5 @@
 import {
+  updateUserRequestSchema,
   type PublicUser,
   type Role,
 } from '@checador/contracts';
@@ -14,7 +15,6 @@ import {
   updateUser,
 } from '../api/users';
 import { useAuth } from '../auth/AuthContext';
-import { RolePicker } from '../components/RolePicker';
 import editIcon from '../assets/icons/Accions/boxicons_edit-alt-filled.svg';
 import passwordIcon from '../assets/icons/Accions/mynaui_lock-password-solid.svg';
 import accessIcon from '../assets/icons/Accions/fluent_person-delete-20-filled.svg';
@@ -23,6 +23,7 @@ import addIcon from '../assets/icons/add-user.svg';
 import { CreateUserModal } from '../components/admin/CreateUserModal';
 import { EmployeeStatusModal } from '../components/admin/EmployeeStatusModal';
 import './UserManagementPage.css';
+import '../components/admin/EditUserModal.css';
 
 function errorMessage(error: unknown): string | null {
   if (error instanceof ApiClientError) return error.message;
@@ -53,6 +54,7 @@ function UserEditor({ user, action, onClose }: {
   const [enabled, setEnabled] = useState(user.enabled);
   const [roles, setRoles] = useState<Role[]>(user.roles);
   const [temporaryPassword, setTemporaryPassword] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] });
   const updateMutation = useMutation({
@@ -62,7 +64,10 @@ function UserEditor({ user, action, onClose }: {
         { displayName, enabled, roles },
         session!.csrfToken,
       ),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh();
+      if (action === 'edit') onClose();
+    },
   });
   const resetMutation = useMutation({
     mutationFn: () =>
@@ -81,13 +86,68 @@ function UserEditor({ user, action, onClose }: {
     errorMessage(resetMutation.error) ??
     errorMessage(revokeMutation.error);
 
+  if (action === 'edit') return (
+    <dialog ref={dialog} className="create-user-modal edit-user-modal" aria-labelledby="edit-user-title"
+      onCancel={(event) => { event.preventDefault(); if (!updateMutation.isPending) onClose(); }}>
+      <h2 id="edit-user-title">Editar usuario</h2>
+      <form aria-busy={updateMutation.isPending} onSubmit={(event) => {
+        event.preventDefault();
+        if (updateMutation.isPending) return;
+        setValidationError(null);
+        if (!updateUserRequestSchema.safeParse({ displayName, enabled, roles }).success) {
+          setValidationError('Revisa el nombre de la persona y selecciona un rol válido.');
+          return;
+        }
+        updateMutation.mutate();
+      }}>
+        <fieldset className="create-user-fields" disabled={updateMutation.isPending}>
+          <legend className="create-user-sr-only">Datos del usuario</legend>
+          <div className="create-user-field">
+            <label htmlFor="edit-user-username">Nombre de usuario</label>
+            <input id="edit-user-username" value={user.username} readOnly aria-describedby="edit-user-username-hint" />
+            <p id="edit-user-username-hint" className="create-user-field-hint">No puede modificarse.</p>
+          </div>
+          <div className="create-user-field">
+            <label htmlFor="edit-user-name">Nombre de la persona</label>
+            <input id="edit-user-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} required />
+          </div>
+          <label className="create-user-roles edit-user-role">Rol
+            <select value={roles.includes('ADMIN') && roles.includes('EMPLOYEE') ? 'ADMIN,EMPLOYEE' : roles.join(',')}
+              onChange={(event) => setRoles(event.target.value.split(',') as Role[])} required>
+              <option value="ADMIN">Administrador</option>
+              <option value="AUDITOR">Auditor</option>
+              <option value="EMPLOYEE">Trabajador</option>
+              <option value="ADMIN,EMPLOYEE">Administrador y Trabajador</option>
+            </select>
+          </label>
+          <div className="edit-user-access">
+            <label className="edit-user-switch">
+              <input type="checkbox" role="switch" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} aria-describedby="edit-user-access-hint" />
+              <span className="edit-user-switch-track" aria-hidden="true" />
+              <span>Cuenta habilitada</span>
+            </label>
+            <p id="edit-user-access-hint" className="create-user-field-hint">Controla el acceso al sistema, no el estado laboral.</p>
+          </div>
+        </fieldset>
+        <div className="create-user-feedback edit-user-feedback">
+          <p>Contraseña {user.mustChangePassword ? 'temporal · cambio pendiente' : 'definitiva'}</p>
+          {validationError || currentError ? <p className="create-user-error" role="alert">{validationError ?? currentError}</p> : null}
+        </div>
+        <div className="create-user-actions edit-user-actions">
+          <button type="button" disabled={updateMutation.isPending} onClick={onClose}>Cancelar</button>
+          <button type="submit" disabled={updateMutation.isPending}>{updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+
   return (
     <dialog ref={dialog} className="users-editor" aria-labelledby="users-editor-title"
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <div className="users-editor-heading">
         <div>
           <h2 id="users-editor-title">
-            {action === 'edit' ? 'Editar cuenta' : action === 'password' ? 'Restablecer contraseña' : 'Administrar acceso'}
+            {action === 'password' ? 'Restablecer contraseña' : 'Administrar acceso'}
           </h2>
           <p>{user.displayName} · {user.username}</p>
           <p className="users-editor-hint">
@@ -105,13 +165,6 @@ function UserEditor({ user, action, onClose }: {
           />
           Habilitada
         </label>
-      {action === 'edit' ? <>
-      <label>
-        Nombre visible
-        <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
-      </label>
-      <RolePicker roles={roles} onChange={setRoles} />
-      </> : null}
       <button type="button" onClick={() => updateMutation.mutate()} disabled={updateMutation.isPending}>
         {updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}
       </button>
