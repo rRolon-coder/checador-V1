@@ -552,37 +552,54 @@ operativo (hora/batería) del mockup; se respetan safe areas del dispositivo.
 
 Integración real: `GET /api/auth/me` para sesión/nombre; `POST /api/auth/logout`
 con CSRF y manejo de progreso/error/reintento. Se conservan `/api/auth/csrf`,
-`/api/auth/login` y `/api/auth/change-password` del flujo existente. No se consulta
+`/api/auth/login` y `/api/auth/change-password` del flujo existente. EMPLOYEE puro no consulta
 `/api/employees`: sus GET (incluido detalle) sólo autorizan ADMIN/AUDITOR; filtrar
 ese catálogo en el cliente no sería una consulta propia segura.
 
-Pendiente frontend: conectar estado, jornadas y movimientos con los endpoints de
-fase 4 y el historial original/efectivo con fase 6. Ya existen contratos públicos;
-no es necesario consultar el catálogo administrativo para identificar al trabajador.
-El servidor resuelve el vínculo en las consultas propias; gestionar también los
-rechazos por cuenta sin vínculo y trabajador INACTIVE, sin confundirlos con un
-historial vacío. El contrato de estado operativo no es un perfil laboral completo.
+Estado actual ya consulta `GET /api/attendance/state` con la cookie de sesión;
+para EMPLOYEE no envía employeeId ni consulta catálogos administrativos. La clave
+TanStack incluye usuario y roles. El employeeId y workDate devueltos alimentan
+`GET /api/attendance/history/:employeeId/:workDate`, que devuelve original,
+proyección efectiva e intervenciones. No se duplican `/days/:id` y `/movements`.
+Incluso sin dayId se consulta history para detectar reconocimientos exclusivamente
+administrativos; sólo ATTENDANCE_HISTORY_NOT_FOUND (404) sin jornada original se
+interpreta como ausencia de historial. Los demás errores no se convierten en vacío.
 
-Actualmente `EmployeePage.tsx` sólo renderiza contenedores y avisos; faltan las
-filas/tarjetas de movimientos, agrupaciones por fecha y sus estados de carga/error.
-Actualizar y Tipo de movimiento siguen inactivos; las fechas mantienen selección
-local y límites cruzados sin solicitudes. El estado se muestra como no disponible
-y la última actualización como «—»: no se infiere jornada ni estado laboral desde
-la sesión ni se presentan registros de ejemplo como datos reales.
+WORKING/ON_PERMISSION/OUTSIDE usan la representación visual compartida. dayStatus
+OPEN/COMPLETED/INCOMPLETE se explica por separado; sin jornada no se inventa salida
+ni falta. Se muestran movimientos efectivos, motivos, justificaciones y procedencia;
+los invalidados permanecen identificados. No se reconstruye el estado operativo
+con correcciones ni se infiere el estado laboral desde movimientos disponibles.
+Suspendidos consultan según autorización backend; INACTIVE y cuentas sin vínculo
+muestran el error público. 401 conserva el manejo global de sesión expirada.
 
-Dudas/incompatibilidades pendientes: los valores de movimiento ya están definidos,
-pero falta confirmar su representación y la de los estados con «En jornada»,
-«Salida temporal» y «Fin de jornada» de Figma, incluyendo el retorno temporal y la
-procedencia administrativa. Las fechas `from`/`to` son laborales e inclusivas y
-los listados paginan; falta integrar esa semántica y resolver la presentación de
-horas en la zona de instalación para EMPLOYEE, sin asumir la zona del navegador.
-El filtro visual por tipo de movimiento no tiene parámetro equivalente en las
-consultas de jornadas/historial. Conservar estas diferencias para coordinación,
-sin ampliar contratos unilateralmente ni interpretar propuestas como decisiones.
-El icono verde se sustituye por un indicador neutro mientras el estado sea
-desconocido. Los tamaños táctiles amplían controles de 35/39px a al menos 44px.
-No hay botón web de entrada/salida: WhatsApp ya está implementado en backend
-(fase 5). No se requiere exportar iconos adicionales para los estados vacíos actuales.
+Actualizar vuelve a consultar el estado y después el historial; queda deshabilitado
+mientras hay consultas y muestra «Actualizando…». No hay recarga de página. Las
+consultas de detalle no se refrescan independientemente al recuperar foco. La hora
+de última actualización indica la recepción de la consulta en el cliente, no una
+marca de tiempo firmada del servidor.
+
+ADMIN+EMPLOYEE conserva inicio administrativo y permisos existentes. Si abre la
+ruta del trabajador, se resuelve únicamente el vínculo de session.user.id mediante
+el servicio administrativo existente y se envía ese UUID a state, pues el backend
+prioriza el alcance ADMIN y exige employeeId. No se aceptan identificadores desde
+la URL ni se cambia el guard. EMPLOYEE puro nunca utiliza esa alternativa.
+
+Limitación de zona horaria: state/history exponen workDate e instantes UTC, pero no
+la zona IANA; sólo analítica administrativa la devuelve. No se consulta un endpoint
+prohibido ni se asume America/Mexico_City o la zona del navegador. Temporalmente se
+muestran horas explícitas «UTC», junto a la fecha laboral del backend. Para cumplir
+la presentación en hora local de instalación hace falta exponer timezone en un
+contrato permitido a EMPLOYEE (state, history o sesión). Esta integración queda
+parcial en ese punto, pendiente de coordinación backend.
+
+La pestaña Historial general sigue sin integrar: sus filtros, fechas y Actualizar
+conservan el comportamiento anterior. No se agregan botones de checado web. Se
+mantienen mobile-first, ancho desktop y navegación. El botón de Estado actual
+explicita fondo azul en hover/pressed/disabled para no heredar el verde global.
+Las lecturas Figma de `67:184` y guía `93:56` siguen bloqueadas por el límite MCP del
+plan; se reutilizan los recursos y estilos implementados, sin afirmar una nueva
+verificación visual de esa guía.
 
 ### Cambio de contraseña y edición de usuarios
 

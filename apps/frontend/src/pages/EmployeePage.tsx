@@ -1,4 +1,6 @@
-import { useMutation } from '@tanstack/react-query';
+import { getOwnAttendanceState, getOwnDayHistory } from '../api/employeeAttendance';
+import { operationalStatePresentation, movementPresentation } from '../presentation/attendance';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { logout } from '../api/auth';
@@ -45,29 +47,67 @@ export function EmployeeLayout() {
 }
 
 function AttendanceRefresh({ descriptionId }: { descriptionId: string }) {
-  // No own-attendance endpoint exists yet. Refreshing auth/me would not refresh attendance.
+  // General history integration is pending; this control remains disabled there.
   return <button className="employee-refresh" type="button" disabled aria-describedby={descriptionId}>
     <img src={refreshIcon} alt="" />Actualizar
   </button>;
 }
 
 export function EmployeeStatusPage() {
-  return <section className="employee-status" aria-labelledby="employee-status-title">
+  const { session } = useAuth();
+  const state = useQuery({ queryKey: ['employee-attendance', session?.user.id, session?.user.roles],
+    queryFn: () => getOwnAttendanceState(session!.user), enabled: Boolean(session), retry: false });
+  const day = useQuery({ queryKey: ['employee-day', session?.user.id, state.data?.employeeId, state.data?.workDate, state.dataUpdatedAt],
+    queryFn: () => getOwnDayHistory(state.data!), enabled: state.isSuccess && !state.isFetching, refetchOnWindowFocus: false, retry: false });
+  const current = state.isSuccess ? state.data : undefined;
+  const visual = current ? operationalStatePresentation[current.operationalState] : undefined;
+  const busy = state.isFetching || day.isFetching;
+  const history = current && day.isSuccess ? day.data : undefined;
+  const effective = history?.effective;
+  const movements = [...(effective?.movements ?? [])].sort((a, b) => a.effectiveAt.localeCompare(b.effectiveAt));
+  // Own-attendance contracts do not expose installation timezone. Explicit UTC
+  // avoids silently presenting browser-local time as installation-local time.
+  const time = (instant: string | number) => new Intl.DateTimeFormat('es-MX', {
+    timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(new Date(instant)) + ' UTC';
+  const stateError = state.error instanceof ApiClientError ? state.error.message : 'No fue posible consultar tu estado. Intenta actualizar.';
+  const dayError = day.error instanceof ApiClientError ? day.error.message : 'No fue posible consultar los movimientos. Intenta actualizar.';
+  return <section className="employee-status" aria-labelledby="employee-status-title" aria-busy={busy}>
     <div className="employee-current">
       <h1 id="employee-status-title">Tu estado actual es</h1>
-      <div className="employee-unknown">
-        <span className="employee-unknown-mark" aria-hidden="true">—</span>
-        <p>Estado no disponible</p>
+      <div className="employee-unknown" style={visual ? { color: visual.color } : undefined}>
+        {visual ? <img className="employee-state-icon" src={visual.icon} alt="" /> : <span className="employee-unknown-mark" aria-hidden="true">—</span>}
+        <p>{visual?.label ?? (state.isPending ? 'Consultando estado…' : 'Estado no disponible')}</p>
       </div>
-      <AttendanceRefresh descriptionId="employee-state-availability" />
-      <p className="employee-last-update">Última actualización: —</p>
-      <p id="employee-state-availability" className="employee-availability" role="status">
-        La consulta de tu jornada estará disponible próximamente. Tu sesión activa no indica tu estado laboral ni el de tu jornada.
+      <button className="employee-refresh" type="button" disabled={busy} onClick={() => void state.refetch()} aria-describedby="employee-state-availability">
+        <img src={refreshIcon} alt="" />{busy ? 'Actualizando…' : 'Actualizar'}
+      </button>
+      <p className="employee-last-update">Última actualización: {current ? time(state.dataUpdatedAt) : '—'}</p>
+      <p id="employee-state-availability" className="employee-availability" role={state.isError ? 'alert' : 'status'}>
+        {state.isError ? stateError : current ? `Fecha laboral: ${current.workDate}. ${current.dayStatus === 'COMPLETED' ? 'Jornada finalizada.' : current.dayStatus === 'INCOMPLETE' ? 'Jornada cerrada incompleta; no implica una salida registrada.' : current.dayStatus === 'OPEN' ? 'Jornada abierta.' : 'Sin jornada ordinaria registrada.'}` : 'Consultando tu jornada…'}
       </p>
     </div>
     <section className="employee-day" aria-labelledby="employee-day-title">
       <h2 id="employee-day-title">Historial del día</h2>
-      <p className="employee-availability">Los movimientos del día estarán disponibles cuando se habilite la consulta de asistencia.</p>
+      {!current ? <p className="employee-availability">{state.isError ? 'Historial no disponible.' : 'Consultando tu jornada…'}</p>
+        : day.isPending ? <p className="employee-availability" role="status">Cargando movimientos…</p>
+        : day.isError ? <p className="employee-error" role="alert">{dayError}</p>
+        : <>
+          <p className="employee-availability employee-timezone-note">Horas en UTC; la hora local de la instalación aún no está disponible.</p>
+          {effective?.justification ? <p className="employee-availability">Justificación administrativa: {effective.justification}</p> : null}
+          {movements.length === 0 ? <p className="employee-availability">No hay movimientos registrados para este día.</p> : <ol className="employee-day-movements">
+            {movements.map(movement => {
+              const presentation = movementPresentation[movement.type];
+              const invalid = !movement.includedInEffective || effective?.disposition === 'INVALIDATED';
+              return <li key={movement.id}>
+                <div className="employee-movement-heading" style={{ color: presentation.color }}><span><img src={presentation.icon} alt="" />{presentation.label}</span><time dateTime={movement.effectiveAt}>{time(movement.effectiveAt)}</time></div>
+                {movement.reason ? <p>{movement.reason}</p> : null}
+                <p className="employee-movement-origin">{movement.origin === 'ADMINISTRATIVE' ? 'Registro administrativo' : 'Registro ordinario'}{movement.lastInterventionId ? ' · Con intervención' : ''}{invalid ? ' · Invalidado' : ''}</p>
+                {movement.justification ? <p>Justificación: {movement.justification}</p> : null}
+              </li>;
+            })}
+          </ol>}
+        </>}
     </section>
   </section>;
 }
