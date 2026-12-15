@@ -16,6 +16,8 @@ interface ClaimedJob extends QueryResultRow {
 export class CheckpointScheduler {
   private timer: NodeJS.Timeout | undefined;
   private running = false;
+  get isRunning() { return this.running; }
+
 
   constructor(
     private readonly pool: Pool,

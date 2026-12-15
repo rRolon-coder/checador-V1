@@ -62,6 +62,20 @@ const environmentSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
 }).superRefine((value, context) => {
+  if (value.NODE_ENV === 'production') {
+    const db = URL.canParse(value.DATABASE_URL) ? new URL(value.DATABASE_URL) : undefined;
+    if (value.DATABASE_RUNTIME_URL || value.DATABASE_RUNTIME_ROLE !== 'checador_runtime' ||
+        !db || db.protocol !== 'postgresql:' || db.username !== 'checador_http' ||
+        db.search || db.hash || !db.hostname || db.pathname.length < 2 ||
+        !/^[a-f0-9]{64}$/.test(db.password) ||
+        value.TRUST_PROXY_HOPS !== 1 || !value.SIGNING_PRIVATE_KEY_PATH.startsWith('/') ||
+        value.WHATSAPP_PROVIDER !== 'meta' || !/^[a-f0-9]{64}$/.test(value.SESSION_SECRET) ||
+        !/^[a-f0-9]{64}$/.test(value.WHATSAPP_WEBHOOK_VERIFY_TOKEN ?? '') ||
+        !/^[a-f0-9]{32}$/i.test(value.WHATSAPP_APP_SECRET ?? '') ||
+        !/^\S{32,}$/.test(value.WHATSAPP_ACCESS_TOKEN ?? '')) {
+      context.addIssue({ code: 'custom', message: 'Configuración de producción inválida.' });
+    }
+  }
   if (value.WHATSAPP_PROVIDER !== 'meta') return;
   for (const field of ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN'] as const) {
     const configured = value[field];
@@ -72,7 +86,12 @@ const environmentSchema = z.object({
 export type Environment = z.infer<typeof environmentSchema>;
 
 export function parseEnvironment(environment: NodeJS.ProcessEnv): Environment {
-  return environmentSchema.parse(environment);
+  const result = environmentSchema.safeParse(environment);
+  if (!result.success) {
+    if (environment.NODE_ENV === 'production') throw new Error('Configuración de producción inválida');
+    throw result.error;
+  }
+  return result.data;
 }
 
 export function getRuntimeDatabaseUrl(environment: Environment): string {

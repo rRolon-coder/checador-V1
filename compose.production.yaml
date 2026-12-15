@@ -1,0 +1,101 @@
+name: checador-production
+x-log: &logs
+  driver: local
+  options: {max-size: "10m", max-file: "5"}
+x-key: &key
+  type: bind
+  source: ${KEY_FILE:?}
+  target: /run/signing.pem
+  read_only: true
+  bind: {create_host_path: false}
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    logging: *logs
+    networks: [db]
+    environment:
+      POSTGRES_DB: checador
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?}
+      HTTP_PASSWORD: ${PG_HTTP_PASSWORD:?}
+    command: [postgres, -c, log_min_error_statement=panic, -c, log_error_verbosity=terse]
+    volumes:
+      - data:/var/lib/postgresql
+      - ./infrastructure/production/init.sql:/docker-entrypoint-initdb.d/01.sql:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, localhost, -U, postgres, -d, checador]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  tools:
+    profiles: [ops]
+    build: {context: ., target: tools}
+    networks: [db]
+    logging: *logs
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:${PG_ADMIN_PASSWORD:?}@postgres:5432/checador
+      SIGNING_PRIVATE_KEY_PATH: /run/signing.pem
+      SESSION_SECRET: ${SESSION_SECRET:?}
+    volumes: [*key]
+  backend:
+    build: {context: ., target: production}
+    restart: unless-stopped
+    logging: *logs
+    stop_grace_period: 55s
+    networks: [db, proxy, outbound]
+    depends_on:
+      postgres: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:mode=1777,noexec,nosuid,size=256m"]
+    volumes: [*key]
+    environment:
+      HOST: 0.0.0.0
+      NODE_ENV: production
+      TRUST_PROXY_HOPS: "1"
+      SESSION_SECRET: ${SESSION_SECRET:?}
+      DATABASE_URL: postgresql://checador_http:${PG_HTTP_PASSWORD:?}@postgres:5432/checador
+      SIGNING_PRIVATE_KEY_PATH: /run/signing.pem
+      WHATSAPP_PROVIDER: meta
+      WHATSAPP_GRAPH_API_VERSION: ${WHATSAPP_GRAPH_API_VERSION:?}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:?}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:?}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:?}
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:?}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+  caddy:
+    image: caddy:2.11.4-alpine
+    restart: unless-stopped
+    logging: *logs
+    networks: [proxy, public]
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    depends_on:
+      backend: {condition: service_healthy}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./infrastructure/production/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - config:/config
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:2019/config/]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+networks:
+  db: {internal: true}
+  proxy: {internal: true}
+  outbound: {}
+  public: {}
+volumes:
+  data: {}
+  tls: {}
+  config: {}

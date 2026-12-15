@@ -1,0 +1,11 @@
+**
+!package*.json
+!tsconfig.base.json
+!apps/backend/package.json
+!apps/backend/tsconfig.json
+!apps/backend/src/**/*.ts
+!apps/backend/drizzle/*.sql
+!apps/backend/drizzle/meta/_journal.json
+!packages/contracts/package.json
+!packages/contracts/tsconfig.json
+!packages/contracts/src/**/*.ts

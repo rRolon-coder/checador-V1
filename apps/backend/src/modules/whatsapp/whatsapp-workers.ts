@@ -11,7 +11,9 @@ interface InboxRow extends QueryResultRow{message_id:string;sender_phone:string;
 interface OutboxRow extends QueryResultRow{id:string;recipient_phone:string;message_type:'TEXT'|'BUTTONS'|'LOCATION_REQUEST';payload:unknown;created_at:Date;}
 const textPayload=z.object({text:z.string().min(1)});const buttonsPayload=z.object({body:z.string().min(1),buttons:z.array(z.object({id:z.string().min(1),title:z.string().min(1).max(20)})).min(1).max(3)});
 
-class PollingWorker{protected timer:NodeJS.Timeout|undefined;protected running=false;constructor(protected readonly intervalMs:number){}protected startLoop(run:()=>Promise<boolean>){if(this.timer)return;const tick=async()=>{if(this.running)return;this.running=true;try{let processed=true;while(processed)processed=await run();}finally{this.running=false;}};void tick();this.timer=setInterval(()=>void tick(),this.intervalMs);this.timer.unref();}stop(){if(this.timer)clearInterval(this.timer);this.timer=undefined;}}
+class PollingWorker{protected timer:NodeJS.Timeout|undefined;protected running=false;
+  get isRunning() { return this.running; }
+constructor(protected readonly intervalMs:number){}protected startLoop(run:()=>Promise<boolean>){if(this.timer)return;const tick=async()=>{if(this.running)return;this.running=true;try{let processed=true;while(processed && this.timer)processed=await run();}finally{this.running=false;}};this.timer=setInterval(()=>void tick(),this.intervalMs);this.timer.unref();void tick();}stop(){if(this.timer)clearInterval(this.timer);this.timer=undefined;}}
 
 export class WhatsAppInboxWorker extends PollingWorker{
   constructor(private readonly pool:Pool,private readonly conversations:WhatsAppConversationService,private readonly logger:Logger,intervalMs:number){super(intervalMs);}

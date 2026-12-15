@@ -10,6 +10,8 @@ interface DayRow extends QueryResultRow{id:string;employee_id:string;status:stri
 
 export class AttendanceAutoCloseScheduler{
   private timer:NodeJS.Timeout|undefined;private running=false;
+  get isRunning() { return this.running; }
+
   constructor(private readonly pool:Pool,private readonly integrity:IntegrityEventService,private readonly logger:Logger,private readonly pollIntervalMs:number){}
   private async claim(){const result=await this.pool.query<JobRow>(`with candidate as(select id from jobs where kind='ATTENDANCE_AUTO_CLOSE' and run_at<=now() and(state='PENDING' or(state='RUNNING' and lease_until<now()))order by run_at,id for update skip locked limit 1)update jobs j set state='RUNNING',attempts=attempts+1,lease_until=now()+interval '5 minutes',updated_at=now(),last_error=null from candidate where j.id=candidate.id returning j.id,j.payload`);return result.rows[0]??null;}
   private async complete(jobId:string){await this.pool.query(`update jobs set state='COMPLETED',completed_at=now(),lease_until=null,updated_at=now(),last_error=null where id=$1`,[jobId]);}
@@ -21,6 +23,6 @@ export class AttendanceAutoCloseScheduler{
       await client.query(`update jobs set state='COMPLETED',completed_at=now(),lease_until=null,updated_at=now(),last_error=null where id=$1`,[job.id]);
     });return true;
   }catch(error){if(error instanceof Error&&error.message==='ATTENDANCE_CLOSE_OBSOLETE'){await this.complete(job.id);return true;}await this.pool.query(`update jobs set state='PENDING',run_at=now()+interval '1 minute',lease_until=null,updated_at=now(),last_error='ATTENDANCE_CLOSE_FAILED' where id=$1`,[job.id]);this.logger.error({err:error instanceof Error?{name:error.name}:{name:'UnknownError'}},'Falló el cierre automático de jornada');return false;}}
-  start(){if(this.timer)return;const tick=async()=>{if(this.running)return;this.running=true;try{let processed=true;while(processed)processed=await this.runOnce();}finally{this.running=false}};void tick();this.timer=setInterval(()=>void tick(),this.pollIntervalMs);this.timer.unref();}
+  start(){if(this.timer)return;const tick=async()=>{if(this.running)return;this.running=true;try{let processed=true;while(processed && this.timer)processed=await this.runOnce();}finally{this.running=false}};this.timer=setInterval(()=>void tick(),this.pollIntervalMs);this.timer.unref();void tick();}
   stop(){if(this.timer)clearInterval(this.timer);this.timer=undefined;}
 }
