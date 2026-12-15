@@ -4,20 +4,25 @@
 
 Checador es una instalación independiente para una empresa pequeña. Administra
 cuentas, trabajadores y configuración histórica; la asistencia ordinaria se
-registrará exclusivamente por WhatsApp con ubicación autorizada. La web sirve para
+registra exclusivamente por WhatsApp con ubicación autorizada. La web sirve para
 administración, consulta, reportes y extracción de evidencia según rol. No es SaaS y
 no incluye nómina, horas extra, QR/NFC, MFA ni checado web.
 
-Las fases 0, 1 y 2 están implementadas. El backend de fase 3 está disponible; el
-frontend integra alta laboral vinculada y cambios de estado, con el resto de su
-gestión pendiente. Consultar `REQUIREMENTS.md` para distinguir
-decisiones aprobadas de propuestas.
+Las fases 0, 1 y 2 y el backend de fases 3 a 7 están implementados. El frontend
+integra cuentas, alta laboral vinculada y cambios de estado; las pantallas de
+asistencia y dashboard conservan su estructura visual, aún sin consumir los nuevos
+servicios. Las correcciones, reportes y el resto de la gestión laboral requieren
+integración frontend. La extracción de evidencia de fase 8 sigue pendiente.
+Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
 
 ## Roles
 
-- `ADMIN`: administra cuentas y, en fases posteriores, trabajadores y configuración.
-- `EMPLOYEE`: tendrá acceso a su historial; no registra asistencia desde la web.
-- `AUDITOR`: consulta y extrae evidencia en fases posteriores, sin modificar datos.
+- `ADMIN`: administra cuentas, trabajadores y configuración; dispone de consultas,
+  correcciones y reportes en backend, con integración web parcial.
+- `EMPLOYEE`: puede consultar su asistencia propia mediante la API; las vistas web
+  están pendientes de conectarse. No registra asistencia desde la web.
+- `AUDITOR`: dispone de consultas laborales, asistencia y reportes en backend;
+  su panel web de extracción de evidencia sigue pendiente de fase 8. No modifica datos.
 
 Una cuenta puede combinar `ADMIN` y `EMPLOYEE`. `AUDITOR` es exclusivo. El backend
 autoriza todas las operaciones; ocultar una opción en UI no es una medida de
@@ -174,6 +179,62 @@ vez `POST /api/settings/initialize`. Los valores iniciales publicados son 10/10
 minutos de tolerancia, 120 minutos de gracia, 900 segundos de conversación y 300
 segundos de recepción retrasada.
 
+La fase 4 backend agrega `GET /api/attendance/state`,
+`GET /api/attendance/days`, `GET /api/attendance/days/:id` y
+`GET /api/attendance/days/:id/movements`. ADMIN y AUDITOR consultan cualquier
+trabajador; EMPLOYEE queda restringido por el servidor a su trabajador vinculado y
+pierde este acceso al quedar INACTIVE. Un trabajador SUSPENDED conserva consulta de
+historial. No existe endpoint web para registrar movimientos.
+
+Los contratos `attendance.ts` distinguen movimientos (`CHECK_IN`, `TEMPORARY_EXIT`,
+`TEMPORARY_RETURN`, `CHECK_OUT`), estado operativo (`OUTSIDE`, `WORKING`,
+`ON_PERMISSION`) y estado de jornada (`OPEN`, `COMPLETED`, `INCOMPLETE`). Ninguno
+sustituye el estado laboral ni `user.enabled`. La consulta de estado devuelve
+`employeeId`, `workDate`, `dayId` nullable y movimientos disponibles; no autoriza
+agregar botones web de checado. `/days` pagina jornadas, no movimientos: admite
+`employeeId`, `from`, `to` y `status`; el detalle devuelve los movimientos del día.
+
+La fase 5 backend implementa `GET/POST /api/webhooks/whatsapp`, conversación
+persistente, inbox/outbox y proveedor fake/Meta. El webhook verifica token/firma y
+no es una API de sesión para React. El proveedor fake permite pruebas sin llamadas
+externas; no existe endpoint público de simulación. Consultar README, sección
+«Probar con el proveedor fake», para las pruebas aisladas con base `_test`; no son
+un seed para poblar la aplicación. La conexión real con Meta requiere validación
+operativa y configuración del backend; nunca exponer sus secretos en `VITE_*`.
+
+La fase 6 backend agrega `GET /api/attendance/history`,
+`GET /api/attendance/history/:employeeId/:workDate` y las mutaciones ADMIN
+`POST /api/attendance/interventions/{justify|complete|correct|invalidate}`. El
+detalle separa `original`, `effective` e `interventions`. En mutaciones se envía
+`expectedRevision`; un `409` exige recargar antes de reintentar. Un movimiento
+administrativo no tiene GPS ni evidencia WhatsApp. AUDITOR sólo consulta y EMPLOYEE
+sólo accede a su historial.
+
+La fase 7 backend agrega los siguientes endpoints de sólo lectura para ADMIN y
+AUDITOR:
+
+| Ruta | Resultado |
+|---|---|
+| `GET /api/analytics/calendar` | Calendario histórico paginado por trabajador y fecha. |
+| `GET /api/analytics/dashboard/operational` | Conteos operativos para una fecha local. |
+| `GET /api/analytics/dashboard/statistics` | Métricas, proporciones y series por periodo. |
+| `GET /api/analytics/reports/:type` | Filas JSON paginadas de los cinco reportes. |
+| `GET /api/analytics/reports/:type/export` | El mismo resultado completo en `xlsx` o `pdf`. |
+
+Los tipos de reporte son `ATTENDANCE`, `PUNCTUALITY`, `TEMPORARY_EXITS`,
+`INCIDENTS` e `INTERVENTIONS`. Los reportes y estadísticas requieren `from` y `to`
+como fechas locales y aceptan `view=EFFECTIVE|ORIGINAL` (EFFECTIVE por defecto).
+El calendario requiere `from`/`to` y admite trabajador, horario y estado laboral;
+el dashboard operativo usa `date` opcional, no el rango ni `view`. Los filtros comunes son `employeeId`,
+`scheduleId`, `laborStatus`, `zoneId`, `dayStatus`, `classification` e
+`interventionAction`; sólo producen efecto cuando son aplicables al reporte.
+
+Una categoría `WORKDAY_NO_RECORD` no significa ausencia injustificada.
+`CURRENT_IN_PROGRESS` tampoco debe mostrarse como incidencia. Duraciones y
+porcentajes desconocidos llegan como `null`; el frontend no debe sustituirlos por
+cero. Las proporciones incluyen `numerator` y `denominator`. Los archivos de fase 7
+son reportes administrativos, no paquetes formales de evidencia de fase 8.
+
 ## Funcionalidad web implementada
 
 - Login.
@@ -203,7 +264,7 @@ segundos de recepción retrasada.
 - Dashboard visual exclusivo ADMIN en `/`, con menú lateral responsive y selección
   local de filtros. Conserva el enlace a cuentas y logout real. El menú muestra
   el nombre visible de la sesión debajo del rol; no incluye cambio de contraseña.
-  EMPLOYEE conserva su página inicial de sesión; AUDITOR se dirige a `/auditor`.
+  EMPLOYEE se dirige a `/employee`; AUDITOR se dirige a `/auditor`.
 - El dashboard todavía no consulta asistencia: muestra cantidades desconocidas (`—`)
   y avisos de disponibilidad pendiente, sin colaboradores ni movimientos simulados.
   Actualizar y paginación del dashboard permanecen deshabilitados. Configuración
@@ -213,13 +274,18 @@ segundos de recepción retrasada.
 
 - Interfaces completas de trabajadores, teléfonos, historial de estados, horarios, zonas y settings; sus
   contratos y endpoints backend de fase 3 ya están disponibles.
-- Historial de asistencia y supervisión (fases 4 y 6).
+- Conectar las estructuras visuales de historial ADMIN/EMPLOYEE y desarrollar su
+  renderizado de movimientos; comparación original/efectiva y editor de correcciones.
+  Los contratos backend de fases 4 y 6 ya están disponibles.
 - Configuración/diagnóstico WhatsApp (fase 5).
-- Integración de métricas, filtros, paginación y actualización del dashboard;
-  PDF/Excel (fase 7). La selección visual no filtra datos hasta acordar la API.
+- Integración de métricas, filtros, paginación y actualización del dashboard visual;
+  gráficas y descargas PDF/Excel. Los contratos y endpoints de fase 7 ya están
+  disponibles, pero la selección visual actual todavía no filtra datos remotos.
 - Extracción de evidencia para auditor (fase 8).
 
-No crear páginas o datos reales para módulos pendientes antes de acordar contratos.
+Usar los contratos publicados para las integraciones pendientes. Las diferencias
+entre Figma y la API requieren coordinación; no inventar endpoints ni datos ni
+considerar una pantalla visual como integración terminada.
 
 ## Seguridad en frontend
 
@@ -297,8 +363,10 @@ como SVG originales desde el MCP. La tabla conserva las siete columnas del dise�
 contenedor de 577px de altura mínima en escritorio. En pantallas menores los filtros
 se apilan y la tabla permite desplazamiento horizontal sin desbordar la página.
 
-No hay endpoint, contrato compartido ni servicio de historial/movimientos/jornadas.
-La pantalla muestra disponibilidad pendiente, no una respuesta vacía de una API.
+Los endpoints y contratos de jornadas, movimientos e historial original/efectivo
+ya existen (fases 4 y 6, descritos arriba); falta el servicio consumidor frontend y
+su integración. La pantalla todavía muestra disponibilidad pendiente, no una
+respuesta vacía de una API; ese aviso debe actualizarse al conectar los servicios.
 No copia los registros de ejemplo de Figma, no genera estadísticas y no consulta
 endpoints ficticios. Fechas inicial/final y Limpiar filtros funcionan localmente;
 trabajador, tipo de movimiento y Aplicar filtros quedan deshabilitados. No hay
@@ -306,15 +374,19 @@ interacciones de prototipo definidas en el nodo de Figma. Los campos de fecha us
 el selector nativo accesible con presentación día/mes/año y placeholder
 `dd/mm/aa`, en lugar de la fecha ficticia `00/00/00` del mockup.
 
-Pendiente de coordinación backend: contratos de movimientos y consulta paginada,
-filtros de trabajador/fechas/tipo, errores y permisos, representación de fecha/hora,
-motivos y procedencia. Los estados ACTIVE/SUSPENDED/INACTIVE son laborales y no se
-reutilizan como tipos de movimiento. `MOBILE` en Figma no es una plataforma definida
-en los contratos actuales; no se interpreta como WhatsApp ni se crea un enum local.
-El catálogo real de trabajadores (`listEmployees`) podrá alimentar el filtro cuando
-se conecte la consulta de asistencia. El historial propio EMPLOYEE y la consulta
-AUDITOR quedan pendientes de sus flujos y contratos; esta pantalla no amplía sus
-permisos. No hay exportación ni paginación visual en este nodo y no se agregan.
+Pendiente: integrar los contratos `attendance.ts` y `corrections.ts` y resolver
+la correspondencia visual con Figma. La API pagina jornadas/historial, no una tabla
+plana de movimientos, y no ofrece filtro por tipo de movimiento en esas consultas;
+no filtrar sólo la página cargada como si representara todo el historial. Los
+estados ACTIVE/SUSPENDED/INACTIVE son laborales, no tipos de movimiento. `MOBILE`
+en Figma no es un valor de procedencia que deba inventarse: la historia efectiva
+distingue `ORDINARY` y `ADMINISTRATIVE`, y las intervenciones no tienen ubicación
+ficticia.
+El catálogo real (`listEmployees`) podrá alimentar el filtro de trabajador.
+Las fechas laborales y paginación ya están contratadas; falta definir su
+presentación y los controles necesarios, pues Figma no muestra paginación ni
+exportación en este nodo. Las consultas propias EMPLOYEE y de AUDITOR existen,
+pero esta ruta sigue siendo exclusiva ADMIN.
 
 
 ### Pantalla principal AUDITOR
@@ -342,7 +414,9 @@ AUDITOR puede leer employees (incluidos estados, teléfonos y asignaciones),
 schedules, zones y settings mediante sus GET actuales. No puede administrar
 cuentas (`/api/users` es ADMIN) ni ejecutar las mutaciones laborales ADMIN. Esos
 catálogos no aparecen en el diseño del panel, por lo que no se consultan ni se
-agregan pantallas para ellos.
+agregan pantallas para ellos. También tiene acceso backend de lectura a asistencia,
+historial y analytics/reportes de fases 4, 6 y 7. La exportación PDF/Excel de fase 7
+no implementa el botón Extraer datos ni sustituye el ZIP de evidencia de fase 8.
 
 Pendiente: fase 8, contrato y endpoint de solicitud de extracción, estado de
 preparación y descarga de ZIP con evidencia, manifiesto y reportes. El núcleo de
@@ -375,8 +449,8 @@ pestañas Estado actual/Historial, botón Actualizar, filtros de fechas y movimi
 Se reutilizan SVG y fuentes locales (Inter en títulos, Poppins en controles según
 Figma). Mobile First: márgenes de 17px, controles táctiles de al menos 44px, fechas
 apiladas en móviles estrechos; desde 768px, estado e historial del día en columnas,
-contenedor fluido compartido de hasta 1360px para cabecera, navegación y ambas
-vistas. Desde 1024px se amplía la columna de movimientos del día y se alinean
+contenedor fluido al 100% sin ancho máximo para cabecera y ambas vistas.
+El padding lateral compartido es 24/32/40/48px desde 768/1024/1280/1600px. Desde 1024px se amplía la columna de movimientos del día y se alinean
 filtros y rango de fechas horizontalmente; los controles mantienen anchos
 acotados. Las tarjetas vacías se ajustan al contenido sin alturas mínimas de móvil. No se reproduce la barra del sistema
 operativo (hora/batería) del mockup; se respetan safe areas del dispositivo.
@@ -387,21 +461,50 @@ con CSRF y manejo de progreso/error/reintento. Se conservan `/api/auth/csrf`,
 `/api/employees`: sus GET (incluido detalle) sólo autorizan ADMIN/AUDITOR; filtrar
 ese catálogo en el cliente no sería una consulta propia segura.
 
-Pendiente backend: perfil laboral propio, estado operativo/jornada, movimientos
-del día e historial propio paginado y filtrado (fases 4–6). No existen endpoints ni
-contratos públicos de asistencia. Actualizar y Tipo de movimiento quedan
-inactivos; fechas mantienen selección local y límites cruzados sin solicitudes.
-El estado se muestra como no disponible y última actualización como «—»; no se
-infieren ACTIVE, WORKING, vínculo laboral ni falta de movimientos desde la sesión.
-`enabled` corresponde a la cuenta, ACTIVE/SUSPENDED/INACTIVE al perfil laboral y
-los estados de jornada requieren su contrato propio. No se muestran fechas ni
-registros de ejemplo de Figma, ni una respuesta vacía atribuida a una API.
+Pendiente frontend: conectar estado, jornadas y movimientos con los endpoints de
+fase 4 y el historial original/efectivo con fase 6. Ya existen contratos públicos;
+no es necesario consultar el catálogo administrativo para identificar al trabajador.
+El servidor resuelve el vínculo en las consultas propias; gestionar también los
+rechazos por cuenta sin vínculo y trabajador INACTIVE, sin confundirlos con un
+historial vacío. El contrato de estado operativo no es un perfil laboral completo.
 
-Dudas/incompatibilidades pendientes: acordar los valores de movimiento y su
-correspondencia con «En jornada», «Salida temporal» y «Fin de jornada» del diseño,
-zona horaria, fechas inclusivas y paginación. El icono verde de jornada activa se
-sustituye por un indicador neutro mientras el estado sea desconocido. La cabecera
-compartida conserva el menú de cuenta del diseño de historial; no se inventan
-pantallas de perfil. Los tamaños táctiles amplían algunos controles de 35/39px.
-No hay botón web de entrada/salida: el registro está previsto mediante WhatsApp
-(fase 5). No se requiere exportar iconos adicionales para estos estados vacíos.
+Actualmente `EmployeePage.tsx` sólo renderiza contenedores y avisos; faltan las
+filas/tarjetas de movimientos, agrupaciones por fecha y sus estados de carga/error.
+Actualizar y Tipo de movimiento siguen inactivos; las fechas mantienen selección
+local y límites cruzados sin solicitudes. El estado se muestra como no disponible
+y la última actualización como «—»: no se infiere jornada ni estado laboral desde
+la sesión ni se presentan registros de ejemplo como datos reales.
+
+Dudas/incompatibilidades pendientes: los valores de movimiento ya están definidos,
+pero falta confirmar su representación y la de los estados con «En jornada»,
+«Salida temporal» y «Fin de jornada» de Figma, incluyendo el retorno temporal y la
+procedencia administrativa. Las fechas `from`/`to` son laborales e inclusivas y
+los listados paginan; falta integrar esa semántica y resolver la presentación de
+horas en la zona de instalación para EMPLOYEE, sin asumir la zona del navegador.
+El filtro visual por tipo de movimiento no tiene parámetro equivalente en las
+consultas de jornadas/historial. Conservar estas diferencias para coordinación,
+sin ampliar contratos unilateralmente ni interpretar propuestas como decisiones.
+El icono verde se sustituye por un indicador neutro mientras el estado sea
+desconocido. Los tamaños táctiles amplían controles de 35/39px a al menos 44px.
+No hay botón web de entrada/salida: WhatsApp ya está implementado en backend
+(fase 5). No se requiere exportar iconos adicionales para los estados vacíos actuales.
+
+### Cambio de contraseña y edición de usuarios
+
+`ChangePasswordPage.tsx` conserva el cambio obligatorio en `/change-password`.
+El cambio voluntario en `/account/password`, para EMPLOYEE sin ADMIN, reutiliza
+`EmployeeLayout`: hamburguesa, saludo centrado y logout, sin pestañas Estado
+actual/Historial durante el formulario. No muestra logo grande ni «Seguridad»;
+Cancelar vuelve a la vista de origen (o `/employee` como alternativa). El guard,
+CSRF, validaciones y retorno por `/` tras guardar siguen vigentes. ADMIN+EMPLOYEE
+conserva el flujo administrativo; AUDITOR no adopta el layout del trabajador.
+
+El lápiz de Administración de usuarios abre «Editar usuario» en `UserEditor`, con
+estilos reutilizados de `CreateUserModal.css` y ajustes en `EditUserModal.css`.
+Muestra usuario de sólo lectura, nombre editable, selector de las cuatro
+combinaciones de roles permitidas, interruptor de acceso y contraseña
+temporal/definitiva informativa. Cancelar y Guardar cambios quedan al pie;
+`PATCH /api/users/:id` actualiza la tabla y cierra sólo tras éxito. Ante error
+permanece abierto, incluyendo restricciones del último ADMIN habilitado impuestas
+por backend. No modifica estado laboral ni agrega campos de teléfono, horario o
+zona: la distribución de esa gestión sigue pendiente de confirmación.

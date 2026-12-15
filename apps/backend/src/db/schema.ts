@@ -48,6 +48,7 @@ export const activityActionEnum = pgEnum('activity_action', [
   'ZONE_CHANGED',
   'ZONE_ASSIGNED',
   'SETTINGS_CHANGED',
+  'ATTENDANCE_INTERVENED',
 ]);
 
 export const rateLimitScopeEnum = pgEnum('rate_limit_scope', [
@@ -83,6 +84,15 @@ export const employeeStatusEnum = pgEnum('employee_status', ['ACTIVE', 'SUSPENDE
 export const phoneBindingActionEnum = pgEnum('phone_binding_action', ['BIND', 'UNBIND']);
 export const scheduleAssignmentActionEnum = pgEnum('schedule_assignment_action', ['ASSIGN', 'UNASSIGN']);
 export const zoneAssignmentActionEnum = pgEnum('zone_assignment_action', ['GRANT', 'REVOKE']);
+export const attendanceMovementTypeEnum = pgEnum('attendance_movement_type', ['CHECK_IN', 'TEMPORARY_EXIT', 'TEMPORARY_RETURN', 'CHECK_OUT']);
+export const attendanceOperationalStateEnum = pgEnum('attendance_operational_state', ['OUTSIDE', 'WORKING', 'ON_PERMISSION']);
+export const attendanceDayStatusEnum = pgEnum('attendance_day_status', ['OPEN', 'COMPLETED', 'INCOMPLETE']);
+export const attendanceClassificationEnum = pgEnum('attendance_classification', ['ON_TIME', 'LATE', 'EARLY', 'AFTER_SCHEDULE']);
+export const attendanceInterventionActionEnum = pgEnum('attendance_intervention_action', ['JUSTIFY', 'COMPLETE', 'CORRECT', 'INVALIDATE']);
+export const attendanceInterventionScopeEnum = pgEnum('attendance_intervention_scope', ['DAY', 'MOVEMENT']);
+export const whatsappTaskStateEnum = pgEnum('whatsapp_task_state', ['PENDING', 'RUNNING', 'COMPLETED', 'DEAD']);
+export const whatsappConversationStateEnum = pgEnum('whatsapp_conversation_state', ['IDLE', 'AWAITING_ACTION', 'AWAITING_REASON', 'AWAITING_LOCATION']);
+export const whatsappOutboxTypeEnum = pgEnum('whatsapp_outbox_type', ['TEXT', 'BUTTONS', 'LOCATION_REQUEST']);
 
 export const users = pgTable(
   'users',
@@ -435,7 +445,7 @@ export const jobs = pgTable(
   (table) => [
     uniqueIndex('jobs_logical_key_unique').on(table.logicalKey),
     index('jobs_due_idx').on(table.state, table.runAt),
-    check('jobs_kind_supported', sql`${table.kind} in ('DAILY_CHECKPOINT', 'EMPLOYEE_REACTIVATION')`),
+    check('jobs_kind_supported', sql`${table.kind} in ('DAILY_CHECKPOINT', 'EMPLOYEE_REACTIVATION', 'ATTENDANCE_AUTO_CLOSE', 'WHATSAPP_INBOX', 'WHATSAPP_OUTBOX')`),
     check('jobs_attempts_nonnegative', sql`${table.attempts} >= 0`),
   ],
 );
@@ -649,6 +659,222 @@ export const whatsappSettingsVersions = pgTable(
     index('whatsapp_settings_effective_idx').on(table.effectiveFrom, table.version),
     check('whatsapp_settings_values_range', sql`${table.conversationTtlSeconds} between 60 and 2592000 and ${table.receiveToleranceSeconds} between 60 and 2592000`),
     check('whatsapp_settings_hash_format', sql`${table.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+export const attendanceDays = pgTable(
+  'attendance_days',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    workDate: date('work_date', { mode: 'string' }).notNull(),
+    scheduleAssignmentId: uuid('schedule_assignment_id').notNull().references(() => employeeScheduleAssignments.id, { onDelete: 'restrict' }),
+    scheduleAssignmentHash: varchar('schedule_assignment_hash', { length: 64 }).notNull(),
+    scheduleVersionId: uuid('schedule_version_id').notNull().references(() => scheduleVersions.id, { onDelete: 'restrict' }),
+    scheduleVersionHash: varchar('schedule_version_hash', { length: 64 }).notNull(),
+    settingsVersionId: uuid('settings_version_id').notNull().references(() => settingsVersions.id, { onDelete: 'restrict' }),
+    settingsVersionHash: varchar('settings_version_hash', { length: 64 }).notNull(),
+    zoneId: uuid('zone_id').notNull().references(() => zones.id, { onDelete: 'restrict' }),
+    scheduledStartAt: timestamp('scheduled_start_at', { withTimezone: true, precision: 3 }).notNull(),
+    scheduledEndAt: timestamp('scheduled_end_at', { withTimezone: true, precision: 3 }).notNull(),
+    cutoffAt: timestamp('cutoff_at', { withTimezone: true, precision: 3 }).notNull(),
+    status: attendanceDayStatusEnum('status').notNull().default('OPEN'),
+    operationalState: attendanceOperationalStateEnum('operational_state').notNull().default('OUTSIDE'),
+    revision: integer('revision').notNull().default(0),
+    openedAt: timestamp('opened_at', { withTimezone: true, precision: 3 }).notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true, precision: 3 }),
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('attendance_days_employee_date_unique').on(table.employeeId, table.workDate),
+    index('attendance_days_employee_date_idx').on(table.employeeId, table.workDate),
+    index('attendance_days_open_cutoff_idx').on(table.status, table.cutoffAt),
+    check('attendance_days_schedule_order', sql`${table.scheduledEndAt} > ${table.scheduledStartAt}`),
+    check('attendance_days_cutoff_order', sql`${table.cutoffAt} >= ${table.scheduledEndAt}`),
+    check('attendance_days_revision_nonnegative', sql`${table.revision} >= 0`),
+    check('attendance_days_hashes_format', sql`${table.scheduleAssignmentHash} ~ '^[0-9a-f]{64}$' and ${table.scheduleVersionHash} ~ '^[0-9a-f]{64}$' and ${table.settingsVersionHash} ~ '^[0-9a-f]{64}$'`),
+    check('attendance_days_closed_consistency', sql`(${table.status} = 'OPEN' and ${table.closedAt} is null) or (${table.status} <> 'OPEN' and ${table.closedAt} is not null)`),
+  ],
+);
+
+export const attendanceMovements = pgTable(
+  'attendance_movements',
+  {
+    id: uuid('id').primaryKey(),
+    attendanceDayId: uuid('attendance_day_id').notNull().references(() => attendanceDays.id, { onDelete: 'restrict' }),
+    eventId: uuid('event_id').notNull().references(() => integrityEvents.eventId, { onDelete: 'restrict' }),
+    movementType: attendanceMovementTypeEnum('movement_type').notNull(),
+    effectiveAt: timestamp('effective_at', { withTimezone: true, precision: 3 }).notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true, precision: 3 }).notNull(),
+    recordedAt: timestamp('recorded_at', { withTimezone: true, precision: 3 }).notNull(),
+    reason: varchar('reason', { length: 500 }),
+    latitude: numeric('latitude', { precision: 11, scale: 8 }).notNull(),
+    longitude: numeric('longitude', { precision: 12, scale: 8 }).notNull(),
+    distanceMeters: numeric('distance_meters', { precision: 14, scale: 3 }).notNull(),
+    zoneId: uuid('zone_id').notNull().references(() => zones.id, { onDelete: 'restrict' }),
+    zoneVersionId: uuid('zone_version_id').notNull().references(() => zoneVersions.id, { onDelete: 'restrict' }),
+    zoneVersionHash: varchar('zone_version_hash', { length: 64 }).notNull(),
+    zoneAssignmentId: uuid('zone_assignment_id').notNull().references(() => employeeZoneAssignmentEvents.id, { onDelete: 'restrict' }),
+    zoneAssignmentHash: varchar('zone_assignment_hash', { length: 64 }).notNull(),
+    employeeStatusVersionId: uuid('employee_status_version_id').notNull().references(() => employeeStatusVersions.id, { onDelete: 'restrict' }),
+    employeeStatusVersionHash: varchar('employee_status_version_hash', { length: 64 }).notNull(),
+    classification: attendanceClassificationEnum('classification'),
+    source: integritySourceEnum('source').notNull(),
+    idempotencyKey: varchar('idempotency_key', { length: 180 }),
+  },
+  (table) => [
+    uniqueIndex('attendance_movements_event_unique').on(table.eventId),
+    uniqueIndex('attendance_movements_idempotency_unique').on(table.idempotencyKey),
+    index('attendance_movements_day_effective_idx').on(table.attendanceDayId, table.effectiveAt, table.recordedAt),
+    check('attendance_movements_coordinates', sql`${table.latitude} between -90 and 90 and ${table.longitude} between -180 and 180 and ${table.distanceMeters} >= 0`),
+    check('attendance_movements_hashes_format', sql`${table.zoneVersionHash} ~ '^[0-9a-f]{64}$' and ${table.zoneAssignmentHash} ~ '^[0-9a-f]{64}$' and ${table.employeeStatusVersionHash} ~ '^[0-9a-f]{64}$'`),
+    check('attendance_movements_reason', sql`${table.movementType} <> 'TEMPORARY_EXIT' or nullif(trim(${table.reason}), '') is not null`),
+  ],
+);
+
+export const attendanceEventRefs = pgTable(
+  'attendance_event_refs',
+  {
+    eventId: uuid('event_id').primaryKey().references(() => integrityEvents.eventId, { onDelete: 'restrict' }),
+    attendanceDayId: uuid('attendance_day_id').notNull().references(() => attendanceDays.id, { onDelete: 'restrict' }),
+    movementId: uuid('movement_id').references(() => attendanceMovements.id, { onDelete: 'restrict' }),
+    eventKind: varchar('event_kind', { length: 40 }).notNull(),
+    effectiveAt: timestamp('effective_at', { withTimezone: true, precision: 3 }).notNull(),
+    recordedAt: timestamp('recorded_at', { withTimezone: true, precision: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('attendance_event_refs_movement_unique').on(table.movementId),
+    index('attendance_event_refs_day_idx').on(table.attendanceDayId, table.recordedAt),
+    check('attendance_event_refs_kind', sql`${table.eventKind} in ('MOVEMENT', 'AUTO_CLOSE')`),
+  ],
+);
+
+export const attendanceInterventions = pgTable(
+  'attendance_interventions',
+  {
+    id: uuid('id').primaryKey(),
+    eventId: uuid('event_id').notNull().references(() => integrityEvents.eventId, { onDelete: 'restrict' }),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    attendanceDayId: uuid('attendance_day_id').references(() => attendanceDays.id, { onDelete: 'restrict' }),
+    targetMovementId: uuid('target_movement_id'),
+    action: attendanceInterventionActionEnum('action').notNull(),
+    scope: attendanceInterventionScopeEnum('scope').notNull(),
+    workDate: date('work_date', { mode: 'string' }).notNull(),
+    reason: varchar('reason', { length: 1000 }).notNull(),
+    operationData: jsonb('operation_data').$type<Record<string, unknown>>().notNull(),
+    actorUserId: uuid('actor_user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    recordedAt: timestamp('recorded_at', { withTimezone: true, precision: 3 }).notNull(),
+    revision: integer('revision').notNull(),
+  },
+  (table) => [
+    uniqueIndex('attendance_interventions_event_unique').on(table.eventId),
+    uniqueIndex('attendance_interventions_revision_unique').on(table.employeeId, table.workDate, table.revision),
+    index('attendance_interventions_history_idx').on(table.employeeId, table.workDate, table.revision),
+    index('attendance_interventions_day_idx').on(table.attendanceDayId),
+    check('attendance_interventions_reason_required', sql`nullif(trim(${table.reason}), '') is not null`),
+    check('attendance_interventions_revision_positive', sql`${table.revision} > 0`),
+    check('attendance_interventions_target_consistency', sql`(${table.scope} = 'DAY' and ${table.targetMovementId} is null) or (${table.scope} = 'MOVEMENT' and (${table.action} = 'COMPLETE' or ${table.targetMovementId} is not null))`),
+  ],
+);
+
+export const attendanceEffectiveProjections = pgTable(
+  'attendance_effective_projections',
+  {
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    workDate: date('work_date', { mode: 'string' }).notNull(),
+    originalDayId: uuid('original_day_id').references(() => attendanceDays.id, { onDelete: 'restrict' }),
+    latestInterventionId: uuid('latest_intervention_id').notNull().references(() => attendanceInterventions.id, { onDelete: 'restrict' }),
+    revision: integer('revision').notNull(),
+    projection: jsonb('projection').$type<Record<string, unknown>>().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.employeeId, table.workDate] }),
+    uniqueIndex('attendance_effective_original_day_unique').on(table.originalDayId),
+    index('attendance_effective_history_idx').on(table.employeeId, table.workDate),
+    check('attendance_effective_revision_positive', sql`${table.revision} > 0`),
+  ],
+);
+
+export const whatsappConversations = pgTable(
+  'whatsapp_conversations',
+  {
+    phoneE164: varchar('phone_e164', { length: 16 }).primaryKey(),
+    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
+    state: whatsappConversationStateEnum('state').notNull().default('IDLE'),
+    pendingMovement: attendanceMovementTypeEnum('pending_movement'),
+    pendingReason: varchar('pending_reason', { length: 500 }),
+    requestNonce: uuid('request_nonce'),
+    requestMessageId: varchar('request_message_id', { length: 180 }),
+    expiresAt: timestamp('expires_at', { withTimezone: true, precision: 3 }).notNull(),
+    lastInboundAt: timestamp('last_inbound_at', { withTimezone: true, precision: 3 }).notNull(),
+    version: integer('version').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('whatsapp_conversations_employee_idx').on(table.employeeId),
+    index('whatsapp_conversations_expiry_idx').on(table.expiresAt),
+    check('whatsapp_conversations_phone_format', sql`${table.phoneE164} ~ '^\\+[1-9][0-9]{7,14}$'`),
+    check('whatsapp_conversations_version_nonnegative', sql`${table.version} >= 0`),
+    check('whatsapp_conversations_pending_consistency', sql`(${table.state} in ('IDLE','AWAITING_ACTION') and ${table.pendingMovement} is null and ${table.pendingReason} is null) or (${table.state} = 'AWAITING_REASON' and ${table.pendingMovement} = 'TEMPORARY_EXIT' and ${table.pendingReason} is null) or (${table.state} = 'AWAITING_LOCATION' and ${table.pendingMovement} is not null)`),
+  ],
+);
+
+export const whatsappInbox = pgTable(
+  'whatsapp_inbox',
+  {
+    messageId: varchar('message_id', { length: 180 }).primaryKey(),
+    senderPhone: varchar('sender_phone', { length: 16 }).notNull(),
+    messageAt: timestamp('message_at', { withTimezone: true, precision: 3 }).notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    messageType: varchar('message_type', { length: 32 }).notNull(),
+    normalizedPayload: jsonb('normalized_payload').$type<Record<string, unknown>>().notNull(),
+    state: whatsappTaskStateEnum('state').notNull().default('PENDING'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    leaseUntil: timestamp('lease_until', { withTimezone: true, precision: 3 }),
+    completedAt: timestamp('completed_at', { withTimezone: true, precision: 3 }),
+    errorCode: varchar('error_code', { length: 80 }),
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('whatsapp_inbox_due_idx').on(table.state, table.nextAttemptAt),
+    index('whatsapp_inbox_sender_time_idx').on(table.senderPhone, table.messageAt),
+    check('whatsapp_inbox_phone_format', sql`${table.senderPhone} ~ '^\\+[1-9][0-9]{7,14}$'`),
+    check('whatsapp_inbox_type_supported', sql`${table.messageType} in ('TEXT','BUTTON','LOCATION','UNKNOWN')`),
+    check('whatsapp_inbox_attempts_nonnegative', sql`${table.attempts} >= 0`),
+  ],
+);
+
+export const whatsappOutbox = pgTable(
+  'whatsapp_outbox',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    dedupKey: varchar('dedup_key', { length: 220 }).notNull(),
+    recipientPhone: varchar('recipient_phone', { length: 16 }).notNull(),
+    messageType: whatsappOutboxTypeEnum('message_type').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    state: whatsappTaskStateEnum('state').notNull().default('PENDING'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    leaseUntil: timestamp('lease_until', { withTimezone: true, precision: 3 }),
+    providerMessageId: varchar('provider_message_id', { length: 180 }),
+    sentAt: timestamp('sent_at', { withTimezone: true, precision: 3 }),
+    lastErrorCode: varchar('last_error_code', { length: 80 }),
+    deliveryStatus: varchar('delivery_status', { length: 32 }),
+    deliveryUpdatedAt: timestamp('delivery_updated_at', { withTimezone: true, precision: 3 }),
+    providerErrorCode: varchar('provider_error_code', { length: 80 }),
+    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('whatsapp_outbox_dedup_unique').on(table.dedupKey),
+    uniqueIndex('whatsapp_outbox_provider_message_unique').on(table.providerMessageId),
+    index('whatsapp_outbox_due_idx').on(table.state, table.nextAttemptAt),
+    check('whatsapp_outbox_phone_format', sql`${table.recipientPhone} ~ '^\\+[1-9][0-9]{7,14}$'`),
+    check('whatsapp_outbox_attempts_nonnegative', sql`${table.attempts} >= 0`),
   ],
 );
 

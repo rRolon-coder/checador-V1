@@ -48,7 +48,11 @@ function mapEmployee(row: EmployeeRow): EmployeeSummary {
 }
 
 export function normalizeEmployeePhone(rawPhone:string):string{
-  const parsed=parsePhoneNumberFromString(rawPhone,'MX');
+  const compact=rawPhone.replace(/[\s()-]/g,'');
+  const canonicalCandidate=/^\+521\d{10}$/.test(compact)
+    ? `+52${compact.slice(4)}`
+    : rawPhone;
+  const parsed=parsePhoneNumberFromString(canonicalCandidate,'MX');
   if(!parsed?.isValid()) throw new ApiError(400,'INVALID_PHONE','El número telefónico no es válido.');
   return parsed.number;
 }

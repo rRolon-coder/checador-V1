@@ -211,11 +211,100 @@ entrada tardía 10 min, salida anticipada 10 min, gracia de cierre 120 min,
 conversación 900 s y recepción retrasada 300 s. Son decisiones iniciales de
 implementación configurables, no conclusiones legales.
 
+## Motor de asistencia — fase 4 backend
+
+`AttendanceService` es el único punto interno de registro ordinario. No existe una
+ruta HTTP web para checar. El servicio resuelve fecha y horario en la zona IANA de
+la instalación, valida transición, estado laboral, geocerca y versión autorizada,
+normaliza coordenadas y distancia, y agrega la evidencia mediante
+`IntegrityEventService`. La cadena se bloquea primero; dentro de su callback se
+bloquean trabajador y jornada, se revalidan las referencias y se persisten jornada,
+movimiento y evidencia antes del mismo commit.
+
+En geocercas superpuestas se elige primero la menor distancia calculada y, en empate,
+el UUID de zona en orden ascendente. Los movimientos siguientes conservan la
+identidad de zona de la entrada, aunque usan y firman la versión vigente aplicable.
+Las entradas se clasifican `ON_TIME/LATE`; las salidas `EARLY/ON_TIME/AFTER_SCHEDULE`.
+El job persistente de cierre usa como instante efectivo el menor entre fin+gracia y
+la medianoche local siguiente, registra su ejecución real y nunca fabrica regreso o
+salida.
+
 ## WhatsApp
-Adaptador Meta y fake para pruebas. GET challenge con token; POST verificar X-Hub-Signature-256 sobre bytes raw con comparación constante antes de parsear. Persistir inbox deduplicado por message ID antes de responder HTTP 2xx; worker interno procesa con reintentos, lease y transacciones. Outbox persistente para respuestas, envío fuera de transacción; entrega exactamente una vez no garantizada por red, pero checada sí idempotente. Conversación por teléfono con estado, expiración, nonce/ID de interacción, jornada y movimiento; ubicación asociada a solicitud vigente, rechazar obsoletos. Validar identidad, fecha local, estado, zona, corte y antigüedad. Solicitud de ubicación mediante capacidad soportada por Meta, confirmar API/versiones y políticas antes de producción. No almacenar raw payload más allá de necesidad operativa.
+La fase 5 implementa una interfaz de proveedor con adaptadores `fake` y Meta. La
+versión de Graph API es configurable y el modo Meta exige al arrancar Phone Number
+ID, access token, App Secret y verify token. El fake no realiza red ni requiere
+credenciales externas. No existe endpoint público de simulación.
+
+El GET del webhook compara el verify token; el POST calcula HMAC-SHA-256 sobre los
+bytes originales y compara en tiempo constante antes de parsear. Un lote puede
+contener varios mensajes y estados de entrega. Los estados actualizan únicamente
+la proyección del outbox; nunca se interpretan como mensajes del trabajador. Cada
+mensaje normalizado se inserta en inbox por su ID externo antes de responder 2xx.
+
+Workers separados reclaman jobs con `FOR UPDATE SKIP LOCKED`, lease y reintento
+exponencial. El worker de inbox serializa por teléfono mediante advisory lock. El
+outbox se envía fuera de la transacción de asistencia: una falla de confirmación no
+revierte el movimiento ya firmado y puede recuperarse por su `dedup_key`. La red de
+Meta no permite afirmar entrega exactamente una vez; el movimiento sí es
+idempotente mediante `whatsapp:<message_id>`.
+
+La conversación persistente usa `IDLE`, `AWAITING_ACTION`, `AWAITING_REASON` y
+`AWAITING_LOCATION`, nonce por menú y expiración configurada. Sólo una ubicación
+asociada a una solicitud vigente invoca el motor de asistencia. El timestamp del
+mensaje es el instante efectivo, `received_at` es la recepción local y el motor
+mantiene su propio registro de persistencia. La tolerancia de recepción proviene de
+la configuración versionada. Para identificación se canonicaliza la variante móvil
+mexicana legado `+521...` que Meta puede emitir hacia el E.164 administrativo
+`+52...`; después de identificar al trabajador, conversación y outbox usan ese
+E.164 canónico para coincidir con el destinatario permitido por Meta. No se almacena
+el payload raw después de normalizarlo.
+
+## Correcciones administrativas — fase 6 backend
+
+Las correcciones no actualizan `attendance_movements`, `attendance_event_refs` ni
+eventos previos. Cada operación `JUSTIFY`, `COMPLETE`, `CORRECT` o `INVALIDATE`
+agrega una fila append-only en `attendance_interventions` y un evento firmado
+`ATTENDANCE_<OPERACION>`. Evento, intervención, actividad y proyección efectiva se
+confirman en una sola transacción.
+
+`attendance_effective_projections` es una proyección mutable por trabajador y fecha
+laboral con revisión optimista. Las consultas detalladas separan `original`,
+`effective` e `interventions`. Los movimientos administrativos tienen procedencia
+explícita y `originalEvidence=null`: no se inventan coordenadas, recepción ni origen
+WhatsApp. Una rectificación conserva separadas la evidencia original y los valores
+reconocidos.
+
+La proyección valida orden temporal estricto, pertenencia al mismo día local y las
+transiciones OUTSIDE/WORKING/ON_PERMISSION. Una jornada reconocida completa termina
+en `CHECK_OUT`; invalidar un extremo puede producir `INCOMPLETE`, nunca una secuencia
+incompatible. Una ausencia justificada puede existir sin movimientos. Se rechazan
+intervenciones sobre jornadas abiertas y revisiones concurrentes obsoletas.
+
+## Estadísticas y reportes — fase 7 backend
+
+`ReportService` resuelve en lectura un calendario por trabajador y fecha combinando
+estado laboral, asignación de horario, versión semanal, jornada original y proyección
+efectiva. Las vigencias se seleccionan para la fecha local consultada; un cambio
+posterior no reinterpreta el pasado. Los días futuros se identifican, pero no entran
+en métricas, y el día local actual sin registro permanece `CURRENT_IN_PROGRESS` en
+vez de convertirse en incidencia.
+
+Las vistas `EFFECTIVE` y `ORIGINAL` usan el mismo servicio. La primera aplica
+`attendance_effective_projections`; la segunda conserva movimientos y estados
+originales. Un día laborable sin registro se expone como categoría descriptiva, no
+como ausencia injustificada y sin crear filas, movimientos o eventos. Los porcentajes
+publican numerador y denominador; cuando éste es cero, el porcentaje es `null`.
+
+Los cinco reportes (`ATTENDANCE`, `PUNCTUALITY`, `TEMPORARY_EXITS`, `INCIDENTS` e
+`INTERVENTIONS`) producen primero filas tipadas comunes. JSON pagina esas filas y
+ExcelJS/PDFKit generan `.xlsx` y `.pdf` desde el mismo resultado completo. Se
+conservan duraciones desconocidas como `null`; duración total y duración sin salidas
+temporales son informativas y no representan horas trabajadas ni nómina. Consultar o
+exportar no escribe evidencia criptográfica. ADMIN y AUDITOR pueden leer; EMPLOYEE no
+accede a estos agregados administrativos.
 
 ## Tiempo y tareas
-Instantes timestamptz UTC; fecha laboral y horario en zona IANA de instalación. Usar biblioteca de tiempo con zona explícita; no depender TZ host. Reloj sincronizado NTP. Corte exclusivo al menor de fin+gracia y siguiente medianoche local. Jobs persistentes PG con lease, reintentos y unicidad lógica: cierres, reactivaciones, checkpoints, inbox/outbox. Recuperar al iniciar y escanear periódicamente. No generar salidas ficticias ni retrofechar ejecución. Definir política exacta de tolerancia de recepción antes de activar WhatsApp.
+Instantes timestamptz UTC; fecha laboral y horario en zona IANA de instalación. Usar biblioteca de tiempo con zona explícita; no depender TZ host. Reloj sincronizado NTP. Corte exclusivo al menor de fin+gracia y siguiente medianoche local. Jobs persistentes PG con lease, reintentos y unicidad lógica: cierres, reactivaciones, checkpoints, inbox/outbox. Recuperar al iniciar y escanear periódicamente. No generar salidas ficticias ni retrofechar ejecución. La tolerancia de recepción inicial es 300 segundos y la conversación expira inicialmente tras 900 segundos de inactividad; ambos valores son versionados y configurables.
 
 ## Exportación y operación
 Snapshot consistente de lectura para exportar segmento por secuencia, incluir eventos intermedios y dependencias históricas, referencias de borde y checkpoints disponibles. Correcciones posteriores a periodo se incluyen mediante alcance explícito hasta fecha de extracción o se declaran excluidas; no presentar un segmento como historial completo. Manifiesto firmado con hashes de archivos (excluye su propia firma), alcance, versión y fecha; hash ZIP en actividad después de generar. Sin verificador ni dictamen. Proteger descarga y temporales, eliminar temporales tras uso. PDF/Excel derivados de la misma proyección. Logs JSON con requestId, sin tokens ni ubicaciones innecesarias. Backup externo cifrado diario propuesto, restauración probada y reconciliación de head/clave antes de reabrir escrituras. No restaurar silenciosamente sobre una cadena más reciente.

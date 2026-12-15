@@ -28,10 +28,12 @@ PostgreSQL, migraciones Drizzle SQL revisadas. UUID para identidades, bigint par
 | chain_head | installation_id PK, last_sequence, last_hash |
 | integrity_events | sequence bigint PK, event_id UNIQUE, installation_id FK, event_type, employee_id nullable sin FK hasta fase 3, recorded_at, effective_at nullable, actor_type, actor_user_id nullable, source, key_id FK, previous_hash, event_hash UNIQUE, signature Base64, canonical_payload text; append-only |
 | checkpoints | sequence bigint PK, installation_id FK, local_date UNIQUE por instalación, generated_at, last_event_sequence bigint, last_event_hash, previous_checkpoint_hash, checkpoint_hash UNIQUE, key_id FK, signature, canonical_payload; append-only |
-| attendance_days | id, employee_id, work_date, schedule_version_id, settings_version_id, schedule_assignment_id, zone_id nullable, cutoff_at, status OPEN/COMPLETED/INCOMPLETE, operational_state, revision; UNIQUE(employee_id,work_date); proyección |
-| attendance_event_refs | event_id PK FK, attendance_day_id FK, movement_type nullable, source, original_event_id nullable FK, whatsapp_message_id nullable UNIQUE; append-only índice por jornada |
-| attendance_effective_movements | id, attendance_day_id, movement_type, effective_at, original_event_id nullable, latest_event_id, validity, classification; proyección reconstruible |
+| attendance_days | id, employee_id, work_date, referencias y hashes de horario/asignación/settings, zone_id, horas programadas, cutoff_at, status OPEN/COMPLETED/INCOMPLETE, operational_state, revision y fechas de apertura/cierre; UNIQUE(employee_id,work_date); proyección mutable |
+| attendance_movements | id, attendance_day_id, event_id UNIQUE, movement_type, effective_at, received_at, recorded_at, motivo, coordenadas, distancia, referencias y hashes de zona/asignación/estado laboral, clasificación, source e idempotency_key UNIQUE nullable; append-only |
+| attendance_event_refs | event_id PK FK, attendance_day_id FK, movement_id UNIQUE nullable, event_kind MOVEMENT/AUTO_CLOSE y tiempos efectivo/registro; append-only índice por jornada |
 | attendance_day_annotations | day_id, latest_event_id, justification, disposition; proyección de justificaciones, admite día sin movimientos |
+| attendance_interventions | id, event_id UNIQUE, employee_id, attendance_day_id nullable, target_movement_id nullable, action JUSTIFY/COMPLETE/CORRECT/INVALIDATE, scope DAY/MOVEMENT, work_date, reason, operation_data, actor_user_id, recorded_at, revision UNIQUE por trabajador/fecha; append-only |
+| attendance_effective_projections | PK(employee_id,work_date), original_day_id nullable UNIQUE, latest_intervention_id, revision, projection JSONB, updated_at; proyección mutable, no evidencia original |
 | whatsapp_conversations | phone PK, employee_id, state, pending_movement, request_nonce, request_message_id, reason, expires_at, version |
 | whatsapp_inbox | message_id PK, received_at, message_at, normalized_payload, state, attempts, next_attempt_at, lease_until, error_code |
 | whatsapp_outbox | id, dedup_key UNIQUE, recipient, payload, state, attempts, next_attempt_at, lease_until, provider_message_id |
@@ -48,6 +50,64 @@ users 1—N roles; users 0—1 employees; employees 1—N estados, teléfonos, a
 - Cambios de configuración y sus eventos firmados en misma transacción. Proyecciones actualizadas atómicamente con append. Evitar carreras entre cierre, suspensión, mensajes y correcciones mediante orden uniforme de locks. Una jornada por fecha; un mensaje de ubicación no produce dos movimientos.
 - Proyección efectiva valida orden temporal, alternancia de movimientos, ausencia de solapamientos y fecha local. Una salida desde permiso no inventa regreso. Corrección de corrección referencia versión vigente; rechazar conflictos concurrentes. Reconocimiento histórico no altera estado operativo actual salvo intervención explícita válida sobre jornada abierta.
 - Índices: attendance_days(employee_id,work_date), (work_date,status); integrity_events(employee_id,effective_at), (recorded_at), event_type; versiones por identidad/fecha; inbox/outbox/jobs por estado y next_attempt/run_at; sessions(expire). No particionamiento inicial.
+
+## Implementación del motor de asistencia — fase 4
+
+`attendance_days` conserva la proyección operativa y puede actualizarse únicamente
+por el runtime; no admite borrado ni truncado. `attendance_movements` y
+`attendance_event_refs` son evidencia histórica append-only protegida por permisos y
+triggers. Cada movimiento referencia las versiones históricas usadas y se inserta
+junto con el evento firmado y la actualización de jornada en una sola transacción.
+
+La unicidad `(employee_id, work_date)` impide más de una jornada ordinaria diaria.
+`idempotency_key` queda preparado para el futuro identificador de mensaje de
+WhatsApp. El job `ATTENDANCE_AUTO_CLOSE` es único por jornada, usa lease y marca la
+jornada `INCOMPLETE` en el corte sin insertar un movimiento ficticio. El cierre
+conserva por separado su instante efectivo y el instante real firmado de ejecución.
+
+## Implementación de WhatsApp — fase 5
+
+La migración `0006_solid_pride.sql` añade `whatsapp_conversations`,
+`whatsapp_inbox` y `whatsapp_outbox`, además de los tipos de estado y los kinds
+`WHATSAPP_INBOX`/`WHATSAPP_OUTBOX` de jobs. Inbox usa el identificador externo como
+clave primaria. Outbox usa `dedup_key` única y conserva por separado el ID y estado
+reportados por el proveedor.
+
+`whatsapp_conversations` referencia al trabajador y restringe combinaciones
+incompatibles de estado, movimiento y motivo. Los teléfonos se validan en formato
+E.164. Índices por vencimiento, remitente y próximo intento soportan recuperación y
+procesamiento concurrente. Las tres tablas son estado operativo mutable: runtime
+puede seleccionar, insertar y actualizar, pero no borrar ni truncar. El contenido
+raw del webhook no se conserva; inbox guarda sólo el mensaje normalizado necesario
+para procesarlo.
+
+El registro de asistencia continúa siendo la evidencia append-only. Inbox, outbox y
+conversación son infraestructura recuperable y no sustituyen al evento firmado. Un
+mensaje repetido no crea otro inbox ni otro job, y la clave de idempotencia del
+movimiento impide duplicar una checada aunque se repita el procesamiento.
+
+## Implementación de correcciones — fase 6
+
+La migración `0007_wise_tigra.sql` agrega las intervenciones append-only y la
+proyección efectiva. El runtime sólo selecciona e inserta intervenciones; triggers
+rechazan UPDATE, DELETE y TRUNCATE. La proyección permite SELECT, INSERT y UPDATE al
+runtime, pero no DELETE ni TRUNCATE. Ambas tablas pertenecen a `checador_owner`.
+
+La revisión `(employee_id, work_date, revision)` serializa intervenciones y detecta
+clientes obsoletos. `operation_data` conserva valores reconocidos e identificadores
+administrativos, nunca ubicación ficticia. El evento firmado referencia jornada o
+movimiento cuando existe y la proyección puede representar una ausencia justificada
+sin fila original en `attendance_days`.
+
+## Consultas de fase 7
+
+La fase 7 no agrega tablas ni migraciones. El calendario laboral se deriva por rango
+de `employee_status_versions`, `employee_schedule_assignments`, `schedule_versions`
+y `schedule_version_days`, y se combina con `attendance_days`, movimientos,
+intervenciones y `attendance_effective_projections`. Los días sin registro no se
+materializan y no generan evidencia. Para la escala inicial prevista se calculan los
+agregados bajo demanda con un rango máximo de 367 días inclusivos; no se introduce un
+almacén analítico ni precálculo persistente.
 
 ## Migraciones y recuperación
 Crear esquema base, roles y grants; bootstrap instalación y clave pública; migraciones aditivas preferidas. Nunca reserializar payload firmado histórico. Backups externos cifrados de BD y respaldo separado de claves; probar restore y reconstrucción de proyecciones. Documentar pérdida de eventos tras restore, no ocultarla. Política de conservación legal pendiente; sin purgas automáticas de evidencia.

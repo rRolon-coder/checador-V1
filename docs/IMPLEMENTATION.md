@@ -14,6 +14,10 @@ amplía alcance.
 | 1 | Implementada | Autenticación, sesiones, roles, administración de cuentas, contratos y UI inicial. |
 | 2 | Implementada | JCS/SHA-256/Ed25519, cadena global, claves, checkpoints, jobs y versionado mínimo. |
 | 3 backend | Implementada | API de trabajadores, estados, teléfonos, horarios, zonas, settings, historia firmada y reactivaciones. Frontend pendiente. |
+| 4 backend | Implementada | Motor de asistencia, geocercas, jornadas, movimientos y cierre automático. |
+| 5 backend | Implementada | WhatsApp Cloud API, webhook, inbox/outbox y conversación persistente. |
+| 6 backend | Implementada | Intervenciones append-only e historial original/efectivo. Frontend pendiente. |
+| 7 backend | Implementada | Calendario histórico, dashboards, cinco reportes y exportación Excel/PDF. Frontend pendiente. |
 
 ## Flujo común Contract First
 
@@ -49,6 +53,10 @@ Para cada módulo desde fase 3:
 
 ### Fase 4 — motor de asistencia
 
+**Estado backend: implementado.** Contratos y consultas públicas disponibles; el
+registro queda como servicio interno para la integración de fase 5. La interfaz
+frontend continúa como entregable independiente.
+
 - **Backend:** estados OUTSIDE/WORKING/ON_PERMISSION, cuatro movimientos, jornada,
   proyecciones, geofence, corte y jobs; append firmado atómico sin movimientos
   ficticios.
@@ -65,6 +73,10 @@ Para cada módulo desde fase 3:
 
 ### Fase 5 — WhatsApp
 
+Estado backend: implementada con proveedor fake comprobado y adaptador Meta probado
+con transporte HTTP simulado. La conexión contra una cuenta real de Meta queda como
+validación operativa previa a producción.
+
 - **Backend:** adaptador fake y Meta, firma del webhook, inbox/outbox, conversación,
   deduplicación, reintentos y confirmación sólo después del commit.
 - **Contratos públicos:** sólo configuración/estado administrativo que realmente se
@@ -80,6 +92,9 @@ Para cada módulo desde fase 3:
 
 ### Fase 6 — correcciones e historial
 
+**Estado backend: implementado.** Los contratos y OpenAPI están disponibles; las
+interfaces frontend siguen siendo un entregable independiente.
+
 - **Backend:** eventos correctivos append-only, justificaciones, reconocimiento,
   invalidación y corrección de corrección con proyección válida.
 - **Contratos públicos:** historia original/efectiva, procedencia, conflictos y
@@ -93,6 +108,10 @@ Para cada módulo desde fase 3:
 - **Aceptación frontend:** motivo obligatorio, conflictos visibles y procedencia clara.
 
 ### Fase 7 — dashboard y reportes
+
+**Estado backend: implementado.** Los contratos Zod, OpenAPI, consultas JSON y
+exportaciones están disponibles; las interfaces y gráficas continúan como
+entregable frontend independiente.
 
 - **Backend:** agregados, filtros y generación PDF/Excel desde una proyección
   consistente; sin interpretar ausencia de registro como falta injustificada.

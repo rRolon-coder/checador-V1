@@ -7,8 +7,14 @@ import type { Logger } from 'pino';
 import type { Pool } from 'pg';
 
 import type { Environment } from './config/env.js';
+import { createAttendanceRouter } from './modules/attendance/attendance-routes.js';
+import { AttendanceService } from './modules/attendance/attendance-service.js';
 import { createAuthRouter } from './modules/auth/auth-routes.js';
 import { AuthService } from './modules/auth/auth-service.js';
+import { createCorrectionRouter } from './modules/corrections/correction-routes.js';
+import { CorrectionService } from './modules/corrections/correction-service.js';
+import { createReportRouter } from './modules/reports/report-routes.js';
+import { ReportService } from './modules/reports/report-service.js';
 import { createEmployeeRouter } from './modules/employees/employee-routes.js';
 import { EmployeeService } from './modules/employees/employee-service.js';
 import { FileSigningKeyProvider } from './modules/integrity/crypto.js';
@@ -21,6 +27,10 @@ import { createUserRouter } from './modules/users/user-routes.js';
 import { UserService } from './modules/users/user-service.js';
 import { createZoneRouter } from './modules/zones/zone-routes.js';
 import { ZoneService } from './modules/zones/zone-service.js';
+import { createWhatsAppProvider } from './modules/whatsapp/provider-factory.js';
+import type { WhatsAppProvider } from './modules/whatsapp/whatsapp-provider.js';
+import { createWhatsAppWebhookRouter } from './modules/whatsapp/whatsapp-webhook-routes.js';
+import { WhatsAppWebhookService } from './modules/whatsapp/webhook-service.js';
 import { openApiDocument } from './openapi.js';
 import { ApiError, errorHandler } from './shared/errors.js';
 import { requestContext } from './shared/request-context.js';
@@ -41,6 +51,7 @@ interface AppDependencies {
   environment: Environment;
   logger: Logger;
   integrityEvents?: IntegrityEventService;
+  whatsappProvider?: WhatsAppProvider;
 }
 
 export function createApp({
@@ -50,6 +61,7 @@ export function createApp({
   environment,
   logger,
   integrityEvents,
+  whatsappProvider,
 }: AppDependencies) {
   const app = express();
   const users = new UserService(pool);
@@ -62,12 +74,18 @@ export function createApp({
   const schedules = new ScheduleService(pool, events);
   const zones = new ZoneService(pool, events);
   const settings = new SettingsService(pool, events);
+  const attendance = new AttendanceService(pool, events);
+  const corrections = new CorrectionService(pool, events);
+  const reports = new ReportService(pool);
+  const provider = whatsappProvider ?? createWhatsAppProvider(environment);
+  const webhooks = new WhatsAppWebhookService(pool);
 
   app.disable('x-powered-by');
   if (environment.TRUST_PROXY_HOPS > 0) {
     app.set('trust proxy', environment.TRUST_PROXY_HOPS);
   }
   app.use(requestContext(logger));
+  app.use('/api/webhooks/whatsapp', createWhatsAppWebhookRouter(environment, provider, webhooks));
   app.use(createSessionMiddleware(pool, environment));
   app.use(express.json({ limit: '100kb' }));
 
@@ -135,6 +153,9 @@ export function createApp({
   app.use('/api/schedules', createScheduleRouter(users, schedules));
   app.use('/api/zones', createZoneRouter(users, zones));
   app.use('/api/settings', createSettingsRouter(users, settings));
+  app.use('/api/attendance', createAttendanceRouter(users, attendance));
+  app.use('/api/attendance', createCorrectionRouter(users, attendance, corrections));
+  app.use('/api/analytics', createReportRouter(users, reports));
 
   app.use((_request, _response, next) => {
     next(new ApiError(404, 'NOT_FOUND', 'El recurso solicitado no existe.'));
