@@ -62,9 +62,8 @@
 .users-table tbody tr { box-shadow: 0 4px 2px #00000017; border-radius: 4px; }
 .users-table td { height: 45px; padding: 6px 10px; color: var(--admin-heading); font-weight: 500; text-align: center; overflow-wrap: anywhere; }
 .users-table td:nth-child(2) { text-align: left; }
-.users-state--WORKING { color: #367d74; }
-.users-state--ON_PERMISSION { color: #ad743f; }
-.users-state--OUTSIDE { color: #8a4546; }
+.users-state { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.users-state img { width: 12px; height: 12px; object-fit: contain; flex: none; }
 .users-actions { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .users-actions button { display: grid; place-items: center; min-width: 24px; min-height: 30px; padding: 4px; border-radius: 3px; background: transparent; }
 .users-actions button:hover { background: #e5e7eb; }

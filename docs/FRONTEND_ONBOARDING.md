@@ -276,7 +276,7 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
 
 - Interfaces completas de trabajadores, teléfonos, historial de estados, horarios, zonas y settings; sus
   contratos y endpoints backend de fase 3 ya están disponibles.
-- Conectar las estructuras visuales de historial ADMIN/EMPLOYEE y desarrollar su
+- Completar las limitaciones del historial ADMIN, conectar el historial EMPLOYEE y desarrollar su
   renderizado de movimientos; comparación original/efectiva y editor de correcciones.
   Los contratos backend de fases 4 y 6 ya están disponibles.
 - Configuración/diagnóstico WhatsApp (fase 5).
@@ -391,7 +391,7 @@ respuesta del alta de la propia cuenta, debe comprobarse el listado actualizado
 para recuperarla desde este mismo acceso, sin asumir un UUID ni crear otra cuenta.
 
 
-### Historial de asistencia ADMIN — estructura visual
+### Historial de asistencia ADMIN — integración de consulta
 
 Ruta protegida `/admin/attendance`, accesible desde el sidebar para ADMIN, basada
 en Figma `70:2186` (1440px, enfoque Desktop First). Reutiliza header, sidebar,
@@ -401,30 +401,53 @@ como SVG originales desde el MCP. La tabla conserva las siete columnas del dise�
 contenedor de 577px de altura mínima en escritorio. En pantallas menores los filtros
 se apilan y la tabla permite desplazamiento horizontal sin desbordar la página.
 
-Los endpoints y contratos de jornadas, movimientos e historial original/efectivo
-ya existen (fases 4 y 6, descritos arriba); falta el servicio consumidor frontend y
-su integración. La pantalla todavía muestra disponibilidad pendiente, no una
-respuesta vacía de una API; ese aviso debe actualizarse al conectar los servicios.
-No copia los registros de ejemplo de Figma, no genera estadísticas y no consulta
-endpoints ficticios. Fechas inicial/final y Limpiar filtros funcionan localmente;
-trabajador, tipo de movimiento y Aplicar filtros quedan deshabilitados. No hay
-interacciones de prototipo definidas en el nodo de Figma. Los campos de fecha usan
-el selector nativo accesible con presentación día/mes/año y placeholder
-`dd/mm/aa`, en lugar de la fecha ficticia `00/00/00` del mockup.
+La tabla consume `GET /api/attendance/days` para todos los trabajadores y
+`GET /api/attendance/history?employeeId=…` al seleccionar uno. El servicio de
+historial exige employeeId aunque el contrato lo declare opcional. Ambas consultas
+reciben `from`, `to`, `page` y `pageSize=10`; los filtros de trabajador y fechas se
+aplican en servidor, no sobre la página visible. El selector reutiliza `listEmployees`
+con todas sus páginas. Aplicar filtros también permite actualizar/reintentar.
 
-Pendiente: integrar los contratos `attendance.ts` y `corrections.ts` y resolver
-la correspondencia visual con Figma. La API pagina jornadas/historial, no una tabla
-plana de movimientos, y no ofrece filtro por tipo de movimiento en esas consultas;
-no filtrar sólo la página cargada como si representara todo el historial. Los
-estados ACTIVE/SUSPENDED/INACTIVE son laborales, no tipos de movimiento. `MOBILE`
-en Figma no es un valor de procedencia que deba inventarse: la historia efectiva
-distingue `ORDINARY` y `ADMINISTRATIVE`, y las intervenciones no tienen ubicación
-ficticia.
-El catálogo real (`listEmployees`) podrá alimentar el filtro de trabajador.
-Las fechas laborales y paginación ya están contratadas; falta definir su
-presentación y los controles necesarios, pues Figma no muestra paginación ni
-exportación en este nodo. Las consultas propias EMPLOYEE y de AUDITOR existen,
-pero esta ruta sigue siendo exclusiva ADMIN.
+Cada página consulta `GET /api/attendance/history/:employeeId/:workDate` con un
+máximo de tres solicitudes concurrentes, hasta diez detalles por página. No descarga
+todo el historial ni consulta además `/days/:id/movements`, pues sería redundante
+y omitiría movimientos administrativos. Si falla un detalle no publica una página
+parcial. La navegación pagina **jornadas** y muestra únicamente página actual y
+total de páginas, sin presentar un total de movimientos. Los controles compactos se ubican
+en la esquina inferior derecha, muestran página actual/total y se ocultan si hay
+una sola página o ninguna jornada. En móvil conservan áreas táctiles de 44px.
+Los controles de paginación son necesarios para acceder al resultado completo;
+Figma no especifica su presentación. No se agregan exportaciones ni edición.
+
+Número y nombre usan employeeNumber/fullName; Movimiento usa los cuatro tipos del
+contrato; Fecha/Hora usan effectiveAt en la zona IANA obtenida de
+`GET /api/analytics/dashboard/operational`; Motivo usa reason (guion si falta).
+Plataforma muestra la procedencia ORDINARY/ADMINISTRATIVE como Ordinaria/Administrativa,
+no inventa MOBILE ni dispositivo. Se muestran los movimientos de la proyección
+efectiva y se identifican los invalidados y los intervenidos. No se fabrica un
+movimiento por cierre automático o justificación sin checadas. La tabla no contiene
+columnas de horario programado o estado laboral y no se agregan. Los iconos azules
+existentes se reutilizan; no se recalculan clasificaciones ni estados de jornada.
+
+Limitaciones pendientes de coordinación:
+- Todos los trabajadores sólo incluye jornadas con registro ordinario y sus
+  intervenciones; seleccionar un trabajador permite incluir
+  jornadas exclusivamente administrativas. Esta limitación se conserva en documentación,
+  sin mensajes técnicos dentro de la tabla. Hace falta permitir history sin
+  employeeId para una consulta administrativa completa agrupada.
+- Tipo de movimiento permanece deshabilitado con la indicación «Próximamente disponible»: ninguno de estos
+  listados admite ese filtro. Se requiere un listado paginado de movimientos con
+  filtros globales, procedencia, total de movimientos, datos del trabajador y zona
+  horaria, o un detalle agrupado que evite las consultas individuales acotadas.
+- No hay instantánea garantizada entre listado y detalles. Los nombres son los
+  actuales del catálogo, no versiones históricas. El dispositivo/plataforma no se
+  expone en los contratos. Comparación exhaustiva original/efectivo e interfaces de
+  corrección siguen pendientes de diseño, sin modificar ni ocultar evidencia.
+
+Se manejan carga y error por separado. Cuando no hay movimientos se muestra
+«No se encontraron registros de asistencia», centrado y discreto. Se conserva el
+encabezado Plataforma de Figma: representa procedencia, no dispositivo. Se conservan los permisos exclusivos ADMIN de esta ruta y su
+comportamiento responsive; no se integran las pantallas EMPLOYEE/AUDITOR aquí.
 
 
 ### Pantalla principal AUDITOR
@@ -546,3 +569,14 @@ temporal/definitiva informativa. Cancelar y Guardar cambios quedan al pie;
 permanece abierto, incluyendo restricciones del último ADMIN habilitado impuestas
 por backend. No modifica estado laboral ni agrega campos de teléfono, horario o
 zona: la distribución de esa gestión sigue pendiente de confirmación.
+
+### Representación visual compartida de asistencia
+
+`src/presentation/attendance.ts` centraliza etiquetas, iconos y colores de estados
+operativos y movimientos para las dos tablas administrativas. Reutiliza los recursos
+existentes de `assets/icons/States`: reloj, permiso y maletín tachado. Entrada y regreso
+comparten reloj; los nodos de referencia sólo ilustran En jornada y Salida definitiva,
+sin un recurso diferenciado para regreso. No se agregaron assets ni se modificaron
+las pantallas del trabajador o auditor. Sin estado disponible se conserva el guion
+sin icono. La paginación compacta, los estados vacíos y Plataforma mantienen lo
+documentado en la sección del historial.

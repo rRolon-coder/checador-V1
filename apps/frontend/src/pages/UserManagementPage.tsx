@@ -1,3 +1,4 @@
+import { operationalStatePresentation } from '../presentation/attendance';
 import {
   updateUserRequestSchema,
   type PublicUser,
@@ -34,7 +35,7 @@ function errorMessage(error: unknown): string | null {
 
 type UserAction = 'edit' | 'password' | 'access';
 
-const attendanceLabels = { WORKING: 'En jornada', ON_PERMISSION: 'Fuera con permiso', OUTSIDE: 'Fuera de jornada' } as const;
+
 
 const roleLabels: Record<Role, string> = {
   ADMIN: 'Administrador', AUDITOR: 'Auditor', EMPLOYEE: 'Trabajador',
@@ -269,7 +270,7 @@ export function UserManagementPage() {
             <span className="users-sr-only">Filtrar por estado operativo</span>
             <select disabled={!attendanceReady} value={status} onChange={(event) => setStatus(event.target.value)}>
               <option value="">Todos los estados</option>
-              {Object.entries(attendanceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {Object.entries(operationalStatePresentation).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <button className="users-register" type="button" ref={registration} onClick={() => setCreating(true)}>
@@ -299,7 +300,7 @@ export function UserManagementPage() {
                 <td data-label="Nombre completo" title={employee && employee.fullName !== user.displayName ? `Nombre de la cuenta: ${user.displayName}. El nombre laboral se administra por separado.` : undefined}>{employee?.fullName ?? user.displayName}</td>
                 <td data-label="Usuario">{user.username}</td>
                 <td data-label="Rol">{user.roles.map((userRole) => roleLabels[userRole]).join(', ')}</td>
-                <td data-label="Estado">{day ? <span title={detail} className={`users-state users-state--${day.operationalState}`}>{attendanceLabels[day.operationalState]}{detail ? <span className="users-sr-only"> · {detail}</span> : null}</span>
+                <td data-label="Estado">{day ? <span title={detail} className="users-state" style={{ color: operationalStatePresentation[day.operationalState].color }}><img src={operationalStatePresentation[day.operationalState].icon} alt="" />{operationalStatePresentation[day.operationalState].label}{detail ? <span className="users-sr-only"> · {detail}</span> : null}</span>
                   : <span aria-label={employee ? 'Estado de asistencia no disponible' : employeeDataReady ? 'Sin trabajador vinculado' : 'Vinculación no disponible'}>—</span>}</td>
                 <td data-label="Acciones"><div className="users-actions">
                   {([
