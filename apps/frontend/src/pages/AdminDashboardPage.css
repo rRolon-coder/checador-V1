@@ -21,3 +21,15 @@
   .admin-dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .admin-dashboard-filters { gap: 12px; }
 }
+.admin-collaborators { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
+.admin-collaborator { padding: 10px; background: white; border-radius: var(--admin-radius); box-shadow: var(--admin-shadow); color: var(--admin-muted); min-width: 0; }
+.admin-collaborator-summary { display: flex; justify-content: space-between; gap: 8px; }
+.admin-collaborator-summary > div { min-width: 0; }
+.admin-collaborator-summary > div:last-child { text-align: right; }
+.admin-dashboard .admin-collaborator h3 { font: 500 10px/15px var(--on-time-font); margin: 0; overflow-wrap: anywhere; }
+.admin-dashboard .admin-collaborator p { font-size: 8px; margin: 0; }
+.admin-collaborator-state { display: inline-flex; align-items: center; gap: 4px; font-size: 8px; }
+.admin-collaborator img { width: 8px; height: 8px; object-fit: contain; }
+.admin-collaborator-movements { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-top: 1px solid #f0f0f0; margin-top: 6px; padding-top: 6px; font-size: 8px; }
+.admin-collaborator-movements span { display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 1199px) { .admin-collaborators { grid-template-columns: minmax(0, 1fr); } }

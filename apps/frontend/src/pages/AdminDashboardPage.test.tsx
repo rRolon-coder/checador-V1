@@ -1,8 +1,19 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { authenticatedSessionSchema, type Role } from '@checador/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { authenticatedSessionSchema, calendarDaySchema, reportExamples, type Role } from '@checador/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+
+import { getUserAttendance } from '../api/userAttendance';
+import { getDashboardDetails, getDashboardStatistics } from '../api/adminDashboard';
+vi.mock('../api/userAttendance', () => ({ getUserAttendance: vi.fn(), userAttendanceQueryKey: ['users', 'attendance'] }));
+vi.mock('../api/adminDashboard', () => ({ getDashboardDetails: vi.fn(), getDashboardStatistics: vi.fn() }));
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getUserAttendance).mockResolvedValue({ items: [calendarDaySchema.parse(reportExamples.calendar)], localDate: '2030-01-15', timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:00:00.000Z' });
+  vi.mocked(getDashboardDetails).mockResolvedValue({});
+  vi.mocked(getDashboardStatistics).mockRejectedValue(new Error('Estadísticas no disponibles'));
+});
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState({}, '', '/'); });
 
@@ -25,19 +36,21 @@ function renderSession(roles: Role[]) {
 }
 
 describe('Dashboard ADMIN', () => {
-  it('muestra cantidades desconocidas y alterna filtros sin consultar endpoints inexistentes', async () => {
+  it('filtra el conjunto completo sin confundir activo con en jornada', async () => {
     const fetchMock = renderSession(['ADMIN']);
     expect(await screen.findByRole('heading', { name: 'Estado actual de personal' })).toBeInTheDocument();
-    const active = screen.getByRole('button', { name: 'Activos: cantidad no disponible' });
-    const working = screen.getByRole('button', { name: 'En jornada: cantidad no disponible' });
+    const active = await screen.findByRole('button', { name: 'Activos: 1' });
+    const working = screen.getByRole('button', { name: 'En jornada: 0' });
     expect(active).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(working);
     expect(active).toHaveAttribute('aria-pressed', 'false');
     expect(working).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(working);
     expect(working).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText(/Sin filtro seleccionado/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Actualizar' })).toBeDisabled();
+    expect(await screen.findByText('Ana Pérez')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fuera de jornada: 1' })).toBeInTheDocument();
+    expect(await screen.findByText(/No fue posible consultar los totales/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Actualizar' })).toBeEnabled();
     expect(fetchMock.mock.calls.every(([path]) => path === '/api/auth/me')).toBe(true);
   });
 
@@ -56,4 +69,21 @@ describe('Dashboard ADMIN', () => {
       headers: expect.objectContaining({ 'x-csrf-token': 'a'.repeat(64) }) as unknown,
     }));
   });
+});
+
+it('distingue cero real de estadísticas desconocidas y actualiza la consulta compartida', async () => {
+  vi.mocked(getDashboardStatistics).mockResolvedValue({
+    from: '2030-01-15', to: '2030-01-15', view: 'ORIGINAL', timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:00:00.000Z',
+    days: { expected: 0, withRecord: 0, withoutRecord: 0, completed: 0, incomplete: 0, justified: 0 },
+    entries: { onTime: 0, late: 0, ratioOnTime: { numerator: 0, denominator: 0, percentage: null } },
+    exits: { early: 0, onTime: 0, afterSchedule: 0, ratioOnTime: { numerator: 0, denominator: 0, percentage: null } },
+    temporaryExits: { total: 0, knownDurationCount: 0, knownDurationMinutes: 0 },
+    dayDurations: { knownCount: 0, knownMinutes: 0, knownWithoutTemporaryCount: 0, knownWithoutTemporaryMinutes: 0 },
+    interventions: { total: 0, JUSTIFY: 0, COMPLETE: 0, CORRECT: 0, INVALIDATE: 0 }, series: [],
+  });
+  renderSession(['ADMIN']);
+  expect(await screen.findByLabelText('Total de entradas ordinarias')).toHaveTextContent('0');
+  expect(screen.getByLabelText('Total de salidas definitivas ordinarias')).toHaveTextContent('0');
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  expect(getUserAttendance).toHaveBeenCalledTimes(2);
 });

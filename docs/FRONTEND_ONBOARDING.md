@@ -9,9 +9,8 @@ administración, consulta, reportes y extracción de evidencia según rol. No es
 no incluye nómina, horas extra, QR/NFC, MFA ni checado web.
 
 Las fases 0, 1 y 2 y el backend de fases 3 a 7 están implementados. El frontend
-integra cuentas, alta laboral vinculada y cambios de estado; las pantallas de
-asistencia y dashboard conservan su estructura visual, aún sin consumir los nuevos
-servicios. Las correcciones, reportes y el resto de la gestión laboral requieren
+integra cuentas, alta laboral vinculada, cambios de estado y consultas administrativas
+de historial y dashboard, con las limitaciones descritas en sus secciones. Las correcciones, reportes y el resto de la gestión laboral requieren
 integración frontend. La extracción de evidencia de fase 8 sigue pendiente.
 Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
 
@@ -263,14 +262,49 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
   El estado mostrado es operativo: En jornada, Fuera con permiso o Fuera de jornada;
   no representa la habilitación de la cuenta ni el estado laboral.
 - Pantallas de acceso denegado y sesión expirada.
-- Dashboard visual exclusivo ADMIN en `/`, con menú lateral responsive y selección
-  local de filtros. Conserva el enlace a cuentas y logout real. El menú muestra
-  el nombre visible de la sesión debajo del rol; no incluye cambio de contraseña.
-  EMPLOYEE se dirige a `/employee`; AUDITOR se dirige a `/auditor`.
-- El dashboard todavía no consulta asistencia: muestra cantidades desconocidas (`—`)
-  y avisos de disponibilidad pendiente, sin colaboradores ni movimientos simulados.
-  Actualizar y paginación del dashboard permanecen deshabilitados. Configuración
-  sigue pendiente; el menú Historial de asistencia abre la estructura visual ADMIN.
+- Dashboard exclusivo ADMIN en `/`, con menú lateral responsive, filtros reales y
+  logout. EMPLOYEE se dirige a `/employee`; AUDITOR se dirige a `/auditor`.
+  Configuración sigue pendiente; Historial de asistencia mantiene su ruta ADMIN.
+
+### Dashboard ADMIN — integración de consulta
+
+Referencia Figma `68:1004` (Inicio) y `67:700` (menú abierto). Se conserva su
+composición. Reutiliza `getUserAttendance` y la clave `['users', 'attendance']`:
+`GET /api/analytics/dashboard/operational` resuelve la fecha local y
+`GET /api/analytics/calendar?from=…&to=…` recorre todas las páginas de ese día.
+El calendario ya incluye número y nombre laboral; no se duplica con `/api/employees`
+ni `/api/attendance/days`. Los filtros y conteos se aplican al conjunto completo:
+Activos cuenta `laborStatus=ACTIVE`; los otros cuentan WORKING, ON_PERMISSION y
+OUTSIDE respectivamente. No son categorías excluyentes entre sí ni se calculan
+restando activos, completadas o suspendidas. Un error muestra desconocido, no cero.
+
+Las tarjetas filtran la lista, permiten quitar el filtro y reinician su página.
+La lista pagina localmente seis colaboradores. Sólo para los visibles con jornada
+original o intervenciones consulta `/api/attendance/history/:employeeId/:workDate`,
+como máximo tres solicitudes simultáneas y seis detalles por página. Muestra horas
+efectivas en zona de instalación, último movimiento efectivo, y procedencia
+administrativa identificada; no muestra movimientos invalidados como vigentes.
+No se confunde Fuera de jornada con jornada terminada. Los estados operativos usan
+la representación visual compartida; las tarjetas de filtro mantienen sus SVG azules.
+
+`GET /api/analytics/dashboard/statistics?from=…&to=…&view=ORIGINAL` proporciona
+`entries.ratioOnTime.denominator` y `exits.ratioOnTime.denominator` para las entradas
+y salidas definitivas ordinarias de hoy. Son totales de movimientos, incluso sin
+clasificación; no sumas de clasificaciones ni conteos de jornadas completadas.
+La vista ORIGINAL excluye movimientos agregados por intervención; estas cifras no
+pretenden representar la asistencia efectiva corregida. La fecha procede siempre
+del servidor. Actualizar y el refresco cada 60 segundos renuevan los datos y sus
+detalles; la hora visible es generatedAt en la zona IANA recibida. No hay actualización
+push ni instantánea transaccional entre páginas y detalles.
+
+Actividad reciente sigue pendiente: ni días ni history ofrecen un listado global
+ordenado y paginado por movimiento que incluya los cuatro tipos y su procedencia.
+No se presenta la actividad de la página visible como si fuera global. Se necesita
+un endpoint agrupado con nombre/número, tipo, hora efectiva, procedencia y paginación.
+Los reportes de puntualidad sólo cubren entradas y salidas definitivas; no sustituyen
+esa consulta. Los controles de actividad permanecen deshabilitados. Para escalas
+mayores conviene que calendario incluya los resúmenes de movimientos y evitar
+consultas por detalle; hoy se limita a los seis colaboradores visibles.
 
 ## Funcionalidad pendiente
 
@@ -280,7 +314,7 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
   renderizado de movimientos; comparación original/efectiva y editor de correcciones.
   Los contratos backend de fases 4 y 6 ya están disponibles.
 - Configuración/diagnóstico WhatsApp (fase 5).
-- Integración de métricas, filtros, paginación y actualización del dashboard visual;
+- Consulta global de actividad reciente del dashboard;
   gráficas y descargas PDF/Excel. Los contratos y endpoints de fase 7 ya están
   disponibles, pero la selección visual actual todavía no filtra datos remotos.
 - Extracción de evidencia para auditor (fase 8).
