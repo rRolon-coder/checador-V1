@@ -229,7 +229,7 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
 - Configuración/diagnóstico WhatsApp (fase 5).
 - Interfaces de dashboard, gráficas, filtros y descarga; los contratos y endpoints
   backend de fase 7 ya están disponibles.
-- Extracción de evidencia para auditor (fase 8).
+- Interfaz de extracción para auditor. [API de fase 8 disponible](EVIDENCE.md).
 
 No crear páginas o datos reales para módulos pendientes antes de acordar contratos.
 

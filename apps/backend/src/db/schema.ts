@@ -879,3 +879,16 @@ export const whatsappOutbox = pgTable(
 );
 
 export type UserRow = typeof users.$inferSelect;
+export const auditExports = pgTable('audit_exports', {
+  id: uuid('id').primaryKey(),
+  auditorId: uuid('auditor_id').notNull().references(()=>users.id),
+  createdAt: timestamp('created_at',{withTimezone:true,precision:3}).notNull(),
+  filters: jsonb('filters').notNull(),
+  scope: jsonb('scope').notNull(),
+  sequenceFrom: bigint('sequence_from',{mode:'bigint'}),
+  sequenceTo: bigint('sequence_to',{mode:'bigint'}),
+  eventCount: bigint('event_count',{mode:'bigint'}),
+  packageHash: text('package_hash'),
+  status: text('status').notNull(),
+}, t=>[check('export_result',sql`(${t.status}='FAILED' and ${t.packageHash} is null) or
+  (${t.status}='GENERATED' and ${t.packageHash} is not null and ${t.packageHash} ~ '^[0-9a-f]{64}$' and ${t.eventCount} is not null)`)]);

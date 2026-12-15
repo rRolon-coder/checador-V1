@@ -15,6 +15,7 @@ import { createCorrectionRouter } from './modules/corrections/correction-routes.
 import { CorrectionService } from './modules/corrections/correction-service.js';
 import { createReportRouter } from './modules/reports/report-routes.js';
 import { ReportService } from './modules/reports/report-service.js';
+import { evidenceRouter } from './modules/exports/routes.js';
 import { createEmployeeRouter } from './modules/employees/employee-routes.js';
 import { EmployeeService } from './modules/employees/employee-service.js';
 import { FileSigningKeyProvider } from './modules/integrity/crypto.js';
@@ -156,6 +157,7 @@ export function createApp({
   app.use('/api/attendance', createAttendanceRouter(users, attendance));
   app.use('/api/attendance', createCorrectionRouter(users, attendance, corrections));
   app.use('/api/analytics', createReportRouter(users, reports));
+  app.use('/api/evidence', evidenceRouter(pool,users,environment.SIGNING_PRIVATE_KEY_PATH));
 
   app.use((_request, _response, next) => {
     next(new ApiError(404, 'NOT_FOUND', 'El recurso solicitado no existe.'));

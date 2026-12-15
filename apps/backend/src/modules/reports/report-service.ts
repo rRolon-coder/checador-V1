@@ -18,7 +18,7 @@ import {
   type ReportType,
   type ReportingView,
 } from '@checador/contracts';
-import type { Pool, QueryResultRow } from 'pg';
+import type { Pool, PoolClient, QueryResultRow } from 'pg';
 
 import { ApiError } from '../../shared/errors.js';
 import { getInstallationTimezone } from '../phase3/historical.js';
@@ -37,12 +37,15 @@ interface InterventionRow extends QueryResultRow { id:string;employee_id:string;
 interface InternalMovement { id:string;type:AttendanceMovementType;effectiveAt:string;reason:string|null;classification:AttendanceClassification|null;origin:'ORDINARY'|'ADMINISTRATIVE';included:boolean; }
 interface InternalDay { calendar:CalendarDay;movements:InternalMovement[];zoneId:string|null;scheduledStartAt:string|null;scheduledEndAt:string|null;entryTolerance:number;exitTolerance:number;interventions:InterventionRow[]; }
 
-function dateValue(value:string|Date){return value instanceof Date?value.toISOString().slice(0,10):value;}
+function dateValue(value:string|Date){
+  // pg maps DATE to midnight in the process timezone. Preserve its calendar fields.
+  return value instanceof Date?Temporal.PlainDate.from({year:value.getFullYear(),month:value.getMonth()+1,day:value.getDate()}).toString():value;
+}
 function ratio(numerator:number,denominator:number){return{numerator,denominator,percentage:denominator===0?null:Math.round(numerator*10_000/denominator)/100};}
 function minutes(from:string,to:string){return Math.max(0,Math.round((Date.parse(to)-Date.parse(from))/60_000));}
 
 export class ReportService{
-  constructor(private readonly pool:Pool){}
+  constructor(private readonly pool:Pool|PoolClient,private readonly snapshotAt?:Date){}
 
   private validateRange(from:string,to:string){
     const days=Temporal.PlainDate.from(from).until(Temporal.PlainDate.from(to),{largestUnit:'days'}).days;
@@ -54,7 +57,7 @@ export class ReportService{
   private instantForDate(date:string,timezone:string,end:boolean){const plain=Temporal.PlainDate.from(date).toPlainDateTime(end?Temporal.PlainTime.from('23:59:59.999'):Temporal.PlainTime.from('00:00'));return plain.toZonedDateTime(timezone).toInstant().epochMilliseconds;}
 
   private async dataset(filters:Pick<ReportFilters,'from'|'to'|'employeeId'|'scheduleId'|'laborStatus'|'zoneId'|'dayStatus'>,view:ReportingView){
-    this.validateRange(filters.from,filters.to);const timezone=await getInstallationTimezone(this.pool);const generatedAt=new Date();
+    this.validateRange(filters.from,filters.to);const timezone=await getInstallationTimezone(this.pool);const generatedAt=this.snapshotAt??new Date();
     const today=Temporal.Instant.from(generatedAt.toISOString()).toZonedDateTimeISO(timezone).toPlainDate().toString();
     const employeeParams:unknown[]=[];let employeeWhere='';if(filters.employeeId){employeeParams.push(filters.employeeId);employeeWhere='where id=$1';}
     const employees=(await this.pool.query<EmployeeRow>(`select id,employee_number,full_name,created_at from employees ${employeeWhere} order by employee_number,id`,employeeParams)).rows;
@@ -85,9 +88,9 @@ export class ReportService{
       const weekday=Temporal.PlainDate.from(localDate).dayOfWeek;const definition=version?.enabled?dayDefinitions.find(item=>item.version_id===version.id&&item.weekday===weekday):undefined;
       const setting=settingRows.filter(item=>dateValue(item.effective_from_date)<=localDate).at(-1);
       const key=`${employee.id}:${localDate}`;const original=originalDays.get(key);const projection=projectionMap.get(key);const dayInterventions=interventionMap.get(key)??[];
-      const selected=view==='EFFECTIVE'?projection:undefined;const effectiveDisposition=selected?.disposition??(original?'ATTENDANCE':null);const effectiveStatus=selected?.status??original?.status??null;
+      const selected=view==='EFFECTIVE'?projection:undefined;const effectiveDisposition=selected?.disposition??(original?'ATTENDANCE':null);const effectiveStatus=selected?selected.status:original?.status??null;
       let internalMovements:InternalMovement[];
-      if(selected){internalMovements=selected.movements.map(item=>({id:item.id,type:item.type,effectiveAt:item.effectiveAt,reason:item.reason,classification:item.classification,origin:item.origin,included:item.includedInEffective}));}
+      if(selected){internalMovements=selected.movements.map(item=>({id:item.id,type:item.type,effectiveAt:item.effectiveAt,reason:item.reason,classification:item.classification,origin:item.origin,included:selected.disposition==='ATTENDANCE'&&item.includedInEffective}));}
       else internalMovements=(original?movementMap.get(original.id)??[]:[]).map(item=>({id:item.id,type:item.movement_type,effectiveAt:item.effective_at.toISOString(),reason:item.reason,classification:item.classification,origin:'ORDINARY',included:true}));
       let category:CalendarDay['category'];
       if(future)category='FUTURE';else if(status===null||employee.created_at.getTime()>cutoff)category='NOT_EMPLOYED';else if(status!=='ACTIVE')category='NOT_ACTIVE';else if(!definition)category='NO_SCHEDULE';else if(!definition.is_workday)category='REST_DAY';else if(effectiveDisposition==='JUSTIFIED_ABSENCE')category='JUSTIFIED';else if(effectiveDisposition==='INVALIDATED')category='INVALIDATED';else if(effectiveStatus!==null)category='WORKDAY_WITH_RECORD';else if(localDate===today)category='CURRENT_IN_PROGRESS';else category='WORKDAY_NO_RECORD';
