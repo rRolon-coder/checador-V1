@@ -1,8 +1,10 @@
-import { employeeSummarySchema, authenticatedSessionSchema, publicUserSchema } from '@checador/contracts';
+import { calendarDaySchema, reportExamples, employeeSummarySchema, authenticatedSessionSchema, publicUserSchema } from '@checador/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { getUserAttendance } from '../api/userAttendance';
+vi.mock('../api/userAttendance', () => ({ getUserAttendance: vi.fn(), userAttendanceQueryKey: ['users', 'attendance'] }));
 import { getCurrentSession } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { createUser, listUsers, resetPassword, revokeSessions, updateUser } from '../api/users';
@@ -37,6 +39,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   vi.mocked(listEmployees).mockResolvedValue([]);
+  vi.mocked(getUserAttendance).mockResolvedValue({ items: [], localDate: '2030-01-15', timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:00:00.000Z' });
   vi.mocked(findEmployeeForUser).mockResolvedValue(null);
   vi.mocked(createEmployee).mockResolvedValue({ ...employee, status: 'ACTIVE', currentSchedule: null, authorizedZones: [] });
   vi.mocked(getCurrentSession).mockResolvedValue(authenticatedSessionSchema.parse({ user: { ...account, id: '00000000-0000-4000-8000-000000000001', roles: ['ADMIN'] }, csrfToken: csrf }));
@@ -60,10 +63,10 @@ describe('Administración de cuentas', () => {
     fireEvent.change(screen.getByLabelText('Filtrar por rol'), { target: { value: 'AUDITOR' } });
     expect(within(table).queryByText(account.username)).not.toBeInTheDocument();
     expect(within(table).getByText(secondAccount.username)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Filtrar por estado de cuenta'), { target: { value: 'enabled' } });
+    fireEvent.change(screen.getByLabelText('Filtrar por estado operativo'), { target: { value: 'WORKING' } });
     expect(screen.getByText('No hay cuentas que coincidan con los filtros.')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Filtrar por estado de cuenta'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Buscar por nombre o usuario'), { target: { value: 'inexistente' } });
+    fireEvent.change(screen.getByLabelText('Filtrar por estado operativo'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Buscar por nombre, usuario o número'), { target: { value: 'inexistente' } });
     expect(within(table).queryByText(secondAccount.username)).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Crear nuevo usuario' })).not.toBeInTheDocument();
   });
@@ -380,7 +383,7 @@ it('muestra números por userId y conserva el guion sin perfil laboral', async (
 it('mantiene cuentas visibles si falla la consulta laboral y recupera números al actualizar', async () => {
   vi.mocked(listEmployees).mockRejectedValueOnce(new Error('network'));
   await renderPage();
-  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible actualizar los números');
+  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible actualizar los perfiles');
   expect(screen.getByText(account.username)).toBeInTheDocument();
   vi.mocked(listEmployees).mockResolvedValue([employee]);
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
@@ -388,4 +391,31 @@ it('mantiene cuentas visibles si falla la consulta laboral y recupera números a
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(listUsers).toHaveBeenCalledTimes(2);
   expect(listEmployees).toHaveBeenCalledTimes(2);
+});
+
+
+it('usa el estado agrupado y nombre laboral, sin inferir asistencia desde habilitación o estado laboral', async () => {
+  vi.mocked(listEmployees).mockResolvedValue([{ ...employee, userId: account.id, fullName: 'Nombre laboral distinto', status: 'SUSPENDED' }]);
+  const day = calendarDaySchema.parse({ ...reportExamples.calendar, employeeId: employee.id, operationalState: 'WORKING', originalStatus: 'OPEN', originalDayId: '00000000-0000-4000-8000-000000000401' });
+  vi.mocked(getUserAttendance).mockResolvedValue({ items: [day], localDate: day.localDate, timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:00:00.000Z' });
+  vi.mocked(listUsers).mockResolvedValue([{ ...account, enabled: false }, secondAccount]);
+  const table = await renderPage();
+  expect(await within(table).findByText('En jornada')).toBeInTheDocument();
+  expect(within(table).getByText('Nombre laboral distinto')).toHaveAttribute('title', expect.stringContaining(account.displayName));
+  fireEvent.change(screen.getByLabelText('Filtrar por estado operativo'), { target: { value: 'WORKING' } });
+  expect(within(table).queryByText(secondAccount.username)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Buscar por nombre, usuario o número'), { target: { value: employee.employeeNumber } });
+  expect(within(table).getByText(account.username)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  await waitFor(() => expect(getUserAttendance).toHaveBeenCalledTimes(2));
+});
+
+it('conserva cuentas y muestra estado desconocido si falla la consulta agrupada', async () => {
+  vi.mocked(listEmployees).mockResolvedValue([{ ...employee, userId: account.id }]);
+  vi.mocked(getUserAttendance).mockRejectedValue(new Error('No disponible'));
+  const table = await renderPage();
+  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible consultar todos los estados');
+  expect(screen.getByLabelText('Filtrar por estado operativo')).toBeDisabled();
+  expect(within(table).getByText(account.username)).toBeInTheDocument();
+  expect(within(table).getByLabelText('Estado de asistencia no disponible')).toHaveTextContent('—');
 });

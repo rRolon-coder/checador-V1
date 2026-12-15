@@ -241,8 +241,8 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
 - Cambio obligatorio y voluntario de contraseña.
 - Layout autenticado y navegación básica según roles.
 - Gestión ADMIN de cuentas y roles.
-- Administración de cuentas con tabla responsive, búsqueda local por nombre visible
-  o usuario y filtros por rol/habilitación sobre la respuesta real de `/api/users`.
+- Administración de cuentas con tabla responsive, búsqueda local por nombre de cuenta,
+  nombre laboral, número de empleado o usuario y filtros por rol y estado operativo.
   Los iconos abren edición, restablecimiento de contraseña y gestión de estado
   laboral/acceso (habilitación y revocación de sesiones). No hay eliminación de cuentas.
   “Registrar usuario” abre un modal accesible sobre el panel. Cancelar o Escape
@@ -258,8 +258,10 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
   La tabla obtiene el número real consultando todas las páginas de `/api/employees`
   y relacionando `employee.userId` con `user.id`; muestra `—` sin trabajador vinculado.
   La consulta se invalida al registrar el perfil y el botón Actualizar recarga cuentas
-  y trabajadores. Si falla la consulta laboral se muestra un aviso sin ocultar las cuentas.
-  El estado mostrado sigue siendo la habilitación de la cuenta, no el estado laboral.
+  y trabajadores, además de la asistencia. Si falla la consulta laboral se muestra un
+  aviso sin ocultar las cuentas ni presentar filtros incompletos como resultados completos.
+  El estado mostrado es operativo: En jornada, Fuera con permiso o Fuera de jornada;
+  no representa la habilitación de la cuenta ni el estado laboral.
 - Pantallas de acceso denegado y sesión expirada.
 - Dashboard visual exclusivo ADMIN en `/`, con menú lateral responsive y selección
   local de filtros. Conserva el enlace a cuentas y logout real. El menú muestra
@@ -331,8 +333,44 @@ Las opciones independientes de habilitación (`PATCH /api/users/:id`) y revocaci
 Los cambios laborales no modifican `enabled` ni revocan sesiones. El modal agrega
 los campos autorizados que no aparecen en Figma, conserva datos ante errores,
 bloquea envíos duplicados y cierre durante el envío, e invalida cuentas y trabajadores
-al completar antes de cerrarse. La tabla sigue mostrando el estado de acceso;
-el estado laboral se consulta en el modal.
+al completar antes de cerrarse. También se invalida la consulta de asistencia de la
+tabla; el estado laboral y la habilitación se consultan en el modal.
+
+### Asistencia integrada en Administración de usuarios
+
+La tabla consulta `GET /api/analytics/dashboard/operational` para obtener la fecha
+local de la instalación y `GET /api/analytics/calendar` con `from=to=localDate`,
+`page` y `pageSize=100`. Ambos permiten ADMIN/AUDITOR; esta pantalla mantiene su
+acceso exclusivo ADMIN. Se recorren todas las páginas antes de publicar el resultado,
+sin peticiones individuales a `/api/attendance/state`. La unión utiliza
+`employee.userId = user.id` y `calendar.employeeId = employee.id`.
+
+`operationalState` determina las tres etiquetas y el filtro. `originalStatus`
+permite indicar en el detalle accesible si la jornada finalizó (`COMPLETED`) o fue
+cerrada incompleta (`INCOMPLETE`, sin afirmar una salida registrada). La ausencia
+de `originalDayId` indica que no hay jornada registrada para esa fecha. Sin vínculo
+o ante errores se muestra `—`; nunca se deduce asistencia de `enabled` o `laborStatus`.
+El calendario aporta el estado operativo original, no un estado reconstruido desde
+correcciones administrativas.
+
+Número y nombre completo proceden del perfil laboral; sin perfil se usa
+`displayName`. Ambos nombres son buscables y, si difieren, el nombre de cuenta se
+explica en el título de la celda. Son campos independientes: editar la cuenta no
+sincroniza `fullName`. Definir su edición conjunta requiere coordinación y no se
+añaden campos laborales a los modales.
+
+La consulta TanStack Query `['users', 'attendance']` se invalida con las operaciones
+existentes sobre cuentas y perfiles, se refresca cada 60 segundos y mediante
+Actualizar. Los filtros locales operan sobre las colecciones completas. Una falla
+de asistencia deshabilita el filtro operativo y muestra un aviso; una falla de
+perfiles impide búsquedas incompletas por nombre laboral/número.
+
+Limitaciones para coordinar con backend: el calendario paginado no garantiza una
+instantánea entre páginas y su implementación calcula el conjunto antes de paginar;
+para grandes volúmenes conviene una consulta agrupada de estado actual más ligera.
+Se requiere una consulta adicional para resolver la fecha del servidor. No existe
+actualización en tiempo real en esta pantalla. Se conservan las decisiones pendientes
+de ubicación de teléfonos, horarios y zonas.
 
 ### Recuperación del alta laboral parcial
 

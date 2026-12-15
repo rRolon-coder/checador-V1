@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ApiClientError } from '../api/client';
 import { listEmployees } from '../api/employees';
+import { getUserAttendance, userAttendanceQueryKey } from '../api/userAttendance';
 import {
   listUsers,
   resetPassword,
@@ -32,6 +33,8 @@ function errorMessage(error: unknown): string | null {
 }
 
 type UserAction = 'edit' | 'password' | 'access';
+
+const attendanceLabels = { WORKING: 'En jornada', ON_PERMISSION: 'Fuera con permiso', OUTSIDE: 'Fuera de jornada' } as const;
 
 const roleLabels: Record<Role, string> = {
   ADMIN: 'Administrador', AUDITOR: 'Auditor', EMPLOYEE: 'Trabajador',
@@ -211,9 +214,18 @@ function UserEditor({ user, action, onClose }: {
 export function UserManagementPage() {
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: listUsers });
   const employeesQuery = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees });
-  const employeeNumbers = new Map(employeesQuery.data?.filter((employee) => employee.userId !== null)
-    .map((employee) => [employee.userId, employee.employeeNumber]));
-  const refreshing = usersQuery.isFetching || employeesQuery.isFetching;
+  const employeesByUser = new Map(employeesQuery.isError ? [] : employeesQuery.data?.filter((employee) => employee.userId !== null)
+    .map((employee) => [employee.userId, employee]));
+  const hasLinkedEmployees = employeesByUser.size > 0;
+  const attendanceQuery = useQuery({
+    queryKey: userAttendanceQueryKey, queryFn: getUserAttendance,
+    enabled: employeesQuery.isSuccess && hasLinkedEmployees,
+    staleTime: 30_000, refetchInterval: 60_000, retry: false,
+  });
+  const attendanceByEmployee = new Map(attendanceQuery.isError ? [] : attendanceQuery.data?.items.map((day) => [day.employeeId, day]));
+  const employeeDataReady = employeesQuery.isSuccess;
+  const attendanceReady = employeeDataReady && (!hasLinkedEmployees || attendanceQuery.isSuccess);
+  const refreshing = usersQuery.isFetching || employeesQuery.isFetching || attendanceQuery.isFetching;
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
@@ -224,9 +236,12 @@ export function UserManagementPage() {
   const registration = useRef<HTMLButtonElement>(null);
   const visibleUsers = usersQuery.data?.filter((user) => {
     const query = search.trim().toLocaleLowerCase('es');
-    return `${user.displayName} ${user.username}`.toLocaleLowerCase('es').includes(query)
+    const employee = employeesByUser.get(user.id);
+    const state = employee ? attendanceByEmployee.get(employee.id)?.operationalState : undefined;
+    if ((query && !employeeDataReady) || (status && !attendanceReady)) return false;
+    return `${user.displayName} ${employee?.fullName ?? ''} ${employee?.employeeNumber ?? ''} ${user.username}`.toLocaleLowerCase('es').includes(query)
       && (!role || user.roles.some((userRole) => userRole === role))
-      && (!status || user.enabled === (status === 'enabled'));
+      && (!status || state === status);
   });
   const closeEditor = () => {
     setEditor(null);
@@ -239,9 +254,9 @@ export function UserManagementPage() {
         <h1 id="users-title">Administración de usuarios</h1>
         <div className="users-toolbar">
           <label className="users-search">
-            <span className="users-sr-only">Buscar por nombre o usuario</span>
+            <span className="users-sr-only">Buscar por nombre, usuario o número</span>
             <img src={searchIcon} alt="" />
-            <input type="search" placeholder="Buscar usuario..." value={search} onChange={(event) => setSearch(event.target.value)} />
+            <input type="search" placeholder="Buscar empleado..." disabled={!employeeDataReady} value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
           <label className="users-select">
             <span className="users-sr-only">Filtrar por rol</span>
@@ -251,11 +266,10 @@ export function UserManagementPage() {
             </select>
           </label>
           <label className="users-select">
-            <span className="users-sr-only">Filtrar por estado de cuenta</span>
-            <select value={status} onChange={(event) => setStatus(event.target.value)}>
+            <span className="users-sr-only">Filtrar por estado operativo</span>
+            <select disabled={!attendanceReady} value={status} onChange={(event) => setStatus(event.target.value)}>
               <option value="">Todos los estados</option>
-              <option value="enabled">Habilitada</option>
-              <option value="disabled">Deshabilitada</option>
+              {Object.entries(attendanceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <button className="users-register" type="button" ref={registration} onClick={() => setCreating(true)}>
@@ -265,19 +279,28 @@ export function UserManagementPage() {
         <div className="users-table-panel" aria-busy={refreshing}>
           {usersQuery.isLoading ? <p role="status">Cargando cuentas…</p> : null}
           {usersQuery.isError ? <p className="error-message" role="alert">{errorMessage(usersQuery.error) ?? 'No fue posible cargar las cuentas.'}</p> : null}
-          {employeesQuery.isError ? <p className="error-message" role="alert">No fue posible actualizar los números de empleado. Intenta con «Actualizar».</p> : null}
+          {employeesQuery.isError ? <p className="error-message" role="alert">No fue posible actualizar los perfiles vinculados ni completar los filtros. Intenta con «Actualizar».</p> : null}
+          {employeesQuery.isLoading ? <p role="status">Consultando perfiles vinculados…</p> : null}
+          {hasLinkedEmployees && attendanceQuery.isPending ? <p role="status">Consultando estados de asistencia…</p> : null}
+          {hasLinkedEmployees && attendanceQuery.isError ? <p className="error-message" role="alert">No fue posible consultar todos los estados de asistencia. El filtro de estados no está disponible. Intenta con «Actualizar».</p> : null}
           <table className="users-table" aria-label="Cuentas registradas">
             <thead><tr>
-              <th scope="col">Número</th><th scope="col">Nombre visible</th><th scope="col">Usuario</th>
-              <th scope="col">Rol</th><th scope="col">Estado de cuenta</th><th scope="col">Acciones</th>
+              <th scope="col">Número</th><th scope="col">Nombre completo</th><th scope="col">Usuario</th>
+              <th scope="col">Rol</th><th scope="col">Estado</th><th scope="col">Acciones</th>
             </tr></thead>
             <tbody>
-              {visibleUsers?.map((user) => <tr key={user.id}>
-                <td data-label="Número">{employeeNumbers.get(user.id) ?? <span aria-label="Número de empleado no disponible">—</span>}</td>
-                <td data-label="Nombre visible">{user.displayName}</td>
+              {visibleUsers?.map((user) => {
+                const employee = employeesByUser.get(user.id);
+                const day = employee ? attendanceByEmployee.get(employee.id) : undefined;
+                const detail = day?.originalStatus === 'COMPLETED' ? 'Jornada finalizada' : day?.originalStatus === 'INCOMPLETE'
+                  ? 'Jornada cerrada incompleta; no implica una salida registrada' : day && !day.originalDayId ? 'Sin jornada registrada para esta fecha' : undefined;
+                return <tr key={user.id}>
+                <td data-label="Número">{employee?.employeeNumber ?? <span aria-label="Número de empleado no disponible">—</span>}</td>
+                <td data-label="Nombre completo" title={employee && employee.fullName !== user.displayName ? `Nombre de la cuenta: ${user.displayName}. El nombre laboral se administra por separado.` : undefined}>{employee?.fullName ?? user.displayName}</td>
                 <td data-label="Usuario">{user.username}</td>
                 <td data-label="Rol">{user.roles.map((userRole) => roleLabels[userRole]).join(', ')}</td>
-                <td data-label="Estado de cuenta"><span className={`users-state users-state--${user.enabled ? 'enabled' : 'disabled'}`}>{user.enabled ? 'Habilitada' : 'Deshabilitada'}</span></td>
+                <td data-label="Estado">{day ? <span title={detail} className={`users-state users-state--${day.operationalState}`}>{attendanceLabels[day.operationalState]}{detail ? <span className="users-sr-only"> · {detail}</span> : null}</span>
+                  : <span aria-label={employee ? 'Estado de asistencia no disponible' : employeeDataReady ? 'Sin trabajador vinculado' : 'Vinculación no disponible'}>—</span>}</td>
                 <td data-label="Acciones"><div className="users-actions">
                   {([
                     { action: 'edit', label: 'Editar cuenta', icon: editIcon },
@@ -289,14 +312,14 @@ export function UserManagementPage() {
                       setEditor({ user, action });
                     }}><img src={icon} alt="" /></button>)}
                 </div></td>
-              </tr>)}
+              </tr>; })}
             </tbody>
           </table>
-          {!usersQuery.isLoading && !usersQuery.isError && visibleUsers?.length === 0 ? <p className="users-empty" role="status">{usersQuery.data?.length === 0 ? 'No hay cuentas registradas.' : 'No hay cuentas que coincidan con los filtros.'}</p> : null}
+          {!usersQuery.isLoading && !usersQuery.isError && employeeDataReady && (!status || attendanceReady) && visibleUsers?.length === 0 ? <p className="users-empty" role="status">{usersQuery.data?.length === 0 ? 'No hay cuentas registradas.' : 'No hay cuentas que coincidan con los filtros.'}</p> : null}
         </div>
         <div className="users-list-footer">
-          <p>El número corresponde al trabajador vinculado. Se muestra el estado de la cuenta, no el de jornada.</p>
-          <button className="users-secondary" type="button" onClick={() => void Promise.all([usersQuery.refetch(), employeesQuery.refetch()])} disabled={refreshing}>
+          <p>Número y nombre laboral corresponden al trabajador vinculado; sin vínculo se muestra el nombre de la cuenta. Estado indica asistencia, no habilitación ni estado laboral.</p>
+          <button className="users-secondary" type="button" onClick={() => void Promise.all([usersQuery.refetch(), employeesQuery.refetch(), ...(hasLinkedEmployees ? [attendanceQuery.refetch()] : [])])} disabled={refreshing}>
             {refreshing ? 'Actualizando…' : 'Actualizar'}
           </button>
         </div>
