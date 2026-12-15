@@ -593,13 +593,50 @@ la presentación en hora local de instalación hace falta exponer timezone en un
 contrato permitido a EMPLOYEE (state, history o sesión). Esta integración queda
 parcial en ese punto, pendiente de coordinación backend.
 
-La pestaña Historial general sigue sin integrar: sus filtros, fechas y Actualizar
-conservan el comportamiento anterior. No se agregan botones de checado web. Se
+La pestaña Historial general tiene la integración de consulta descrita a continuación. No se agregan botones de checado web. Se
 mantienen mobile-first, ancho desktop y navegación. El botón de Estado actual
 explicita fondo azul en hover/pressed/disabled para no heredar el verde global.
 Las lecturas Figma de `67:184` y guía `93:56` siguen bloqueadas por el límite MCP del
 plan; se reutilizan los recursos y estilos implementados, sin afirmar una nueva
 verificación visual de esa guía.
+
+### Historial general del trabajador — consulta propia
+
+`EmployeeHistoryPage.tsx` conserva `/employee/history`, el layout móvil y la
+adaptación desktop. Reutiliza getOwnAttendanceState para resolver exclusivamente
+el vínculo de la sesión, con el mismo tratamiento de ADMIN+EMPLOYEE de Estado
+actual. No toma employeeId desde navegación o filtros. El backend conserva la
+restricción propia para EMPLOYEE y los errores de vínculo/acceso y sesión expirada.
+
+Reutiliza `getAttendanceHistory`: `GET /api/attendance/history` con employeeId propio,
+from/to opcionales y página de diez jornadas; después solicita únicamente los
+`GET /api/attendance/history/:employeeId/:workDate` de esa página, con hasta tres
+consultas concurrentes. No descarga el historial completo. Una falla de detalle
+no publica un conjunto parcial. La consulta de estado/vínculo se comparte en caché
+con Estado actual y no se repite al cambiar de página. Actualizar renueva primero
+el vínculo/estado y después el historial, sin recargar la aplicación.
+
+Las fechas se validan con attendanceHistoryQuerySchema y se envían como fechas
+laborales, sin convertirlas a UTC; cada cambio reinicia la página. La agrupación
+usa workDate incluso si effectiveAt corresponde a otra fecha UTC. Se presentan
+movimientos efectivos, motivo, procedencia, justificación e invalidación cuando
+corresponde, con los iconos compartidos. Una jornada sin movimientos puede ser un
+reconocimiento/justificación y no se interpreta como falta. Hay estados de carga,
+error con reintento, historial vacío y ausencia de coincidencias por fecha.
+
+La paginación compacta indica página actual/total de páginas de **jornadas**, nunca
+un total de movimientos; se oculta con cero o una página. Conserva áreas táctiles
+44px y colores institucionales, sin hover verde. El filtro por tipo de movimiento
+permanece deshabilitado con «Próximamente disponible»: no hay parámetro remoto y
+filtrar una página local daría resultados incompletos.
+
+Sigue pendiente exponer timezone a EMPLOYEE: las horas están explícitamente en
+UTC, no en la zona del navegador ni una zona de instalación asumida. La consulta
+Figma `71:2717` volvió a fallar por límite MCP; guía `93:56` igualmente pendiente de
+verificación. Se conserva la interfaz existente y se reutilizan estilos e iconos,
+sin afirmar una nueva comprobación visual. No se modificó Estado actual, el backend,
+contratos ni pantallas administrativas; no se ofrecen acciones para registrar o
+modificar asistencia.
 
 ### Cambio de contraseña y edición de usuarios
 

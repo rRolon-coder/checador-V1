@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { getCurrentSession, login, logout, changePassword } from '../api/auth';
 
+import { getAttendanceHistory } from '../api/attendanceHistory';
+vi.mock('../api/attendanceHistory', () => ({ getAttendanceHistory: vi.fn() }));
 import { getOwnAttendanceState, getOwnDayHistory } from '../api/employeeAttendance';
 vi.mock('../api/employeeAttendance', () => ({ getOwnAttendanceState: vi.fn(), getOwnDayHistory: vi.fn() }));
 
@@ -19,6 +21,7 @@ function renderApp(path = '/') {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><App /></QueryClientProvider>);
 }
 beforeEach(() => {
+  vi.mocked(getAttendanceHistory).mockResolvedValue({ items: [], details: [], page: 1, pageSize: 10, total: 0 });
   vi.mocked(getOwnAttendanceState).mockResolvedValue({ ...attendanceExamples.state, dayId: null, dayStatus: null, operationalState: 'OUTSIDE', availableMovements: ['CHECK_IN'] });
   vi.mocked(getOwnDayHistory).mockResolvedValue(null);
   vi.mocked(getCurrentSession).mockResolvedValue(session);
@@ -43,7 +46,7 @@ it('redirige al trabajador y navega al historial sin consultar catálogos ni inv
   fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2030-01-31' } });
   expect(screen.getByLabelText('Fecha final')).toHaveAttribute('min', '2030-01-01');
   expect(screen.getByLabelText('Fecha inicial')).toHaveAttribute('max', '2030-01-31');
-  expect(screen.getByRole('status')).toHaveTextContent('Aún no es posible consultar movimientos');
+  expect(await screen.findByText('No se encontraron registros para estas fechas.')).toBeInTheDocument();
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
@@ -123,4 +126,38 @@ it('muestra permiso, movimientos administrativos y actualiza estado e historial'
   await waitFor(() => expect(screen.getByRole('button', { name: 'Actualizar' })).toBeEnabled());
   expect(getOwnAttendanceState).toHaveBeenCalledTimes(2);
   expect(getOwnDayHistory).toHaveBeenCalledTimes(2);
+});
+
+it('aplica fechas en servidor, valida el rango y consulta únicamente el UUID propio', async () => {
+  renderApp('/employee/history');
+  expect(await screen.findByText('No se encontraron registros de asistencia.')).toBeInTheDocument();
+  expect(getAttendanceHistory).toHaveBeenLastCalledWith({ employeeId: attendanceExamples.state.employeeId, page: 1, pageSize: 10 });
+  fireEvent.change(screen.getByLabelText('Fecha inicial'), { target: { value: '2030-01-20' } });
+  fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2030-01-10' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('El intervalo de fechas no es válido');
+  expect(screen.getByRole('button', { name: 'Actualizar' })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2030-01-31' } });
+  await waitFor(() => expect(getAttendanceHistory).toHaveBeenLastCalledWith({ employeeId: attendanceExamples.state.employeeId, page: 1, pageSize: 10, from: '2030-01-20', to: '2030-01-31' }));
+});
+
+it('agrupa por fecha laboral y pagina jornadas incluso sin movimientos ordinarios', async () => {
+  const detail = attendanceHistoryDetailSchema.parse({ original: null, interventions: [], effective: {
+    employeeId: attendanceExamples.state.employeeId, workDate: '2030-01-15', originalDayId: null, disposition: 'ATTENDANCE', status: 'COMPLETED', revision: 1, justification: null, latestInterventionId: null,
+    movements: [{ id: '00000000-0000-4000-8000-000000000501', type: 'CHECK_OUT', effectiveAt: '2030-01-16T00:00:00.000Z', reason: 'Salida reconocida', classification: null, origin: 'ADMINISTRATIVE', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null, originalEvidence: null }],
+  } });
+  vi.mocked(getAttendanceHistory).mockResolvedValue({ items: [{ employeeId: attendanceExamples.state.employeeId, workDate: '2030-01-15', originalDayId: null, disposition: 'ATTENDANCE', status: 'COMPLETED', revision: 1, hasInterventions: true }], details: [detail], page: 1, pageSize: 10, total: 11 });
+  renderApp('/employee/history');
+  expect(await screen.findByRole('heading', { name: '15/01/2030' })).toBeInTheDocument();
+  expect(screen.getByText('Registro administrativo')).toBeInTheDocument();
+  expect(screen.getByText('00:00 UTC')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+  await waitFor(() => expect(getAttendanceHistory).toHaveBeenLastCalledWith({ employeeId: attendanceExamples.state.employeeId, page: 2, pageSize: 10 }));
+});
+
+it('permite reintentar un error de historial sin presentarlo como vacío', async () => {
+  vi.mocked(getAttendanceHistory).mockRejectedValueOnce(new Error('Fallo de consulta'));
+  renderApp('/employee/history');
+  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible consultar el historial');
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  expect(await screen.findByText('No se encontraron registros de asistencia.')).toBeInTheDocument();
 });

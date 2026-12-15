@@ -1,0 +1,17 @@
+.employee-history-connected .employee-refresh:hover,
+.employee-history-connected .employee-refresh:active,
+.employee-history-connected .employee-refresh:disabled { background: var(--admin-blue); color: white; }
+.employee-history-type { min-width: 0; }
+.employee-history-type small { display: block; color: var(--admin-muted); font-size: 10px; margin-top: 4px; }
+.employee-history-connected .employee-availability:empty { display: none; }
+.employee-history-timezone { color: var(--admin-muted); font-size: 11px; }
+.employee-history-day { margin-top: 24px; font-family: var(--on-time-font); }
+.employee-history-day h2 { color: var(--admin-heading); }
+.employee-history-day > p { margin-top: 12px; }
+.employee-history-pagination { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 24px; color: #2e4ba9; font-family: var(--on-time-font); }
+.employee-history-pagination button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #4594dd; border-radius: 4px; color: #2e4ba9; background: white; }
+.employee-history-pagination button:hover:not(:disabled), .employee-history-pagination button:active:not(:disabled) { background: #4594dd; color: white; }
+.employee-history-pagination button:disabled { background: white; color: #2e4ba9; opacity: .4; cursor: not-allowed; }
+.employee-history-connected button:focus-visible { outline: 2px solid #2e4ba9; outline-offset: 3px; }
+.employee-history-arrow { width: 12px; height: 12px; background: currentColor; mask: url('../assets/icons/chevron-right.svg') center / contain no-repeat; }
+.employee-history-arrow-left { transform: rotate(180deg); }
