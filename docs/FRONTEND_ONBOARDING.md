@@ -188,6 +188,29 @@ detalle separa `original`, `effective` e `interventions`. En mutaciones se enví
 administrativo no tiene GPS ni evidencia WhatsApp. AUDITOR sólo consulta y EMPLOYEE
 sólo accede a su historial.
 
+La fase 7 backend agrega los siguientes endpoints de sólo lectura para ADMIN y
+AUDITOR:
+
+| Ruta | Resultado |
+|---|---|
+| `GET /api/analytics/calendar` | Calendario histórico paginado por trabajador y fecha. |
+| `GET /api/analytics/dashboard/operational` | Conteos operativos para una fecha local. |
+| `GET /api/analytics/dashboard/statistics` | Métricas, proporciones y series por periodo. |
+| `GET /api/analytics/reports/:type` | Filas JSON paginadas de los cinco reportes. |
+| `GET /api/analytics/reports/:type/export` | El mismo resultado completo en `xlsx` o `pdf`. |
+
+Los tipos de reporte son `ATTENDANCE`, `PUNCTUALITY`, `TEMPORARY_EXITS`,
+`INCIDENTS` e `INTERVENTIONS`. Todos requieren `from` y `to` como fechas locales y
+aceptan `view=EFFECTIVE|ORIGINAL`. Los filtros comunes son `employeeId`,
+`scheduleId`, `laborStatus`, `zoneId`, `dayStatus`, `classification` e
+`interventionAction`; sólo producen efecto cuando son aplicables al reporte.
+
+Una categoría `WORKDAY_NO_RECORD` no significa ausencia injustificada.
+`CURRENT_IN_PROGRESS` tampoco debe mostrarse como incidencia. Duraciones y
+porcentajes desconocidos llegan como `null`; el frontend no debe sustituirlos por
+cero. Las proporciones incluyen `numerator` y `denominator`. Los archivos de fase 7
+son reportes administrativos, no paquetes formales de evidencia de fase 8.
+
 ## Funcionalidad web implementada
 
 - Login.
@@ -204,7 +227,8 @@ sólo accede a su historial.
 - Interfaces de historial, comparación original/efectiva y correcciones; los
   contratos backend de fases 4 y 6 ya están disponibles.
 - Configuración/diagnóstico WhatsApp (fase 5).
-- Dashboard, PDF/Excel y filtros (fase 7).
+- Interfaces de dashboard, gráficas, filtros y descarga; los contratos y endpoints
+  backend de fase 7 ya están disponibles.
 - Extracción de evidencia para auditor (fase 8).
 
 No crear páginas o datos reales para módulos pendientes antes de acordar contratos.

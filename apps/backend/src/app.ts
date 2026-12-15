@@ -13,6 +13,8 @@ import { createAuthRouter } from './modules/auth/auth-routes.js';
 import { AuthService } from './modules/auth/auth-service.js';
 import { createCorrectionRouter } from './modules/corrections/correction-routes.js';
 import { CorrectionService } from './modules/corrections/correction-service.js';
+import { createReportRouter } from './modules/reports/report-routes.js';
+import { ReportService } from './modules/reports/report-service.js';
 import { createEmployeeRouter } from './modules/employees/employee-routes.js';
 import { EmployeeService } from './modules/employees/employee-service.js';
 import { FileSigningKeyProvider } from './modules/integrity/crypto.js';
@@ -74,6 +76,7 @@ export function createApp({
   const settings = new SettingsService(pool, events);
   const attendance = new AttendanceService(pool, events);
   const corrections = new CorrectionService(pool, events);
+  const reports = new ReportService(pool);
   const provider = whatsappProvider ?? createWhatsAppProvider(environment);
   const webhooks = new WhatsAppWebhookService(pool);
 
@@ -152,6 +155,7 @@ export function createApp({
   app.use('/api/settings', createSettingsRouter(users, settings));
   app.use('/api/attendance', createAttendanceRouter(users, attendance));
   app.use('/api/attendance', createCorrectionRouter(users, attendance, corrections));
+  app.use('/api/analytics', createReportRouter(users, reports));
 
   app.use((_request, _response, next) => {
     next(new ApiError(404, 'NOT_FOUND', 'El recurso solicitado no existe.'));

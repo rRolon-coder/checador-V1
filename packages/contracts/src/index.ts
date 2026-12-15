@@ -50,3 +50,4 @@ export * from './zones.js';
 export * from './settings.js';
 export * from './attendance.js';
 export * from './corrections.js';
+export * from './reports.js';

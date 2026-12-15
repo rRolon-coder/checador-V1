@@ -280,6 +280,29 @@ en `CHECK_OUT`; invalidar un extremo puede producir `INCOMPLETE`, nunca una secu
 incompatible. Una ausencia justificada puede existir sin movimientos. Se rechazan
 intervenciones sobre jornadas abiertas y revisiones concurrentes obsoletas.
 
+## Estadísticas y reportes — fase 7 backend
+
+`ReportService` resuelve en lectura un calendario por trabajador y fecha combinando
+estado laboral, asignación de horario, versión semanal, jornada original y proyección
+efectiva. Las vigencias se seleccionan para la fecha local consultada; un cambio
+posterior no reinterpreta el pasado. Los días futuros se identifican, pero no entran
+en métricas, y el día local actual sin registro permanece `CURRENT_IN_PROGRESS` en
+vez de convertirse en incidencia.
+
+Las vistas `EFFECTIVE` y `ORIGINAL` usan el mismo servicio. La primera aplica
+`attendance_effective_projections`; la segunda conserva movimientos y estados
+originales. Un día laborable sin registro se expone como categoría descriptiva, no
+como ausencia injustificada y sin crear filas, movimientos o eventos. Los porcentajes
+publican numerador y denominador; cuando éste es cero, el porcentaje es `null`.
+
+Los cinco reportes (`ATTENDANCE`, `PUNCTUALITY`, `TEMPORARY_EXITS`, `INCIDENTS` e
+`INTERVENTIONS`) producen primero filas tipadas comunes. JSON pagina esas filas y
+ExcelJS/PDFKit generan `.xlsx` y `.pdf` desde el mismo resultado completo. Se
+conservan duraciones desconocidas como `null`; duración total y duración sin salidas
+temporales son informativas y no representan horas trabajadas ni nómina. Consultar o
+exportar no escribe evidencia criptográfica. ADMIN y AUDITOR pueden leer; EMPLOYEE no
+accede a estos agregados administrativos.
+
 ## Tiempo y tareas
 Instantes timestamptz UTC; fecha laboral y horario en zona IANA de instalación. Usar biblioteca de tiempo con zona explícita; no depender TZ host. Reloj sincronizado NTP. Corte exclusivo al menor de fin+gracia y siguiente medianoche local. Jobs persistentes PG con lease, reintentos y unicidad lógica: cierres, reactivaciones, checkpoints, inbox/outbox. Recuperar al iniciar y escanear periódicamente. No generar salidas ficticias ni retrofechar ejecución. La tolerancia de recepción inicial es 300 segundos y la conversación expira inicialmente tras 900 segundos de inactividad; ambos valores son versionados y configurables.
 

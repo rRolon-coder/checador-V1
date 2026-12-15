@@ -17,6 +17,7 @@ amplía alcance.
 | 4 backend | Implementada | Motor de asistencia, geocercas, jornadas, movimientos y cierre automático. |
 | 5 backend | Implementada | WhatsApp Cloud API, webhook, inbox/outbox y conversación persistente. |
 | 6 backend | Implementada | Intervenciones append-only e historial original/efectivo. Frontend pendiente. |
+| 7 backend | Implementada | Calendario histórico, dashboards, cinco reportes y exportación Excel/PDF. Frontend pendiente. |
 
 ## Flujo común Contract First
 
@@ -107,6 +108,10 @@ interfaces frontend siguen siendo un entregable independiente.
 - **Aceptación frontend:** motivo obligatorio, conflictos visibles y procedencia clara.
 
 ### Fase 7 — dashboard y reportes
+
+**Estado backend: implementado.** Los contratos Zod, OpenAPI, consultas JSON y
+exportaciones están disponibles; las interfaces y gráficas continúan como
+entregable frontend independiente.
 
 - **Backend:** agregados, filtros y generación PDF/Excel desde una proyección
   consistente; sin interpretar ausencia de registro como falta injustificada.

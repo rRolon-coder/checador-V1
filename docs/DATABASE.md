@@ -99,6 +99,16 @@ administrativos, nunca ubicación ficticia. El evento firmado referencia jornada
 movimiento cuando existe y la proyección puede representar una ausencia justificada
 sin fila original en `attendance_days`.
 
+## Consultas de fase 7
+
+La fase 7 no agrega tablas ni migraciones. El calendario laboral se deriva por rango
+de `employee_status_versions`, `employee_schedule_assignments`, `schedule_versions`
+y `schedule_version_days`, y se combina con `attendance_days`, movimientos,
+intervenciones y `attendance_effective_projections`. Los días sin registro no se
+materializan y no generan evidencia. Para la escala inicial prevista se calculan los
+agregados bajo demanda con un rango máximo de 367 días inclusivos; no se introduce un
+almacén analítico ni precálculo persistente.
+
 ## Migraciones y recuperación
 Crear esquema base, roles y grants; bootstrap instalación y clave pública; migraciones aditivas preferidas. Nunca reserializar payload firmado histórico. Backups externos cifrados de BD y respaldo separado de claves; probar restore y reconstrucción de proyecciones. Documentar pérdida de eventos tras restore, no ocultarla. Política de conservación legal pendiente; sin purgas automáticas de evidencia.
 

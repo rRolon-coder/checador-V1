@@ -1,6 +1,6 @@
 # Checador
 
-Backend implementado hasta la fase 5 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones versionadas, jornadas, movimientos y una integración desacoplada con WhatsApp Cloud API. El núcleo de evidencia utiliza JCS, SHA-256, Ed25519, una cadena global y checkpoints persistentes. El proveedor fake permite desarrollo sin credenciales externas; la conexión real con Meta requiere configuración propia y no se activa por defecto.
+Backend implementado hasta la fase 7 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones versionadas, jornadas, movimientos, correcciones administrativas, estadísticas, reportes y una integración desacoplada con WhatsApp Cloud API. El núcleo de evidencia utiliza JCS, SHA-256, Ed25519, una cadena global y checkpoints persistentes. El proveedor fake permite desarrollo sin credenciales externas; la conexión real con Meta requiere configuración propia y no se activa por defecto.
 
 ## Requisitos
 
@@ -143,6 +143,19 @@ el inbox y responde después. Los workers procesan inbox y outbox con leases,
 reintentos e idempotencia por identificador externo. Una confirmación fallida no
 revierte un movimiento ya confirmado con su evento firmado.
 
+## Estadísticas y reportes de fase 7
+
+ADMIN y AUDITOR disponen de `/api/analytics/calendar`, los dashboards
+`/api/analytics/dashboard/{operational|statistics}` y cinco reportes bajo
+`/api/analytics/reports/:type`. Los tipos son `ATTENDANCE`, `PUNCTUALITY`,
+`TEMPORARY_EXITS`, `INCIDENTS` e `INTERVENTIONS`; se consultan como JSON paginado o
+se exportan con `/export?format=xlsx|pdf`. Las rutas requieren sesión, `from` y `to`
+cuando consultan un periodo, y admiten `view=EFFECTIVE|ORIGINAL`.
+
+Los reportes son administrativos y no sustituyen la extracción formal de evidencia
+de fase 8. Un día laborable sin registro se muestra sin convertirlo automáticamente
+en ausencia injustificada, y las duraciones desconocidas permanecen nulas.
+
 ### Probar con el proveedor fake
 
 1. Mantener `WHATSAPP_PROVIDER=fake`, definir valores locales para
@@ -240,6 +253,8 @@ Invoke-RestMethod http://127.0.0.1:3000/api/health/ready
 | `npm run test:phase3` | Ejecuta trabajadores, versionado, concurrencia y permisos contra `TEST_PHASE3_DATABASE_URL`. |
 | `npm run test:phase4` | Ejecuta el motor de asistencia contra `TEST_PHASE4_DATABASE_URL`. |
 | `npm run test:phase5` | Ejecuta WhatsApp fake, webhook, inbox/outbox y conversación contra `TEST_PHASE5_DATABASE_URL`. |
+| `npm run test:phase6` | Ejecuta correcciones e historial contra `TEST_PHASE6_DATABASE_URL`. |
+| `npm run test:phase7` | Ejecuta calendario, estadísticas, reportes, exportaciones y permisos contra `TEST_PHASE7_DATABASE_URL`. |
 | `npm run test:coverage` | Ejecuta pruebas de aplicaciones con cobertura. |
 | `npm run db:generate` | Genera una migración revisable a partir del esquema Drizzle. |
 | `npm run db:migrate` | Aplica migraciones pendientes a la URL configurada. |
