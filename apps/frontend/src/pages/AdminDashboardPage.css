@@ -1,7 +1,6 @@
 .admin-dashboard-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; min-height: 81px; padding-left: 7px; }
 .admin-dashboard-refresh { width: 235px; flex-shrink: 0; text-align: center; }
 .admin-dashboard-refresh button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 31px; padding: 6px 18px; border-radius: 0; background: var(--admin-blue); color: white; font: 500 12px/1.5 var(--on-time-font); box-shadow: 0 0 4px #0000000a; }
-.admin-dashboard-refresh button:disabled { opacity: 0.65; }
 .admin-dashboard .admin-dashboard-refresh p { margin-top: 14px; font-size: 10px; color: var(--admin-muted); }
 .admin-dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr) 342px; gap: 18px; }
 .admin-dashboard-personnel, .admin-dashboard-activity { min-width: 0; }

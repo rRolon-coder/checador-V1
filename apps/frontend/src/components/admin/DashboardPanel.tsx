@@ -14,9 +14,9 @@ export function DashboardPanel({ title, children, variant = 'default', paginatio
       <div className="admin-panel-heading">
         <h2 id={heading}>{title}</h2>
         <div className="admin-panel-pagination" aria-label={`Paginación de ${title}`}>
-          <button type="button" disabled={!pagination || pagination.page <= 1} onClick={() => pagination?.onChange(pagination.page - 1)} aria-label="Página anterior"><img className="admin-chevron-previous" src={chevron} alt="" /></button>
+          <button type="button" className="dashboard-button dashboard-button--icon" disabled={!pagination || pagination.page <= 1} onClick={() => pagination?.onChange(pagination.page - 1)} aria-label="Página anterior"><img className="admin-chevron-previous" src={chevron} alt="" /></button>
           <span aria-label={pagination ? 'Página actual' : 'Paginación no disponible'}>{pagination ? `${pagination.page} de ${pagination.pages}` : '—'}</span>
-          <button type="button" disabled={!pagination || pagination.page >= pagination.pages} onClick={() => pagination?.onChange(pagination.page + 1)} aria-label="Página siguiente"><img src={chevron} alt="" /></button>
+          <button type="button" className="dashboard-button dashboard-button--icon" disabled={!pagination || pagination.page >= pagination.pages} onClick={() => pagination?.onChange(pagination.page + 1)} aria-label="Página siguiente"><img src={chevron} alt="" /></button>
         </div>
       </div>
       <div className="admin-panel-body">{children}</div>

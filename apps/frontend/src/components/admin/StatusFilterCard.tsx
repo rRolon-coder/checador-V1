@@ -11,7 +11,7 @@ interface StatusFilterCardProps {
 
 export function StatusFilterCard({ label, icon, selectedIcon, selected, onSelect, count }: StatusFilterCardProps) {
   return (
-    <button className="admin-status-filter" type="button" aria-pressed={selected}
+    <button className="admin-status-filter dashboard-button dashboard-button--filter" type="button" aria-pressed={selected}
       aria-label={`${label}: ${count ?? 'cantidad no disponible'}`} onClick={onSelect}>
       <span className="admin-status-count" aria-hidden="true">{count ?? '—'}</span>
       <span className="admin-status-label">

@@ -14,6 +14,7 @@ import entriesIcon from '../assets/icons/registered entries.svg';
 import departuresIcon from '../assets/icons/departures.svg';
 import refreshIcon from '../assets/icons/refresh.svg';
 import './AdminDashboardPage.css';
+import '../components/admin/DashboardButtons.css';
 
 // Labor status and operational state are independent filters.
 const filters = [
@@ -48,7 +49,7 @@ export function AdminDashboardPage() {
       <div className="admin-dashboard-heading">
         <h1>Estado actual de personal</h1>
         <div className="admin-dashboard-refresh">
-          <button type="button" disabled={busy} onClick={() => void refresh()} aria-describedby="dashboard-availability">
+          <button type="button" className="dashboard-button dashboard-button--primary" disabled={busy} onClick={() => void refresh()} aria-describedby="dashboard-availability">
             <img src={refreshIcon} alt="" />Actualizar
           </button>
           <p>Última actualización: {attendance.isSuccess ? time(attendance.data.generatedAt) : 'no disponible'}</p>

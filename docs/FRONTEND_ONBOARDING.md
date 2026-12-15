@@ -614,3 +614,28 @@ sin un recurso diferenciado para regreso. No se agregaron assets ni se modificar
 las pantallas del trabajador o auditor. Sin estado disponible se conserva el guion
 sin icono. La paginación compacta, los estados vacíos y Plataforma mantienen lo
 documentado en la sección del historial.
+
+### Botones del dashboard — alcance y validación pendiente
+
+`components/admin/DashboardButtons.css` centraliza estilos opt-in mediante
+`dashboard-button` y variantes `--primary`, `--filter` y `--icon`. Sólo los botones
+del dashboard adoptan estas clases. El verde provenía de `styles.css`, regla global
+`button:hover { background: #104c2d; }`; no se modifica esa regla para evitar cambios
+en otras pantallas. Las variantes locales tienen mayor especificidad.
+
+Valores conservados del dashboard implementado:
+- Actualizar: fondo `--admin-blue` (#4797E3), texto blanco, Poppins medium 12/18,
+  ancho 235px, altura mínima 31px (44px móvil), radio 0, separación de icono 10px,
+  padding 6px 18px. Default/hover/pressed conservan ese fondo azul; disabled .65.
+- Tarjetas: superficie blanca, texto #4A90E2, hover #F1F8FF; selección/pressed azul
+  con texto e icono blancos. Conservan sus dimensiones, radio y espaciados propios.
+- Flechas: fondo transparente en default/hover/pressed, iconos originales; disabled
+  .55. No heredan el relleno de un botón principal.
+- Focus de teclado: contorno 2px `--admin-heading` (#30579F), separación 3px.
+
+Referencia solicitada: Figma `93:56`. **No se pudo leer la guía: el MCP devolvió
+límite de llamadas del plan Starter.** Los valores anteriores describen la
+implementación existente conservada, no especificaciones verificadas de esa guía.
+Queda pendiente confirmar los estados hover/pressed, variantes con degradado,
+bordes y disabled contra el nodo. No se añadieron degradados ni colores nuevos por
+suposición. La corrección elimina el hover verde sin cambiar lógica ni endpoints.

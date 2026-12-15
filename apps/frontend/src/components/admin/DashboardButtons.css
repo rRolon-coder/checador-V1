@@ -1,0 +1,40 @@
+/* Opt-in variants: do not change global buttons or other admin screens.
+   Existing dashboard tokens; confirmation against Figma 93:56 is pending. */
+.admin-dashboard .dashboard-button {
+  --dashboard-button-blue: var(--admin-blue);
+  --dashboard-button-ink: var(--admin-heading);
+  --dashboard-button-surface: var(--on-time-surface);
+  --dashboard-button-hover-surface: #f1f8ff;
+  font-family: var(--on-time-font);
+}
+.admin-dashboard .dashboard-button:focus-visible {
+  outline: 2px solid var(--dashboard-button-ink);
+  outline-offset: 3px;
+}
+.admin-dashboard .dashboard-button:disabled { cursor: not-allowed; }
+
+/* Filled refresh action: preserve its existing dimensions, icon and spacing. */
+.admin-dashboard .dashboard-button--primary,
+.admin-dashboard .dashboard-button--primary:hover,
+.admin-dashboard .dashboard-button--primary:active,
+.admin-dashboard .dashboard-button--primary:disabled {
+  background: var(--dashboard-button-blue);
+  color: white;
+}
+.admin-dashboard .dashboard-button--primary:disabled { opacity: .65; }
+
+/* Selectable status cards retain their existing selected/unselected appearance. */
+.admin-dashboard .dashboard-button--filter { background: var(--dashboard-button-surface); color: #4a90e2; }
+.admin-dashboard .dashboard-button--filter:hover:not(:disabled) { background: var(--dashboard-button-hover-surface); }
+.admin-dashboard .dashboard-button--filter:active:not(:disabled),
+.admin-dashboard .dashboard-button--filter[aria-pressed="true"],
+.admin-dashboard .dashboard-button--filter[aria-pressed="true"]:hover:not(:disabled) { background: var(--dashboard-button-blue); color: white; }
+.admin-dashboard .dashboard-button--filter:active:not(:disabled) img { filter: brightness(0) invert(1); }
+.admin-dashboard .dashboard-button--filter:disabled { opacity: .55; }
+
+/* Icon-only pagination is a transparent control, not a filled action. */
+.admin-dashboard .dashboard-button--icon,
+.admin-dashboard .dashboard-button--icon:hover,
+.admin-dashboard .dashboard-button--icon:active,
+.admin-dashboard .dashboard-button--icon:disabled { background: transparent; color: var(--dashboard-button-ink); }
+.admin-dashboard .dashboard-button--icon:disabled { opacity: .55; }
