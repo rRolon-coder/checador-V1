@@ -8,10 +8,11 @@ registra exclusivamente por WhatsApp con ubicación autorizada. La web sirve par
 administración, consulta, reportes y extracción de evidencia según rol. No es SaaS y
 no incluye nómina, horas extra, QR/NFC, MFA ni checado web.
 
-Las fases 0, 1 y 2 y el backend de fases 3 a 7 están implementados. El frontend
+Las fases 0, 1 y 2 y el backend de fases 3 a 8 están implementados. El frontend
 integra cuentas, alta laboral vinculada, cambios de estado y consultas administrativas
 de historial y dashboard, con las limitaciones descritas en sus secciones. Las correcciones, reportes y el resto de la gestión laboral requieren
-integración frontend. La extracción de evidencia de fase 8 sigue pendiente.
+integración frontend. La extracción de evidencia de fase 8 ya está disponible en backend; su integración
+en el panel del auditor sigue pendiente.
 Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
 
 ## Roles
@@ -22,7 +23,7 @@ Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
   las vistas web integradas; la presentación en zona horaria de instalación sigue
   pendiente del contrato. No registra asistencia desde la web.
 - `AUDITOR`: dispone de consultas laborales, asistencia y reportes en backend;
-  su panel web de extracción de evidencia sigue pendiente de fase 8. No modifica datos.
+  dispone además de la API exclusiva de evidencia de fase 8, aún sin conectar a su panel web. No modifica datos.
 
 Una cuenta puede combinar `ADMIN` y `EMPLOYEE`. `AUDITOR` es exclusivo. El backend
 autoriza todas las operaciones; ocultar una opción en UI no es una medida de
@@ -307,7 +308,7 @@ esa consulta. Los controles de actividad permanecen deshabilitados. Para escalas
 mayores conviene que calendario incluya los resúmenes de movimientos y evitar
 consultas por detalle; hoy se limita a los seis colaboradores visibles.
 
-## Pendientes de integración — revisión hasta fase 7
+## Pendientes de integración — frontend de fase 7 y backend de fase 8
 
 Esta revisión contrasta rutas, contratos, OpenAPI y consumidores existentes; no
 certifica ejecución funcional. Administración de usuarios, historial ADMIN,
@@ -342,15 +343,13 @@ claves y jobs son infraestructura/operaciones internas, no pantallas faltantes q
 deban añadirse automáticamente. La fase 1 ya tiene flujos de cuentas y sesiones;
 su revisión de errores y compatibilidad con gestores requiere QA específico.
 
+La extracción de evidencia también es integrable con la API de fase 8 disponible;
+queda pendiente el consumidor frontend y confirmar la correspondencia de los filtros
+de Figma. Véanse la sección AUDITOR y [Evidencia](EVIDENCE.md). No se requiere
+implementar otro endpoint de reportes para habilitarla.
+
 ### 2. Pendientes de soporte backend
 
-- **Auditor/fase 8:** no hay router, contrato público ni operación OpenAPI para
-  solicitar, consultar preparación o descargar extracción de evidencia. RF-09 y
-  fase 8 requieren ZIP con JSON, PDF/Excel legibles, manifiesto, segmento continuo
-  o cadena completa, dependencias/configuraciones, claves públicas, checkpoints,
-  especificación/diccionario y registro/hash de extracción. Falta autorización
-  exclusiva AUDITOR, errores/alcance y manejo protegido de temporales. El núcleo
-  de fase 2 no sustituye este flujo. No se implementará verificador ni dictamen.
 - **Horas del trabajador:** state/history no exponen timezone de instalación;
   analytics sí, pero no permite EMPLOYEE. Las horas propias siguen explícitamente
   en UTC hasta disponer de un contrato autorizado con zona IANA.
@@ -379,10 +378,10 @@ su revisión de errores y compatibilidad con gestores requiere QA específico.
   la cuenta no sincroniza el perfil. La recuperación de alta parcial ya existe.
 - Aprobar interacción de correcciones/comparación y presentación de reportes antes
   de añadir interfaces, aunque sus APIs estén disponibles.
-- Auditor: conservar únicamente fechas opcionales y Extraer datos. Acordar fecha
-  efectiva frente a registrada, zona, inclusividad, límites abiertos y alcance sin
-  fechas; mensajes de preparación/error/vacío y advertencia de eventos de terceros.
-  El botón sigue deshabilitado y no se conectará a exportación convencional.
+- Auditor: conservar únicamente fechas opcionales y Extraer datos. La API de fase 8
+  ya define secuencias y periodo de reporte por separado; confirmar la traducción
+  de los selectores, especialmente una sola fecha y el aviso de alcance completo.
+  El botón sigue sin conectar; no usar exportación convencional. Ver sección AUDITOR.
 - El MCP de Figma volvió a rechazar `115:140` por límite del plan en esta revisión;
   no se afirma nueva verificación visual. Se mantiene la pantalla existente y la
   descripción del usuario. Persisten la validación pendiente de guía `93:56` y del
@@ -631,21 +630,53 @@ agregan pantallas para ellos. También tiene acceso backend de lectura a asisten
 historial y analytics/reportes de fases 4, 6 y 7. La exportación PDF/Excel de fase 7
 no implementa el botón Extraer datos ni sustituye el ZIP de evidencia de fase 8.
 
-Pendiente: fase 8, contrato y endpoint de solicitud de extracción, estado de
-preparación y descarga de ZIP con evidencia, manifiesto y reportes. El núcleo de
-integridad de fase 2 no expone esta extracción. Extraer datos queda deshabilitado
-con aviso de disponibilidad pendiente; las fechas sólo mantienen selección local,
-sin solicitudes ficticias ni archivos vacíos presentados como exportaciones.
+Backend disponible: `POST /api/evidence/exports` exige sesión AUDITOR y CSRF y
+responde directamente un ZIP (`application/zip`, Content-Disposition attachment).
+Se envía `{}` para cadena completa o `sequenceFrom` y `sequenceTo` juntos, como
+cadenas decimales positivas e inclusivas, para un segmento continuo. No convertir
+secuencias bigint a Number. Los contratos están en
+`packages/contracts/src/evidence.ts` y OpenAPI en `src/phase8-openapi.ts`.
 
-Incompatibilidades/dudas: el título Panel de auditoría de Figma no autoriza ejecutar
-una auditoría, verificar evidencia ni emitir dictámenes; RF-09 sólo permite
-extracción. Figma ofrece fechas opcionales, pero falta acordar su semántica (zona
-horaria, inclusividad, tipo de fecha y alcance sin límites) y cómo se traducen a
-segmentos consecutivos/cadena completa. Los avisos de alcance sobre terceros y los
-estados reales de preparación/error/vacío se integrarán con ese contrato; no se
-simulan. El placeholder `dd/mm/aa` sustituye la fecha ficticia `00/00/00` y usa el
-selector nativo accesible. La atenuación del botón y el aviso son estados de
-indisponibilidad que no aparecen en el mockup activo.
+También están disponibles, exclusivamente para AUDITOR, las consultas paginadas
+`GET /api/evidence/events`, `/checkpoints`, `/public-keys` y `/exports`. Events y
+checkpoints admiten límites inclusivos en sus respectivas secuencias; page/pageSize
+son comunes, con máximo 100. Estos recursos no implican nuevas pantallas aprobadas.
+GET exports muestra resultados GENERATED/FAILED: GENERATED acredita generación,
+no recepción del archivo por el usuario. No existe un job asíncrono de preparación,
+polling de progreso ni endpoint separado para volver a descargar un ZIP persistido.
+La generación actual es síncrona en memoria; frontend deberá mostrar carga y manejar
+error/descarga binaria, sin inventar estados de servidor.
+
+El paquete incluye eventos, dependencias, configuraciones/versiones, correcciones,
+reportes legibles, claves, checkpoints y documentación técnica. Usa una instantánea
+REPEATABLE READ READ ONLY, manifiesto firmado y hashes; registra el resultado/hash
+del ZIP en audit_exports y no conserva el archivo. Se requiere advertir antes de
+extraer que contiene datos de terceros, teléfonos y ubicaciones: el tramo global no
+se filtra por trabajador. Detalles, formato, límites de memoria y riesgos operativos
+se mantienen en [EVIDENCE.md](EVIDENCE.md), sin duplicarlos aquí. La migración 0008 es
+un requisito de operación backend, no una acción ejecutada al resolver este merge.
+
+Pendiente frontend: Extraer datos sigue deshabilitado y las fechas sólo mantienen
+selección local; no hay llamadas al nuevo endpoint ni descargas ficticias. Integrar
+el POST binario con CSRF, mensajes de alcance, carga/error y recuperación de sesión.
+El cliente JSON actual no debe intentar parsear el ZIP como JSON. No sustituir este
+flujo por `/api/analytics/reports/:type/export`.
+
+Incompatibilidades/dudas vigentes: el título Panel de auditoría no autoriza ejecutar
+una auditoría, verificar evidencia ni emitir dictámenes. Figma ofrece dos fechas
+opcionales, pero la API separa el segmento criptográfico por secuencia del filtro
+`report`. Si se incluye report, requiere from/to como fechas locales, hasta 367 días
+inclusivos, y permite vista ORIGINAL/EFFECTIVE y filtros publicados; el calendario
+excluye días futuros. Las correcciones se seleccionan por fecha laboral aunque se
+registren después. Sin report se incluye todo el calendario disponible hasta hoy,
+incluso al pedir sólo un segmento de eventos.
+
+Falta confirmar si los selectores de Figma limitarán únicamente el reporte, cómo
+explicar el alcance completo de evidencia y qué hacer al proporcionar una sola
+fecha. No convertir fechas en secuencias ni completar límites arbitrarios. Se
+conservan el placeholder accesible dd/mm/aa y las decisiones visuales provisionales;
+los mensajes de descarga y alcance necesitan revisión, sin agregar verificador,
+dictamen o interfaces no aprobadas.
 
 
 ### Vista propia EMPLOYEE

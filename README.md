@@ -1,6 +1,10 @@
 # Checador
 
-Backend implementado hasta la fase 7 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones versionadas, jornadas, movimientos, correcciones administrativas, estadísticas, reportes y una integración desacoplada con WhatsApp Cloud API. El núcleo de evidencia utiliza JCS, SHA-256, Ed25519, una cadena global y checkpoints persistentes. El proveedor fake permite desarrollo sin credenciales externas; la conexión real con Meta requiere configuración propia y no se activa por defecto.
+Para producción consultar [instalación y despliegue](docs/DEPLOYMENT.md) y [operación y recuperación](docs/OPERATIONS.md). Usar compose.production.yaml con el entorno externo basado en infrastructure/production/.env.example. El Compose predeterminado sigue siendo de desarrollo.
+
+La fase 8 agrega [extracción de evidencia para AUDITOR](docs/EVIDENCE.md).
+
+Backend implementado hasta la fase 8 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones versionadas, jornadas, movimientos, correcciones administrativas, estadísticas, reportes y una integración desacoplada con WhatsApp Cloud API. El núcleo de evidencia utiliza JCS, SHA-256, Ed25519, una cadena global y checkpoints persistentes. El proveedor fake permite desarrollo sin credenciales externas; la conexión real con Meta requiere configuración propia y no se activa por defecto.
 
 ## Requisitos
 

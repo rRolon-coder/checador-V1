@@ -15,6 +15,7 @@ import { createCorrectionRouter } from './modules/corrections/correction-routes.
 import { CorrectionService } from './modules/corrections/correction-service.js';
 import { createReportRouter } from './modules/reports/report-routes.js';
 import { ReportService } from './modules/reports/report-service.js';
+import { evidenceRouter } from './modules/exports/routes.js';
 import { createEmployeeRouter } from './modules/employees/employee-routes.js';
 import { EmployeeService } from './modules/employees/employee-service.js';
 import { FileSigningKeyProvider } from './modules/integrity/crypto.js';
@@ -85,7 +86,31 @@ export function createApp({
     app.set('trust proxy', environment.TRUST_PROXY_HOPS);
   }
   app.use(requestContext(logger));
+  if (environment.NODE_ENV === 'production') {
+    app.use((_req, res, next) => {
+      res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" });
+      next();
+    });
+  }
   app.use('/api/webhooks/whatsapp', createWhatsAppWebhookRouter(environment, provider, webhooks));
+  if (environment.NODE_ENV === 'production') {
+    const requests = new Map<string, number>();
+    let minute = 0;
+    app.use((req, res, next) => {
+      if (/^\/api\/health\/(live|ready)$/i.test(req.path)) return next();
+      const now = Math.floor(Date.now() / 60_000);
+      if (minute !== now) { requests.clear(); minute = now; }
+      const ip = req.ip ?? 'unknown';
+      const count = requests.get(ip) ?? 0;
+      if (count >= 300 || (!count && requests.size >= 10_000)) {
+        res.set('Retry-After', '60');
+        return next(new ApiError(429, 'RATE_LIMIT', 'Demasiadas solicitudes.'));
+      }
+      requests.set(ip, count + 1);
+      next();
+    });
+  }
   app.use(createSessionMiddleware(pool, environment));
   app.use(express.json({ limit: '100kb' }));
 
@@ -143,7 +168,7 @@ export function createApp({
     }
   });
 
-  app.get('/api/openapi.json', (_request, response) => {
+  if (environment.NODE_ENV !== 'production') app.get('/api/openapi.json', (_request, response) => {
     response.json(openApiDocument);
   });
 
@@ -156,6 +181,7 @@ export function createApp({
   app.use('/api/attendance', createAttendanceRouter(users, attendance));
   app.use('/api/attendance', createCorrectionRouter(users, attendance, corrections));
   app.use('/api/analytics', createReportRouter(users, reports));
+  app.use('/api/evidence', evidenceRouter(pool,users,environment.SIGNING_PRIVATE_KEY_PATH));
 
   app.use((_request, _response, next) => {
     next(new ApiError(404, 'NOT_FOUND', 'El recurso solicitado no existe.'));

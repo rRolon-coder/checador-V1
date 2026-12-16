@@ -50,6 +50,16 @@ const app = createApp({
   whatsappProvider,
 });
 
+pool.on('error', () => logger.error('Conexión PostgreSQL interrumpida'));
+if (environment.NODE_ENV === 'production') {
+  try {
+    await new IntegrityHealthCheck(pool, keyProvider).assertReady();
+  } catch {
+    logger.fatal('PostgreSQL o identidad de firma no disponible');
+    await pool.end();
+    process.exit(1);
+  }
+}
 const server = app.listen(environment.PORT, environment.HOST, () => {
   logger.info(
     { host: environment.HOST, port: environment.PORT },
@@ -60,18 +70,29 @@ if (environment.CHECKPOINT_SCHEDULER_ENABLED) scheduler.start();
 if (environment.JOB_SCHEDULER_ENABLED) { reactivationScheduler.start(); attendanceCloseScheduler.start(); }
 if (environment.WHATSAPP_WORKER_ENABLED) { whatsappInboxWorker.start(); whatsappOutboxWorker.start(); }
 
+server.requestTimeout = 30_000;
+server.headersTimeout = 15_000;
+let stopping = false;
 function shutdown(signal: NodeJS.Signals) {
+  if (stopping) return;
+  stopping = true;
   logger.info({ signal }, 'Cerrando backend');
   scheduler.stop();
   reactivationScheduler.stop();
   attendanceCloseScheduler.stop();
   whatsappInboxWorker.stop();
   whatsappOutboxWorker.stop();
-  server.close(() => {
-    void pool.end().then(() => {
-      process.exitCode = 0;
-    });
-  });
+  setTimeout(() => process.exit(1), 45_000).unref();
+  server.close(() => void drain());
+}
+
+async function drain() {
+    const workers = [scheduler, reactivationScheduler, attendanceCloseScheduler, whatsappInboxWorker, whatsappOutboxWorker];
+    while (workers.some(worker => worker.isRunning)) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    await pool.end();
+    logger.info('Backend detenido');
 }
 
 process.on('SIGINT', () => void shutdown('SIGINT'));

@@ -57,6 +57,13 @@
       "when": 1797024068731,
       "tag": "0007_wise_tigra",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797356796031,
+      "tag": "0008_marvelous_supernaut",
+      "breakpoints": true
     }
   ]
 }

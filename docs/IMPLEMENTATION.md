@@ -126,6 +126,8 @@ entregable frontend independiente.
 
 ### Fase 8 — extracción para auditor
 
+Backend implementado. Consultar [Evidencia](EVIDENCE.md) para operación, límites y riesgos.
+
 - **Backend:** ZIP de evidencia, manifiesto, segmento continuo, dependencias, claves,
   checkpoints y registro/hash de extracción; sin verificador ni dictamen.
 - **Contratos públicos:** solicitud, estado y descarga exclusiva AUDITOR con alcance y

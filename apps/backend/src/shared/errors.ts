@@ -22,6 +22,13 @@ export const errorHandler: ErrorRequestHandler = (
   _next,
 ) => {
   void _next;
+  if (error instanceof Error && 'type' in error &&
+      (error.type === 'entity.too.large' || error.type === 'entity.parse.failed')) {
+    response.status(error.type === 'entity.too.large' ? 413 : 400).json({
+      code: 'VALIDATION_ERROR', message: 'Cuerpo de solicitud inválido o demasiado grande.', requestId: request.requestId,
+    });
+    return;
+  }
   if (error instanceof ZodError) {
     response.status(400).json({
       code: 'VALIDATION_ERROR',

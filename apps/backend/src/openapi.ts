@@ -18,6 +18,7 @@ import { phase4Paths,phase4Schemas,phase4Tags } from './phase4-openapi.js';
 import { phase5Paths,phase5Tags } from './phase5-openapi.js';
 import { phase6Paths,phase6Schemas,phase6Tags } from './phase6-openapi.js';
 import { phase7Paths,phase7Schemas,phase7Tags } from './phase7-openapi.js';
+import { evidencePaths } from './phase8-openapi.js';
 
 const json = (schema: z.ZodType) => z.toJSONSchema(schema);
 
@@ -60,7 +61,7 @@ export const openApiDocument = {
   openapi: '3.1.0',
   info: {
     title: 'Checador API',
-    version: '0.7.0',
+    version: '0.8.0',
     description:
       'API de mismo origen. Usa sesiones PostgreSQL mediante cookie y protección CSRF en operaciones mutantes.',
   },
@@ -82,6 +83,7 @@ export const openApiDocument = {
     ...phase5Paths,
     ...phase6Paths,
     ...phase7Paths,
+    ...evidencePaths,
     '/api/openapi.json': {
       get: {
         tags: ['Documentation'],

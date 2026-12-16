@@ -1,0 +1,24 @@
+{
+    log {
+        exclude http.log.access http.log.error
+    }
+}
+{$DOMAIN} {
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        Referrer-Policy "no-referrer"
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+    }
+    @internal path_regexp (?i)^/api/(health|openapi)
+    handle @internal {
+        respond 404
+    }
+    handle /api/* {
+        reverse_proxy backend:3000
+    }
+    # Reservado para los archivos estáticos del frontend.
+    handle {
+        respond 404
+    }
+}
