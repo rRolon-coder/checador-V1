@@ -15,7 +15,6 @@ import {
 import { z } from 'zod';
 import { phase3Paths,phase3Schemas,phase3Tags } from './phase3-openapi.js';
 import { phase4Paths,phase4Schemas,phase4Tags } from './phase4-openapi.js';
-import { phase5Paths,phase5Tags } from './phase5-openapi.js';
 import { phase6Paths,phase6Schemas,phase6Tags } from './phase6-openapi.js';
 import { phase7Paths,phase7Schemas,phase7Tags } from './phase7-openapi.js';
 import { evidencePaths } from './phase8-openapi.js';
@@ -73,14 +72,12 @@ export const openApiDocument = {
     { name: 'Users', description: 'Administración de cuentas; requiere ADMIN.' },
     ...phase3Tags,
     ...phase4Tags,
-    ...phase5Tags,
     ...phase6Tags,
     ...phase7Tags,
   ],
   paths: {
     ...phase3Paths,
     ...phase4Paths,
-    ...phase5Paths,
     ...phase6Paths,
     ...phase7Paths,
     ...evidencePaths,

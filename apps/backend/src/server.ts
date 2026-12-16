@@ -11,12 +11,6 @@ import { CheckpointService } from './modules/integrity/checkpoint-service.js';
 import { FileSigningKeyProvider } from './modules/integrity/crypto.js';
 import { IntegrityEventService } from './modules/integrity/event-service.js';
 import { IntegrityHealthCheck } from './modules/integrity/integrity-health.js';
-import { AttendanceService } from './modules/attendance/attendance-service.js';
-import { EmployeeService } from './modules/employees/employee-service.js';
-import { SettingsService } from './modules/settings/settings-service.js';
-import { WhatsAppConversationService } from './modules/whatsapp/conversation-service.js';
-import { createWhatsAppProvider } from './modules/whatsapp/provider-factory.js';
-import { WhatsAppInboxWorker, WhatsAppOutboxWorker } from './modules/whatsapp/whatsapp-workers.js';
 
 const environment = parseEnvironment(process.env);
 const logger = createLogger(environment.LOG_LEVEL);
@@ -29,7 +23,6 @@ const keyProvider = new FileSigningKeyProvider(
 );
 const checkpoints = new CheckpointService(pool, keyProvider);
 const events = new IntegrityEventService(pool, keyProvider);
-const whatsappProvider = createWhatsAppProvider(environment);
 const scheduler = new CheckpointScheduler(
   pool,
   checkpoints,
@@ -38,16 +31,12 @@ const scheduler = new CheckpointScheduler(
 );
 const reactivationScheduler = new EmployeeReactivationScheduler(pool,events,logger,environment.JOB_POLL_INTERVAL_MS);
 const attendanceCloseScheduler = new AttendanceAutoCloseScheduler(pool,events,logger,environment.JOB_POLL_INTERVAL_MS);
-const whatsappConversations = new WhatsAppConversationService(pool,new EmployeeService(pool,events),new SettingsService(pool,events),new AttendanceService(pool,events));
-const whatsappInboxWorker = new WhatsAppInboxWorker(pool,whatsappConversations,logger,environment.WHATSAPP_POLL_INTERVAL_MS);
-const whatsappOutboxWorker = new WhatsAppOutboxWorker(pool,whatsappProvider,logger,environment.WHATSAPP_POLL_INTERVAL_MS);
 const app = createApp({
   pool,
   environment,
   logger,
   integrityHealth: new IntegrityHealthCheck(pool, keyProvider),
   integrityEvents: events,
-  whatsappProvider,
 });
 
 pool.on('error', () => logger.error('Conexión PostgreSQL interrumpida'));
@@ -68,7 +57,6 @@ const server = app.listen(environment.PORT, environment.HOST, () => {
 });
 if (environment.CHECKPOINT_SCHEDULER_ENABLED) scheduler.start();
 if (environment.JOB_SCHEDULER_ENABLED) { reactivationScheduler.start(); attendanceCloseScheduler.start(); }
-if (environment.WHATSAPP_WORKER_ENABLED) { whatsappInboxWorker.start(); whatsappOutboxWorker.start(); }
 
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
@@ -80,14 +68,12 @@ function shutdown(signal: NodeJS.Signals) {
   scheduler.stop();
   reactivationScheduler.stop();
   attendanceCloseScheduler.stop();
-  whatsappInboxWorker.stop();
-  whatsappOutboxWorker.stop();
   setTimeout(() => process.exit(1), 45_000).unref();
   server.close(() => void drain());
 }
 
 async function drain() {
-    const workers = [scheduler, reactivationScheduler, attendanceCloseScheduler, whatsappInboxWorker, whatsappOutboxWorker];
+    const workers = [scheduler, reactivationScheduler, attendanceCloseScheduler];
     while (workers.some(worker => worker.isRunning)) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
