@@ -1314,3 +1314,31 @@ duplica ambas operaciones.
 La presentación sigue siendo provisional, reutiliza los componentes de
 Configuración y permanece sujeta al diseño definitivo de Figma. No incluye
 horarios de comida ni cambios de la PWA.
+
+### Zonas autorizadas: detalle y desactivación
+
+La pestaña provisional **Zonas autorizadas** consulta el detalle vigente al
+abrir una zona mediante `GET /api/zones/:id` y conserva la consulta de versiones
+`GET /api/zones/:id/versions`. El detalle del servidor es la fuente para mostrar
+nombre, descripción, coordenadas, radio, estado y vigencia; el historial no se
+edita ni se elimina desde la interfaz.
+
+La desactivación solicita confirmación y utiliza `POST /api/zones/:id/deactivate`
+con CSRF. El backend implementa esta operación creando una nueva versión
+deshabilitada a partir de la versión vigente, por lo que conserva el historial y
+no elimina físicamente la zona. El frontend reserva el endpoint dedicado para
+la transición habilitada → deshabilitada; las ediciones normales y la
+rehabilitación continúan usando `POST /api/zones/:id/versions`. No se ejecutan
+ambas operaciones para una misma acción.
+
+Después de guardar o desactivar se invalidan el listado, el detalle y las
+versiones de la zona, además de los catálogos y configuraciones laborales que
+pueden mostrar zonas asignables en Administración de usuarios. Los errores de
+validación, permisos, CSRF y conflictos se mantienen en el modal para permitir
+reintentar sin descartar los datos. Las coordenadas y el radio se validan con el
+contrato existente; no se incorporan mapas ni geolocalización.
+
+La distribución visual y los controles son provisionales, reutilizan los
+componentes de Configuración y quedan sujetos a la propuesta definitiva de
+Figma. La asignación de zonas a trabajadores y las reglas de vigencia siguen
+siendo responsabilidad del backend.

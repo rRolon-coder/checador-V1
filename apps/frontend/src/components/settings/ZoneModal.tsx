@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ZoneVersion } from '@checador/contracts';
 import { zoneDraft, validateZone } from './zoneForm';
-import { useSaveZone, useZoneDetails, zoneError } from './useZones';
+import { useDeactivateZone, useSaveZone, useZoneDetails, zoneError } from './useZones';
 import '../admin/CreateUserModal.css';
 import '../admin/EditUserModal.css';
 
@@ -14,17 +14,25 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
   const [error, setError] = useState<string | null>(null);
   const details = useZoneDetails(id);
   const save = useSaveZone(id);
-  const current = details.data?.items[0] ?? initial;
+  const deactivate = useDeactivateZone(id ?? '');
+  const current = details.detail.data?.currentVersion ?? details.versions.data?.items[0] ?? initial;
+  const pending = busy || save.isPending || deactivate.isPending;
   useEffect(() => { if (current && id) setDraft(zoneDraft(current)); }, [current, id]);
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close(); }, []);
-  return <dialog ref={dialog} className="create-user-modal edit-user-modal zone-modal" aria-labelledby="zone-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+  return <dialog ref={dialog} className="create-user-modal edit-user-modal zone-modal" aria-labelledby="zone-title" onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
     <h2 id="zone-title">{id ? 'Editar zona' : 'Nueva zona'}</h2>
-    {id && details.isPending ? <p role="status">Cargando versiones…</p> : id && details.isError ? <div role="alert"><p>{zoneError(details.error)}</p><button type="button" onClick={() => void details.refetch()}>Reintentar</button></div> : <form onSubmit={event => {
-      event.preventDefault(); if (busy) return;
+    {id && (details.detail.isPending || details.versions.isPending) ? <p role="status">Cargando datos de la zona…</p> : id && (details.detail.isError || details.versions.isError) ? <div role="alert"><p>{zoneError(details.detail.error ?? details.versions.error)}</p><button type="button" onClick={() => { void details.detail.refetch(); void details.versions.refetch(); }}>Reintentar</button></div> : <form onSubmit={event => {
+      event.preventDefault(); if (pending) return;
       const parsed = validateZone(draft); if (!parsed.success) { setError('Revisa el nombre, las coordenadas y el radio. La latitud debe estar entre -90 y 90, la longitud entre -180 y 180 y el radio debe ser mayor que cero.'); return; }
-      setError(null); setBusy(true); save.mutate(parsed.data, { onSuccess: onSaved, onSettled: () => setBusy(false) });
-    }} aria-busy={save.isPending}>
-      <fieldset className="create-user-fields" disabled={busy}>
+      setError(null); setBusy(true);
+      if (id && current?.enabled && !parsed.data.enabled) {
+        if (!window.confirm('¿Confirmas desactivar esta zona? Se conservará su historial y se creará una versión deshabilitada.')) { setBusy(false); return; }
+        deactivate.mutate(undefined, { onSuccess: onSaved, onError: errorValue => setError(zoneError(errorValue)), onSettled: () => setBusy(false) });
+        return;
+      }
+      save.mutate(parsed.data, { onSuccess: onSaved, onError: errorValue => setError(zoneError(errorValue)), onSettled: () => setBusy(false) });
+    }} aria-busy={pending}>
+      <fieldset className="create-user-fields" disabled={pending}>
         <legend className="create-user-sr-only">Datos de la zona</legend>
         <label className="create-user-field">Nombre de la zona<input autoFocus required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
         <label className="create-user-field">Descripción (opcional)<textarea maxLength={500} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
@@ -33,9 +41,9 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
         {id ? <label className="edit-user-switch"><input role="switch" type="checkbox" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.target.checked })} /><span className="edit-user-switch-track" aria-hidden="true" /><span>Zona habilitada</span></label> : null}
       </fieldset>
       <p className="create-user-field-hint">Las coordenadas y el radio se aplican a una zona circular. Guardar una edición crea una nueva versión y conserva el historial.</p>
-      {id && current ? <p className="create-user-field-hint">Versión {current.version}, vigente desde {formatUtc(current.effectiveFrom)}.</p> : null}
-      {error || save.isError ? <p className="create-user-error" role="alert">{error ?? zoneError(save.error)}</p> : null}
-      <div className="create-user-actions edit-user-actions"><button type="button" disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar zona'}</button></div>
+      {id && current ? <p className="create-user-field-hint">Estado actual: {current.enabled ? 'Habilitada' : 'Deshabilitada'}. Versión {current.version}, vigente desde {formatUtc(current.effectiveFrom)}.</p> : null}
+      {error || save.isError || deactivate.isError ? <p className="create-user-error" role="alert">{error ?? zoneError(save.error ?? deactivate.error)}</p> : null}
+      <div className="create-user-actions edit-user-actions"><button type="button" disabled={pending} onClick={onClose}>Cancelar</button><button type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar zona'}</button></div>
     </form>}
   </dialog>;
 }
