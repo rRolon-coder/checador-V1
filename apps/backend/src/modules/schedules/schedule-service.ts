@@ -1,3 +1,4 @@
+import {limitAt,summarize,validateSchedules} from './weekly.js';
 import { randomUUID } from 'node:crypto';
 
 import { Temporal } from '@js-temporal/polyfill';
@@ -40,14 +41,15 @@ export class ScheduleService {
   }
 
   private async mapVersion(database: Pool | PoolClient, row: ScheduleVersionRow) {
-    const days = await database.query<ScheduleDayRow>('select weekday,is_workday "isWorkday",to_char(start_time,\'HH24:MI\') "startTime",to_char(end_time,\'HH24:MI\') "endTime" from schedule_version_days where version_id=$1 order by weekday', [row.id]);
+    const days = await database.query<ScheduleDayRow>('select weekday,is_workday "isWorkday",to_char(start_time,\'HH24:MI\') "startTime",to_char(end_time,\'HH24:MI\') "endTime",meal_start_time::varchar(5) "mealStartTime",meal_end_time::varchar(5) "mealEndTime" from schedule_version_days where version_id=$1 order by weekday', [row.id]);
     return scheduleVersionSchema.parse({
       id: row.id, scheduleId: row.schedule_id, version: row.version, name: row.name, enabled: row.enabled,
       effectiveFromDate: formatLocalDate(row.effective_from_date), recordedAt: row.recorded_at.toISOString(), actorId: row.actor_id,
-      contentHash: row.content_hash, days: days.rows,
+      contentHash: row.content_hash, days: days.rows,summary:summarize(days.rows,await limitAt(database,formatLocalDate(row.effective_from_date)!)),
     });
   }
 
+  async preview(days:ScheduleDay[],initial:boolean){return summarize(days,await limitAt(this.pool,await this.localDate(initial?0:1)))}
   async list(page: number, pageSize: number, search?: string, enabled?: boolean) {
     const values: unknown[] = []; const conditions: string[] = [];
     if (search) { values.push(`%${search}%`); conditions.push(`sv.name ilike $${values.length}`); }
@@ -100,13 +102,14 @@ export class ScheduleService {
     const versionId = randomUUID(); const effectiveDate = await this.localDate(initial ? 0 : 1);
     const numberResult = await this.pool.query<{ next: number }>('select coalesce(max(version),0)+1 next from schedule_versions where schedule_id=$1', [scheduleId]);
     const versionNumber = numberResult.rows[0]?.next ?? 1;
-    const content = { scheduleId, version: versionNumber, name: input.name, enabled: input.enabled, days: [...input.days].sort((a,b) => a.weekday-b.weekday) };
+    const content = { scheduleId, version: versionNumber, name: input.name, enabled: input.enabled, days: input.days.map(d=>({...d,mealStartTime:d.mealStartTime??null,mealEndTime:d.mealEndTime??null})).sort((a,b) => a.weekday-b.weekday) };
     const version = prepareHistoricalVersion('SCHEDULE_VERSION', versionId, effectiveDate, content);
     try {
       await this.integrity.append({ eventType: initial ? 'SCHEDULE_CREATED' : 'SCHEDULE_VERSION_CREATED', actor: { type: 'USER', userId: actorId }, source: 'ADMIN', references: [{ type: 'SCHEDULE_VERSION', id: versionId, hash: version.contentHash }], data: { scheduleId, version: versionNumber }, effectiveAt: await this.localMidnight(effectiveDate) }, async (client, event) => {
         if (initial) await client.query('insert into schedules(id) values($1)', [scheduleId]);
         await client.query(`insert into schedule_versions(id,schedule_id,version,name,enabled,effective_from_date,recorded_at,actor_id,content,canonical_content,content_hash,event_id) values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)`, [versionId,scheduleId,versionNumber,input.name,input.enabled,effectiveDate,event.payload.recordedAt,actorId,JSON.stringify(content),version.canonicalContent,version.contentHash,event.payload.eventId]);
-        for (const day of input.days) await client.query('insert into schedule_version_days(version_id,weekday,is_workday,start_time,end_time) values($1,$2,$3,$4,$5)', [versionId,day.weekday,day.isWorkday,day.startTime,day.endTime]);
+        for (const day of input.days) await client.query('insert into schedule_version_days(version_id,weekday,is_workday,start_time,end_time,meal_start_time,meal_end_time) values($1,$2,$3,$4,$5,$6,$7)', [versionId,day.weekday,day.isWorkday,day.startTime,day.endTime,day.mealStartTime??null,day.mealEndTime??null]);
+        if(input.enabled){await validateSchedules(client,effectiveDate,await limitAt(client,effectiveDate),scheduleId);if(initial){const tomorrow=await this.localDate(1);await validateSchedules(client,tomorrow,await limitAt(client,tomorrow),scheduleId)}}
         await recordActivity(client,{ actorId,action:'SCHEDULE_CHANGED',targetRef:scheduleId,metadata:{version:versionNumber,effectiveFromDate:effectiveDate} });
       });
     } catch (error) { if (isPgError(error,'23505')) throw new ApiError(409,'SCHEDULE_VERSION_CONFLICT','Ya existe una versión para esa vigencia.'); throw error; }
@@ -120,6 +123,7 @@ export class ScheduleService {
     const effectiveDate = await this.localDate(prior.rows[0] ? 1 : 0); const id=randomUUID(); const action=scheduleId?'ASSIGN':'UNASSIGN';
     const content={employeeId,scheduleId,action}; const version=prepareHistoricalVersion('SCHEDULE_ASSIGNMENT',id,effectiveDate,content);
     await this.integrity.append({eventType:scheduleId?'SCHEDULE_ASSIGNED':'SCHEDULE_UNASSIGNED',employeeId,actor:{type:'USER',userId:actorId},source:'ADMIN',references:[{type:'SCHEDULE_ASSIGNMENT',id,hash:version.contentHash},...(scheduleId?[{type:'SCHEDULE',id:scheduleId,hash:null}]:[])],data:{},effectiveAt:await this.localMidnight(effectiveDate)},async(client,event)=>{
+      if(scheduleId)await validateSchedules(client,effectiveDate,await limitAt(client,effectiveDate),scheduleId);
       await client.query(`insert into employee_schedule_assignments(id,employee_id,schedule_id,action,effective_from_date,recorded_at,actor_id,content,canonical_content,content_hash,event_id) values($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11)`,[id,employeeId,scheduleId,action,effectiveDate,event.payload.recordedAt,actorId,JSON.stringify(content),version.canonicalContent,version.contentHash,event.payload.eventId]);
       await recordActivity(client,{actorId,action:'SCHEDULE_ASSIGNED',targetRef:employeeId,metadata:{action,effectiveFromDate:effectiveDate}});
     });
@@ -142,8 +146,8 @@ export class ScheduleService {
   async getForEmployeeDate(employeeId:string,localDate:string):Promise<{assignmentId:string;assignmentHash:string;versionId:string;versionHash:string;days:ScheduleDay[]}|null>{
     const assignment=await this.pool.query<AssignmentRow>(`select * from employee_schedule_assignments where employee_id=$1 and effective_from_date<=$2 order by effective_from_date desc,recorded_at desc,id desc limit 1`,[employeeId,localDate]);
     const row=assignment.rows[0]; if(!row||row.action!=='ASSIGN') return null;
-    const version=await this.pool.query<ScheduleVersionRow>(`select * from schedule_versions where schedule_id=$1 and effective_from_date<=$2 and enabled order by effective_from_date desc,version desc limit 1`,[row.schedule_id,localDate]);
-    const vr=version.rows[0]; if(!vr) return null; const mapped=await this.mapVersion(this.pool,vr);
+    const version=await this.pool.query<ScheduleVersionRow>(`select * from schedule_versions where schedule_id=$1 and effective_from_date<=$2 order by effective_from_date desc,version desc limit 1`,[row.schedule_id,localDate]);
+    const vr=version.rows[0]; if(!vr?.enabled) return null; const mapped=await this.mapVersion(this.pool,vr);
     return {assignmentId:row.id,assignmentHash:row.content_hash,versionId:vr.id,versionHash:vr.content_hash,days:mapped.days};
   }
 }

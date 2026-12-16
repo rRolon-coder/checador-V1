@@ -1,3 +1,4 @@
+import {mealSchema} from './attendance.js';
 import { z } from 'zod';
 
 import {
@@ -107,7 +108,7 @@ export const attendanceEffectiveMovementSchema = z.object({
   }).nullable(),
 });
 
-export const attendanceEffectiveDaySchema = z.object({
+export const attendanceEffectiveDaySchema = z.object({meal:mealSchema.optional(),
   employeeId: idSchema,
   workDate: localDateSchema,
   originalDayId: idSchema.nullable(),
@@ -133,7 +134,7 @@ export const attendanceHistoryQuerySchema = paginationQuerySchema.extend({
   message: 'El intervalo de fechas no es válido.', path: ['to'],
 });
 
-export const attendanceHistorySummarySchema = z.object({
+export const attendanceHistorySummarySchema = z.object({originalMeal:mealSchema.nullish(),effectiveMeal:mealSchema.nullish(),
   employeeId: idSchema,
   workDate: localDateSchema,
   originalDayId: idSchema.nullable(),

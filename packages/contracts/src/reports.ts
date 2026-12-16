@@ -76,7 +76,7 @@ export const operationalDashboardSchema = z.object({
   generatedAt: utcInstantSchema,
   workersByLaborStatus: countByLaborStatusSchema,
   working: z.number().int().nonnegative(),
-  onPermission: z.number().int().nonnegative(),
+  onMeal:z.number().int().nonnegative().optional(),onPermission: z.number().int().nonnegative(),
   completedDays: z.number().int().nonnegative(),
   autoClosedDays: z.number().int().nonnegative(),
   expectedWithoutRecord: z.number().int().nonnegative(),

@@ -60,12 +60,6 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?}
       DATABASE_URL: postgresql://checador_http:${PG_HTTP_PASSWORD:?}@postgres:5432/checador
       SIGNING_PRIVATE_KEY_PATH: /run/signing.pem
-      WHATSAPP_PROVIDER: meta
-      WHATSAPP_GRAPH_API_VERSION: ${WHATSAPP_GRAPH_API_VERSION:?}
-      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:?}
-      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:?}
-      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:?}
-      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:?}
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1))"]
       interval: 15s

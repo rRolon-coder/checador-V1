@@ -1,3 +1,9 @@
+> [Fase 11 · horarios, límite semanal y comida](COMIDAS.md) amplía los movimientos de fase 10.
+
+> **Fase 10 vigente.** El registro ordinario pasa a la [API web personal](CHECADO_WEB.md).
+> Sustituye las referencias anteriores al canal de WhatsApp, sus credenciales,
+> tareas y vinculación telefónica obligatoria. Los registros firmados se conservan.
+
 # Incorporación al equipo frontend
 
 ## Fecha de contratación y número de seguridad social
@@ -28,7 +34,7 @@ auditor. No guardarlo en logs, analítica o almacenamiento del navegador.
 
 Checador es una instalación independiente para una empresa pequeña. Administra
 cuentas, trabajadores y configuración histórica; la asistencia ordinaria se
-registrará exclusivamente por WhatsApp con ubicación autorizada. La web sirve para
+registrará desde la aplicación web con ubicación autorizada. La web sirve para
 administración, consulta, reportes y extracción de evidencia según rol. No es SaaS y
 no incluye nómina, horas extra, QR/NFC, MFA ni checado web.
 
@@ -250,7 +256,7 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
   contratos y endpoints backend de fase 3 ya están disponibles.
 - Interfaces de historial, comparación original/efectiva y correcciones; los
   contratos backend de fases 4 y 6 ya están disponibles.
-- Configuración/diagnóstico WhatsApp (fase 5).
+
 - Interfaces de dashboard, gráficas, filtros y descarga; los contratos y endpoints
   backend de fase 7 ya están disponibles.
 - Interfaz de extracción para auditor. [API de fase 8 disponible](EVIDENCE.md).

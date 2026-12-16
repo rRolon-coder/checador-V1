@@ -1,3 +1,9 @@
+> [Fase 11 · horarios, límite semanal y comida](COMIDAS.md) amplía los movimientos de fase 10.
+
+> **Fase 10 vigente.** El registro ordinario pasa a la [API web personal](CHECADO_WEB.md).
+> Sustituye las referencias anteriores al canal de WhatsApp, sus credenciales,
+> tareas y vinculación telefónica obligatoria. Los registros firmados se conservan.
+
 # Modelo de datos — diseño inicial
 
 PostgreSQL, migraciones Drizzle SQL revisadas. UUID para identidades, bigint para secuencias, timestamptz para instantes, date para día laboral, time para horario local. Nombres snake_case. Este diseño es propuesta implementable, no DDL definitivo. FK restrict en historial; no cascadas destructivas. Índices en FK y filtros frecuentes.

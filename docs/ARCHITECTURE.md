@@ -1,3 +1,9 @@
+> [Fase 11 · horarios, límite semanal y comida](COMIDAS.md) amplía los movimientos de fase 10.
+
+> **Fase 10 vigente.** El registro ordinario pasa a la [API web personal](CHECADO_WEB.md).
+> Sustituye las referencias anteriores al canal de WhatsApp, sus credenciales,
+> tareas y vinculación telefónica obligatoria. Los registros firmados se conservan.
+
 # Arquitectura técnica
 
 Propuesta de implementación pragmática basada en REQUIREMENTS.md. Monorepo npm workspaces: apps/backend, apps/frontend, packages/contracts, docs, infrastructure/caddy. Node 24 LTS, TypeScript strict, Express 5, React/Vite, PostgreSQL 18, Drizzle/pg, Zod, OpenAPI, React Router, TanStack Query, React Hook Form, Tailwind/shadcn, express-session/connect-pg-simple, Argon2id, Pino, ExcelJS, PDFKit, Vitest/Supertest. Confirmar compatibilidad al instalar, fijar lockfile. No añadir servicios innecesarios.

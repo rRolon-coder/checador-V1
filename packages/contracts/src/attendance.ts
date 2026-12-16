@@ -6,9 +6,9 @@ export const attendanceMovementTypeSchema = z.enum([
   'CHECK_IN',
   'TEMPORARY_EXIT',
   'TEMPORARY_RETURN',
-  'CHECK_OUT',
+  'MEAL_START','MEAL_END','CHECK_OUT',
 ]);
-export const attendanceOperationalStateSchema = z.enum(['OUTSIDE', 'WORKING', 'ON_PERMISSION']);
+export const attendanceOperationalStateSchema = z.enum(['OUTSIDE', 'WORKING', 'ON_PERMISSION','ON_MEAL']);
 export const attendanceDayStatusSchema = z.enum(['OPEN', 'COMPLETED', 'INCOMPLETE']);
 export const attendanceClassificationSchema = z.enum(['ON_TIME', 'LATE', 'EARLY', 'AFTER_SCHEDULE']);
 
@@ -42,7 +42,15 @@ export const attendanceDaySummarySchema = z.object({
   closedAt: utcInstantSchema.nullable(),
 });
 
-export const attendanceDayDetailSchema = attendanceDaySummarySchema.extend({
+export const mealSchema=z.object({
+ scheduled:z.boolean(),scheduledStartAt:utcInstantSchema.nullable(),scheduledEndAt:utcInstantSchema.nullable(),
+ startedAt:utcInstantSchema.nullable(),returnedAt:utcInstantSchema.nullable(),
+ scheduledMinutes:z.number(),returnToleranceMinutes:z.number(),actualMinutes:z.number().nullable(),
+ deductibleMinutes:z.number().nullable(),lateMinutes:z.number().nullable(),excessMinutes:z.number().nullable(),
+ grossMinutes:z.number().nullable(),permissionMinutes:z.number().nullable(),netMinutes:z.number().nullable(),
+ incidents:z.array(z.enum(['MEAL_NOT_TAKEN','MEAL_RETURN_LATE','MEAL_RETURN_MISSING','MEAL_PARTIAL_OVERLAP']))
+});
+export const attendanceDayDetailSchema = attendanceDaySummarySchema.extend({meal:mealSchema.optional(),
   movements: z.array(attendanceMovementSchema),
 });
 export const attendanceMovementListResponseSchema = z.object({ items: z.array(attendanceMovementSchema) });
@@ -94,3 +102,25 @@ export type AttendanceDaySummary = z.infer<typeof attendanceDaySummarySchema>;
 export type AttendanceDayDetail = z.infer<typeof attendanceDayDetailSchema>;
 export type AttendanceDayListQuery = z.infer<typeof attendanceDayListQuerySchema>;
 export type AttendanceState = z.infer<typeof attendanceStateSchema>;
+
+export const webMovementSchema = z.strictObject({
+  type: attendanceMovementTypeSchema,
+  reason: z.string().trim().min(1).max(500).optional(),
+  location: z.strictObject({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracyMeters: z.number().positive()
+  })
+}).refine(v => (v.type === 'TEMPORARY_EXIT') === (v.reason !== undefined));
+export const personalStateSchema = attendanceStateSchema.extend({meal:mealSchema,nextStateChangeAt:utcInstantSchema.nullable(),
+  employeeStatus:z.enum(['ACTIVE','SUSPENDED','INACTIVE']),
+  scheduledStartAt:utcInstantSchema.nullable(), scheduledEndAt:utcInstantSchema.nullable(),
+  serverTime:utcInstantSchema, restriction:z.string().nullable()
+});
+export const webReceiptSchema = z.object({
+  movement:attendanceMovementSchema.pick({id:true,type:true,effectiveAt:true,classification:true}).extend({zoneName:z.string()}),
+  operationalState:attendanceOperationalStateSchema, availableMovements:z.array(attendanceMovementTypeSchema)
+});
+export type WebMovement = z.infer<typeof webMovementSchema>;
+export type PersonalState = z.infer<typeof personalStateSchema>;
+export type WebReceipt = z.infer<typeof webReceiptSchema>;

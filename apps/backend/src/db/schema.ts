@@ -84,15 +84,12 @@ export const employeeStatusEnum = pgEnum('employee_status', ['ACTIVE', 'SUSPENDE
 export const phoneBindingActionEnum = pgEnum('phone_binding_action', ['BIND', 'UNBIND']);
 export const scheduleAssignmentActionEnum = pgEnum('schedule_assignment_action', ['ASSIGN', 'UNASSIGN']);
 export const zoneAssignmentActionEnum = pgEnum('zone_assignment_action', ['GRANT', 'REVOKE']);
-export const attendanceMovementTypeEnum = pgEnum('attendance_movement_type', ['CHECK_IN', 'TEMPORARY_EXIT', 'TEMPORARY_RETURN', 'CHECK_OUT']);
-export const attendanceOperationalStateEnum = pgEnum('attendance_operational_state', ['OUTSIDE', 'WORKING', 'ON_PERMISSION']);
+export const attendanceMovementTypeEnum = pgEnum('attendance_movement_type', ['CHECK_IN', 'TEMPORARY_EXIT', 'TEMPORARY_RETURN','MEAL_START','MEAL_END', 'CHECK_OUT']);
+export const attendanceOperationalStateEnum = pgEnum('attendance_operational_state', ['OUTSIDE', 'WORKING', 'ON_PERMISSION','ON_MEAL']);
 export const attendanceDayStatusEnum = pgEnum('attendance_day_status', ['OPEN', 'COMPLETED', 'INCOMPLETE']);
 export const attendanceClassificationEnum = pgEnum('attendance_classification', ['ON_TIME', 'LATE', 'EARLY', 'AFTER_SCHEDULE']);
 export const attendanceInterventionActionEnum = pgEnum('attendance_intervention_action', ['JUSTIFY', 'COMPLETE', 'CORRECT', 'INVALIDATE']);
 export const attendanceInterventionScopeEnum = pgEnum('attendance_intervention_scope', ['DAY', 'MOVEMENT']);
-export const whatsappTaskStateEnum = pgEnum('whatsapp_task_state', ['PENDING', 'RUNNING', 'COMPLETED', 'DEAD']);
-export const whatsappConversationStateEnum = pgEnum('whatsapp_conversation_state', ['IDLE', 'AWAITING_ACTION', 'AWAITING_REASON', 'AWAITING_LOCATION']);
-export const whatsappOutboxTypeEnum = pgEnum('whatsapp_outbox_type', ['TEXT', 'BUTTONS', 'LOCATION_REQUEST']);
 
 export const users = pgTable(
   'users',
@@ -449,7 +446,7 @@ export const jobs = pgTable(
   (table) => [
     uniqueIndex('jobs_logical_key_unique').on(table.logicalKey),
     index('jobs_due_idx').on(table.state, table.runAt),
-    check('jobs_kind_supported', sql`${table.kind} in ('DAILY_CHECKPOINT', 'EMPLOYEE_REACTIVATION', 'ATTENDANCE_AUTO_CLOSE', 'WHATSAPP_INBOX', 'WHATSAPP_OUTBOX')`),
+    check('jobs_kind_supported', sql`${table.kind} in ('DAILY_CHECKPOINT', 'EMPLOYEE_REACTIVATION', 'ATTENDANCE_AUTO_CLOSE')`),
     check('jobs_attempts_nonnegative', sql`${table.attempts} >= 0`),
   ],
 );
@@ -545,6 +542,8 @@ export const scheduleVersionDays = pgTable(
     versionId: uuid('version_id').notNull().references(() => scheduleVersions.id, { onDelete: 'restrict' }),
     weekday: integer('weekday').notNull(),
     isWorkday: boolean('is_workday').notNull(),
+    mealStartTime:time('meal_start_time',{precision:0}),
+    mealEndTime:time('meal_end_time',{precision:0}),
     startTime: time('start_time', { precision: 0 }),
     endTime: time('end_time', { precision: 0 }),
   },
@@ -633,6 +632,7 @@ export const settingsVersions = pgTable(
     effectiveFromDate: date('effective_from_date', { mode: 'string' }).notNull(),
     entryLateMinutes: integer('entry_late_minutes').notNull(),
     exitEarlyMinutes: integer('exit_early_minutes').notNull(),
+    weeklyOrdinaryLimitMinutes:integer('weekly_ordinary_limit_minutes'),mealReturnToleranceMinutes:integer('meal_return_tolerance_minutes'),
     cutoffGraceMinutes: integer('cutoff_grace_minutes').notNull(),
     ...historicalColumns(),
   },
@@ -725,10 +725,14 @@ export const attendanceMovements = pgTable(
     employeeStatusVersionHash: varchar('employee_status_version_hash', { length: 64 }).notNull(),
     classification: attendanceClassificationEnum('classification'),
     source: integritySourceEnum('source').notNull(),
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    accuracyMeters: varchar('accuracy_meters',{length: 50}),
+    requestHash: varchar('request_hash',{length:64}),
     idempotencyKey: varchar('idempotency_key', { length: 180 }),
   },
   (table) => [
     uniqueIndex('attendance_movements_event_unique').on(table.eventId),
+    uniqueIndex('one_meal_action').on(table.attendanceDayId,table.movementType).where(sql`movement_type not in ('CHECK_IN','CHECK_OUT','TEMPORARY_EXIT','TEMPORARY_RETURN')`),
     uniqueIndex('attendance_movements_idempotency_unique').on(table.idempotencyKey),
     index('attendance_movements_day_effective_idx').on(table.attendanceDayId, table.effectiveAt, table.recordedAt),
     check('attendance_movements_coordinates', sql`${table.latitude} between -90 and 90 and ${table.longitude} between -180 and 180 and ${table.distanceMeters} >= 0`),
@@ -798,87 +802,6 @@ export const attendanceEffectiveProjections = pgTable(
     uniqueIndex('attendance_effective_original_day_unique').on(table.originalDayId),
     index('attendance_effective_history_idx').on(table.employeeId, table.workDate),
     check('attendance_effective_revision_positive', sql`${table.revision} > 0`),
-  ],
-);
-
-export const whatsappConversations = pgTable(
-  'whatsapp_conversations',
-  {
-    phoneE164: varchar('phone_e164', { length: 16 }).primaryKey(),
-    employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'restrict' }),
-    state: whatsappConversationStateEnum('state').notNull().default('IDLE'),
-    pendingMovement: attendanceMovementTypeEnum('pending_movement'),
-    pendingReason: varchar('pending_reason', { length: 500 }),
-    requestNonce: uuid('request_nonce'),
-    requestMessageId: varchar('request_message_id', { length: 180 }),
-    expiresAt: timestamp('expires_at', { withTimezone: true, precision: 3 }).notNull(),
-    lastInboundAt: timestamp('last_inbound_at', { withTimezone: true, precision: 3 }).notNull(),
-    version: integer('version').notNull().default(0),
-    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
-  },
-  (table) => [
-    index('whatsapp_conversations_employee_idx').on(table.employeeId),
-    index('whatsapp_conversations_expiry_idx').on(table.expiresAt),
-    check('whatsapp_conversations_phone_format', sql`${table.phoneE164} ~ '^\\+[1-9][0-9]{7,14}$'`),
-    check('whatsapp_conversations_version_nonnegative', sql`${table.version} >= 0`),
-    check('whatsapp_conversations_pending_consistency', sql`(${table.state} in ('IDLE','AWAITING_ACTION') and ${table.pendingMovement} is null and ${table.pendingReason} is null) or (${table.state} = 'AWAITING_REASON' and ${table.pendingMovement} = 'TEMPORARY_EXIT' and ${table.pendingReason} is null) or (${table.state} = 'AWAITING_LOCATION' and ${table.pendingMovement} is not null)`),
-  ],
-);
-
-export const whatsappInbox = pgTable(
-  'whatsapp_inbox',
-  {
-    messageId: varchar('message_id', { length: 180 }).primaryKey(),
-    senderPhone: varchar('sender_phone', { length: 16 }).notNull(),
-    messageAt: timestamp('message_at', { withTimezone: true, precision: 3 }).notNull(),
-    receivedAt: timestamp('received_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
-    messageType: varchar('message_type', { length: 32 }).notNull(),
-    normalizedPayload: jsonb('normalized_payload').$type<Record<string, unknown>>().notNull(),
-    state: whatsappTaskStateEnum('state').notNull().default('PENDING'),
-    attempts: integer('attempts').notNull().default(0),
-    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
-    leaseUntil: timestamp('lease_until', { withTimezone: true, precision: 3 }),
-    completedAt: timestamp('completed_at', { withTimezone: true, precision: 3 }),
-    errorCode: varchar('error_code', { length: 80 }),
-    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
-  },
-  (table) => [
-    index('whatsapp_inbox_due_idx').on(table.state, table.nextAttemptAt),
-    index('whatsapp_inbox_sender_time_idx').on(table.senderPhone, table.messageAt),
-    check('whatsapp_inbox_phone_format', sql`${table.senderPhone} ~ '^\\+[1-9][0-9]{7,14}$'`),
-    check('whatsapp_inbox_type_supported', sql`${table.messageType} in ('TEXT','BUTTON','LOCATION','UNKNOWN')`),
-    check('whatsapp_inbox_attempts_nonnegative', sql`${table.attempts} >= 0`),
-  ],
-);
-
-export const whatsappOutbox = pgTable(
-  'whatsapp_outbox',
-  {
-    id: uuid('id').defaultRandom().primaryKey(),
-    dedupKey: varchar('dedup_key', { length: 220 }).notNull(),
-    recipientPhone: varchar('recipient_phone', { length: 16 }).notNull(),
-    messageType: whatsappOutboxTypeEnum('message_type').notNull(),
-    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
-    state: whatsappTaskStateEnum('state').notNull().default('PENDING'),
-    attempts: integer('attempts').notNull().default(0),
-    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
-    leaseUntil: timestamp('lease_until', { withTimezone: true, precision: 3 }),
-    providerMessageId: varchar('provider_message_id', { length: 180 }),
-    sentAt: timestamp('sent_at', { withTimezone: true, precision: 3 }),
-    lastErrorCode: varchar('last_error_code', { length: 80 }),
-    deliveryStatus: varchar('delivery_status', { length: 32 }),
-    deliveryUpdatedAt: timestamp('delivery_updated_at', { withTimezone: true, precision: 3 }),
-    providerErrorCode: varchar('provider_error_code', { length: 80 }),
-    createdAt: timestamp('created_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex('whatsapp_outbox_dedup_unique').on(table.dedupKey),
-    uniqueIndex('whatsapp_outbox_provider_message_unique').on(table.providerMessageId),
-    index('whatsapp_outbox_due_idx').on(table.state, table.nextAttemptAt),
-    check('whatsapp_outbox_phone_format', sql`${table.recipientPhone} ~ '^\\+[1-9][0-9]{7,14}$'`),
-    check('whatsapp_outbox_attempts_nonnegative', sql`${table.attempts} >= 0`),
   ],
 );
 

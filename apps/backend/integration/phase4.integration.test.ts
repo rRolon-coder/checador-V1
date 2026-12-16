@@ -6,7 +6,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, vi, it } from 'vitest';
 
 import { createApp } from '../src/app.js';
 import type { Environment } from '../src/config/env.js';
@@ -30,13 +30,13 @@ integrationDescribe('fase 4 con PostgreSQL real',()=>{
   const material=materialFromPrivateKey(generateKeyPairSync('ed25519').privateKey);const events=new IntegrityEventService(runtimePool,{getMaterial:()=>Promise.resolve(material)});
   const employees=new EmployeeService(runtimePool,events);const schedules=new ScheduleService(runtimePool,events);const zones=new ZoneService(runtimePool,events);const settings=new SettingsService(runtimePool,events);const attendance=new AttendanceService(runtimePool,events);
   const suffix=randomUUID().slice(0,8);let actorId:string;let employeeId:string;let workDate:string;let checkInAt:Date;let checkOutAt:Date;
-  const environment:Environment={NODE_ENV:'test',HOST:'127.0.0.1',PORT:3000,DATABASE_URL:databaseUrl??'postgresql://invalid',DATABASE_RUNTIME_ROLE:'checador_runtime',SIGNING_PRIVATE_KEY_PATH:'./invalid.pem',CHECKPOINT_SCHEDULER_ENABLED:false,CHECKPOINT_POLL_INTERVAL_MS:60_000,JOB_SCHEDULER_ENABLED:false,JOB_POLL_INTERVAL_MS:60_000,WHATSAPP_PROVIDER:'fake',WHATSAPP_GRAPH_API_VERSION:'v27.0',WHATSAPP_WORKER_ENABLED:false,WHATSAPP_POLL_INTERVAL_MS:5_000,SESSION_SECRET:'phase4-integration-session-secret-at-least-32-characters',SESSION_TTL_MS:28_800_000,SESSION_COOKIE_NAME:'checador.phase4.sid',TRUST_PROXY_HOPS:0,LOGIN_MAX_ATTEMPTS:5,LOGIN_WINDOW_MINUTES:15,LOGIN_BLOCK_MINUTES:15,LOG_LEVEL:'silent'};
+  const environment:Environment={NODE_ENV:'test',HOST:'127.0.0.1',PORT:3000,DATABASE_URL:databaseUrl??'postgresql://invalid',DATABASE_RUNTIME_ROLE:'checador_runtime',SIGNING_PRIVATE_KEY_PATH:'./invalid.pem',CHECKPOINT_SCHEDULER_ENABLED:false,CHECKPOINT_POLL_INTERVAL_MS:60_000,JOB_SCHEDULER_ENABLED:false,JOB_POLL_INTERVAL_MS:60_000,SESSION_SECRET:'phase4-integration-session-secret-at-least-32-characters',SESSION_TTL_MS:28_800_000,SESSION_COOKIE_NAME:'checador.phase4.sid',TRUST_PROXY_HOPS:0,LOGIN_MAX_ATTEMPTS:5,LOGIN_WINDOW_MINUTES:15,LOGIN_BLOCK_MINUTES:15,LOG_LEVEL:'silent'};
   const coords={latitude:19.432608,longitude:-99.133209};
 
   beforeAll(async()=>{const database=await migrationPool.query<{name:string}>('select current_database() name');if(!database.rows[0]?.name.endsWith('_test'))throw new Error('TEST_PHASE4_DATABASE_URL debe terminar en _test.');await migrate(drizzle(migrationPool),{migrationsFolder:'./drizzle'});const keyService=new SigningKeyService(migrationPool);const installation=await migrationPool.query('select 1 from installation limit 1');if(installation.rows[0])await keyService.rotate(material,`PHASE4_${suffix}`);else await keyService.initialize(material,'America/Mexico_City');
     actorId=randomUUID();await runtimePool.query(`insert into users(id,username,display_name,password_hash,enabled,must_change_password)values($1,$2,$3,'test-only',true,false)`,[actorId,`phase4_admin_${suffix}`,'Admin']);await runtimePool.query(`insert into user_roles(user_id,role)values($1,'ADMIN')`,[actorId]);
     employeeId=(await employees.create(actorId,{employeeNumber:`P4-${suffix}`,fullName:'Trabajadora Fase Cuatro'})).id;
-    const days=[1,2,3,4,5,6,7].map(weekday=>({weekday,isWorkday:true as const,startTime:'09:00',endTime:'18:00'}));const schedule=await schedules.create(actorId,{name:`Horario ${suffix}`,days});await schedules.assign(actorId,employeeId,schedule.scheduleId);const zone=await zones.create(actorId,{name:`Zona ${suffix}`,latitude:String(coords.latitude),longitude:String(coords.longitude),radiusMeters:'100'});await zones.assign(actorId,employeeId,zone.zoneId,'GRANT');const settingsHistory=await settings.history();if(settingsHistory.workforce.length===0)await settings.initialize(actorId);
+    const days=[1,2,3,4,5,6,7].map(weekday=>({weekday,isWorkday:true as const,startTime:'09:00',endTime:'18:00',mealStartTime:'12:00',mealEndTime:'14:30'}));const schedule=await schedules.create(actorId,{name:`Horario ${suffix}`,days});await schedules.assign(actorId,employeeId,schedule.scheduleId);const zone=await zones.create(actorId,{name:`Zona ${suffix}`,latitude:String(coords.latitude),longitude:String(coords.longitude),radiusMeters:'100'});await zones.assign(actorId,employeeId,zone.zoneId,'GRANT');const settingsHistory=await settings.history();if(settingsHistory.workforce.length===0)await settings.initialize(actorId);
     const today=Temporal.Now.instant().toZonedDateTimeISO('America/Mexico_City').toPlainDate();workDate=today.add({days:1}).toString();checkInAt=new Date(today.add({days:1}).toPlainDateTime('09:05').toZonedDateTime('America/Mexico_City').toInstant().epochMilliseconds);checkOutAt=new Date(today.add({days:1}).toPlainDateTime('18:05').toZonedDateTime('America/Mexico_City').toInstant().epochMilliseconds);
   });
   afterAll(async()=>{await runtimePool.end();await migrationPool.end();});
@@ -53,5 +53,30 @@ integrationDescribe('fase 4 con PostgreSQL real',()=>{
 
   it('cierra automáticamente sin fabricar movimientos y protege las consultas',async()=>{const open=(await employees.create(actorId,{employeeNumber:`P4-A-${suffix}`,fullName:'Autocierre'})).id;const schedule=(await runtimePool.query<{schedule_id:string}>('select schedule_id from schedule_versions order by recorded_at limit 1')).rows[0]!.schedule_id;await schedules.assign(actorId,open,schedule);const zone=(await runtimePool.query<{zone_id:string}>('select zone_id from zone_versions order by recorded_at limit 1')).rows[0]!.zone_id;await zones.assign(actorId,open,zone,'GRANT');await attendance.registerMovement({employeeId:open,type:'CHECK_IN',effectiveAt:checkInAt,receivedAt:checkInAt,...coords});const day=(await attendance.list({page:1,pageSize:20,employeeId:open})).items[0]!;await runtimePool.query(`update jobs set run_at=now() where logical_key=$1`,[`attendance-auto-close:${day.id}`]);expect(await new AttendanceAutoCloseScheduler(runtimePool,events,logger,60_000).runOnce()).toBe(true);const closed=await attendance.getDay(day.id);expect(closed.status).toBe('INCOMPLETE');expect(closed.movements).toHaveLength(1);const evidence=await runtimePool.query<{count:number}>(`select count(*)::int count from integrity_events where event_type='SESSION_AUTO_CLOSED' and employee_id=$1`,[open]);expect(evidence.rows[0]?.count).toBe(1);const app=createApp({pool:runtimePool,environment,logger,integrityEvents:events});await request(app).get('/api/attendance/days').expect(401);});
 
-  it('restringe las consultas EMPLOYEE a sus propias jornadas',async()=>{const users=new UserService(runtimePool);const temporary=`Temporal-${randomUUID()}-Aa1`;const definitive=`Definitiva-${randomUUID()}-Aa1`;const user=await users.create(actorId,{username:`phase4_employee_${suffix}`,displayName:'Empleado fase 4',temporaryPassword:temporary,roles:['EMPLOYEE']});await employees.linkAccount(actorId,employeeId,user.id);const app=createApp({pool:runtimePool,environment,logger,integrityEvents:events});const agent=request.agent(app);let csrf=csrfResponseSchema.parse((await agent.get('/api/auth/csrf')).body).csrfToken;csrf=authenticatedSessionSchema.parse((await agent.post('/api/auth/login').set('x-csrf-token',csrf).send({username:user.username,password:temporary})).body).csrfToken;csrf=authenticatedSessionSchema.parse((await agent.post('/api/auth/change-password').set('x-csrf-token',csrf).send({currentPassword:temporary,newPassword:definitive})).body).csrfToken;void csrf;const own=await agent.get('/api/attendance/days').expect(200);expect(attendanceDayListResponseSchema.parse(own.body).total).toBe(1);const other=(await runtimePool.query<{id:string}>('select id from attendance_days where employee_id<>$1 limit 1',[employeeId])).rows[0]!;await agent.get(`/api/attendance/days/${other.id}`).expect(403);});
+  it('restringe las consultas EMPLOYEE a sus propias jornadas',async()=>{const users=new UserService(runtimePool);const temporary=`Temporal-${randomUUID()}-Aa1`;const definitive=`Definitiva-${randomUUID()}-Aa1`;const user=await users.create(actorId,{username:`phase4_employee_${suffix}`,displayName:'Empleado fase 4',temporaryPassword:temporary,roles:['EMPLOYEE']});await employees.linkAccount(actorId,employeeId,user.id);const app=createApp({pool:runtimePool,environment,logger,integrityEvents:events});vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(checkInAt.getTime()+86400000));const agent=request.agent(app);try{let csrf=csrfResponseSchema.parse((await agent.get('/api/auth/csrf')).body).csrfToken;csrf=authenticatedSessionSchema.parse((await agent.post('/api/auth/login').set('x-csrf-token',csrf).send({username:user.username,password:temporary})).body).csrfToken;csrf=authenticatedSessionSchema.parse((await agent.post('/api/auth/change-password').set('x-csrf-token',csrf).send({currentPassword:temporary,newPassword:definitive})).body).csrfToken;
+    const path='/api/attendance/me/movements';
+    await agent.post(path).send({}).expect(403);
+    await agent.get('/api/attendance/me/state').expect(200);
+
+      const key=randomUUID();
+      const send=(type:string,k=randomUUID() as string)=>agent.post(path).set('x-csrf-token',csrf).set('Idempotency-Key',k).send({type,location:{...coords,accuracyMeters:5},...(type==='TEMPORARY_EXIT'?{reason:'prueba'}:{})});
+      await agent.post(path).set('x-csrf-token',csrf).set('Idempotency-Key',randomUUID()).send({type:'CHECK_IN',employeeId,location:{...coords,accuracyMeters:5}}).expect(400);
+      await agent.post(path).set('x-csrf-token',csrf).set('Idempotency-Key',randomUUID()).send({type:'CHECK_IN',location:{latitude:0,longitude:0,accuracyMeters:5}}).expect(409);
+      await send('CHECK_IN',key).expect(201);
+      await send('CHECK_IN',key).expect(200);
+      await send('CHECK_OUT',key).expect(409);
+      await send('MEAL_START').expect(409);
+      vi.setSystemTime(Date.now()+3*3600000);
+      await send('MEAL_START').expect(201);
+      await send('TEMPORARY_EXIT').expect(409);
+      vi.setSystemTime(Date.now()+60000);
+      await send('MEAL_END').expect(201);
+      await send('MEAL_START').expect(409);
+      for(const type of ['TEMPORARY_EXIT','TEMPORARY_RETURN','CHECK_OUT']){
+        vi.setSystemTime(Date.now()+60000);
+        await send(type).expect(201);
+      }
+      const signed=await runtimePool.query("select event_id from integrity_events where actor_user_id=$1 and source='EMPLOYEE'",[user.id]);
+      expect(signed.rows).toHaveLength(6);
+    const own=await agent.get('/api/attendance/days').expect(200);expect(attendanceDayListResponseSchema.parse(own.body).total).toBe(2);const other=(await runtimePool.query<{id:string}>('select id from attendance_days where employee_id<>$1 limit 1',[employeeId])).rows[0]!;await agent.get(`/api/attendance/days/${other.id}`).expect(403);}finally{vi.useRealTimers()}});
 });

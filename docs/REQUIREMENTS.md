@@ -1,3 +1,9 @@
+> [Fase 11 · horarios, límite semanal y comida](COMIDAS.md) amplía los movimientos de fase 10.
+
+> **Fase 10 vigente.** El registro ordinario pasa a la [API web personal](CHECADO_WEB.md).
+> Sustituye las referencias anteriores al canal de WhatsApp, sus credenciales,
+> tareas y vinculación telefónica obligatoria. Los registros firmados se conservan.
+
 # Requerimientos — Checador
 
 Estado: línea base aprobada; detalles técnicos propuestos se identifican como tales. Producto definitivo desde cero, instalación independiente para una empresa de 12 trabajadores, no SaaS. React, Express y PostgreSQL. Único canal ordinario de asistencia: WhatsApp con ubicación en zona autorizada. Sin QR, NFC, checado web, nómina, horas extras, calendario de excepciones ni auditoría ejecutada por el producto.

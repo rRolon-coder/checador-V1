@@ -3,7 +3,7 @@ import { hashSchema, idSchema, localDateSchema, utcInstantSchema } from './commo
 
 const minutesSchema = z.number().int().min(0).max(1440);
 const secondsSchema = z.number().int().min(60).max(2_592_000);
-export const workforceSettingsInputSchema = z.object({ entryLateMinutes: minutesSchema, exitEarlyMinutes: minutesSchema, cutoffGraceMinutes: minutesSchema });
+export const workforceSettingsInputSchema = z.object({ entryLateMinutes: minutesSchema, exitEarlyMinutes: minutesSchema, cutoffGraceMinutes: minutesSchema, weeklyOrdinaryLimitMinutes:z.number().int().min(1).max(10080).optional(),mealReturnToleranceMinutes:minutesSchema.optional() });
 export const whatsappSettingsInputSchema = z.object({ conversationTtlSeconds: secondsSchema, receiveToleranceSeconds: secondsSchema });
 export const workforceSettingsVersionSchema = workforceSettingsInputSchema.extend({ id: idSchema, version: z.number().int().positive(), effectiveFromDate: localDateSchema, recordedAt: utcInstantSchema, actorId: idSchema.nullable(), contentHash: hashSchema });
 export const whatsappSettingsVersionSchema = whatsappSettingsInputSchema.extend({ id: idSchema, version: z.number().int().positive(), effectiveFrom: utcInstantSchema, recordedAt: utcInstantSchema, actorId: idSchema.nullable(), contentHash: hashSchema });

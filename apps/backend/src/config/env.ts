@@ -31,22 +31,6 @@ const environmentSchema = z.object({
     .min(1_000)
     .max(300_000)
     .default(60_000),
-  WHATSAPP_PROVIDER: z.enum(['fake', 'meta']).default('fake'),
-  WHATSAPP_GRAPH_API_VERSION: z.string().regex(/^v[1-9][0-9]*\.0$/).default('v27.0'),
-  WHATSAPP_PHONE_NUMBER_ID: z.string().regex(/^[0-9]+$/).optional(),
-  WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
-  WHATSAPP_APP_SECRET: z.string().min(1).optional(),
-  WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().min(1).optional(),
-  WHATSAPP_WORKER_ENABLED: z
-    .enum(['true', 'false'])
-    .default('true')
-    .transform((value) => value === 'true'),
-  WHATSAPP_POLL_INTERVAL_MS: z.coerce
-    .number()
-    .int()
-    .min(1_000)
-    .max(300_000)
-    .default(5_000),
   SESSION_SECRET: z.string().min(32),
   SESSION_TTL_MS: z.coerce
     .number()
@@ -69,17 +53,9 @@ const environmentSchema = z.object({
         db.search || db.hash || !db.hostname || db.pathname.length < 2 ||
         !/^[a-f0-9]{64}$/.test(db.password) ||
         value.TRUST_PROXY_HOPS !== 1 || !value.SIGNING_PRIVATE_KEY_PATH.startsWith('/') ||
-        value.WHATSAPP_PROVIDER !== 'meta' || !/^[a-f0-9]{64}$/.test(value.SESSION_SECRET) ||
-        !/^[a-f0-9]{64}$/.test(value.WHATSAPP_WEBHOOK_VERIFY_TOKEN ?? '') ||
-        !/^[a-f0-9]{32}$/i.test(value.WHATSAPP_APP_SECRET ?? '') ||
-        !/^\S{32,}$/.test(value.WHATSAPP_ACCESS_TOKEN ?? '')) {
+        !/^[a-f0-9]{64}$/.test(value.SESSION_SECRET)) {
       context.addIssue({ code: 'custom', message: 'Configuración de producción inválida.' });
     }
-  }
-  if (value.WHATSAPP_PROVIDER !== 'meta') return;
-  for (const field of ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_WEBHOOK_VERIFY_TOKEN'] as const) {
-    const configured = value[field];
-    if (configured === undefined || configured.startsWith('replace-with-')) context.addIssue({ code: 'custom', path: [field], message: `${field} debe configurarse para el proveedor Meta.` });
   }
 });
 

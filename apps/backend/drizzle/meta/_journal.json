@@ -71,6 +71,41 @@
       "when": 1797446577025,
       "tag": "0009_employee_hire_date_nss",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797456734475,
+      "tag": "0010_web_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797456754248,
+      "tag": "0011_retire_whatsapp",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797459309714,
+      "tag": "0012_schedule_meals",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797459320207,
+      "tag": "0013_meal_movements",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797459339225,
+      "tag": "0014_meal_constraints",
+      "breakpoints": true
     }
   ]
 }

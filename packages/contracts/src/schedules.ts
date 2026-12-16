@@ -3,9 +3,15 @@ import { hashSchema, idSchema, localDateSchema, paginationMetaSchema, pagination
 
 export const weekdaySchema = z.number().int().min(1).max(7);
 export const localTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const weeklySummarySchema=z.object({
+ workdayCount:z.number(),restDayCount:z.number(),restWeekdays:z.array(weekdaySchema),
+ weeklyGrossMinutes:z.number(),weeklyMealMinutes:z.number(),weeklyOrdinaryMinutes:z.number(),
+ weeklyLimitMinutes:z.number(),exceedsWeeklyLimit:z.boolean()
+});
 export const scheduleDaySchema = z.discriminatedUnion('isWorkday', [
-  z.object({ weekday: weekdaySchema, isWorkday: z.literal(false), startTime: z.null(), endTime: z.null() }),
-  z.object({ weekday: weekdaySchema, isWorkday: z.literal(true), startTime: localTimeSchema, endTime: localTimeSchema })
+  z.object({ weekday: weekdaySchema, isWorkday: z.literal(false), startTime: z.null(), endTime: z.null(),mealStartTime:z.null().optional(),mealEndTime:z.null().optional() }),
+  z.object({ weekday: weekdaySchema, isWorkday: z.literal(true), startTime: localTimeSchema, endTime: localTimeSchema,mealStartTime:localTimeSchema.nullish(),mealEndTime:localTimeSchema.nullish() })
+    .refine(d=>d.mealStartTime==null&&d.mealEndTime==null||!!(d.mealStartTime&&d.mealEndTime&&d.startTime<d.mealStartTime&&d.mealStartTime<d.mealEndTime&&d.mealEndTime<d.endTime), "Intervalo de comida inválido")
     .refine((day) => day.endTime > day.startTime, { message: 'La salida debe ser posterior a la entrada.', path: ['endTime'] }),
 ]);
 export const weeklyDaysSchema = z.array(scheduleDaySchema).length(7).superRefine((days, context) => {
@@ -15,7 +21,7 @@ export const weeklyDaysSchema = z.array(scheduleDaySchema).length(7).superRefine
 export const scheduleVersionSchema = z.object({
   id: idSchema, scheduleId: idSchema, version: z.number().int().positive(), name: z.string().min(1).max(120),
   enabled: z.boolean(), effectiveFromDate: localDateSchema, recordedAt: utcInstantSchema, actorId: idSchema.nullable(),
-  contentHash: hashSchema, days: weeklyDaysSchema,
+  summary:weeklySummarySchema.optional(),contentHash: hashSchema, days: weeklyDaysSchema,
 });
 export const scheduleSchema = z.object({ id: idSchema, createdAt: utcInstantSchema, currentVersion: scheduleVersionSchema.nullable() });
 export const scheduleListQuerySchema = paginationQuerySchema.extend({ search: z.string().trim().max(100).optional(), enabled: z.coerce.boolean().optional() });
