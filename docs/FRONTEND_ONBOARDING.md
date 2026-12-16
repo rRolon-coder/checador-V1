@@ -1254,3 +1254,36 @@ sus filtros, pero no existe todavía una especificación visual definitiva ni un
 resumen global de actividad reciente independiente de estos reportes. La pantalla
 no calcula métricas adicionales, no modifica filas originales y no sustituye la
 extracción de evidencia del auditor (`POST /api/evidence/exports`).
+
+### Historial laboral en edición de usuarios — diseño provisional
+
+La pestaña **Información laboral** del modal de edición muestra una sección
+desplegable **Historial laboral** únicamente cuando la cuenta tiene un trabajador
+vinculado. Los apartados son de sólo lectura y cargan sus datos al abrirse para no
+consultar historiales que el administrador todavía no está visualizando.
+
+Consultas conectadas en `apps/frontend/src/api/employeeManagement.ts`:
+
+- `GET /api/employees/:id/status`: estados laborales, estado anterior, motivo,
+  vigencia y responsable.
+- `GET /api/employees/:id/phones`: vinculaciones y desvinculaciones del teléfono
+  E.164, con sus fechas de vigencia.
+- `GET /api/employees/:id/schedule/history`: asignaciones y retiros de horarios,
+  con fecha de vigencia; el nombre se resuelve con el catálogo existente.
+- `GET /api/employees/:id/zones/history`: autorizaciones y retiros de zonas; el
+  nombre se resuelve con el catálogo existente.
+- `GET /api/employees/:id/configurations`: instantánea de la configuración laboral
+  en el momento solicitado (estado, teléfono, horario y zonas).
+
+La UI conserva estados de carga, ausencia de registros, errores y reintento. Las
+mutaciones laborales invalidan también estas claves de historial mediante
+TanStack Query. No se permite modificar ni eliminar registros históricos desde el
+modal.
+
+Limitación del contrato actual: `configurations` no devuelve una colección de
+versiones anteriores o programadas, sino una única instantánea con `at`; por ello
+no se presentan falsos estados “anterior” o “programado”. Para mostrar una línea
+histórica completa se necesitaría un endpoint o contrato versionado adicional.
+La distribución y los textos son provisionales y quedan sujetos al diseño
+definitivo de Figma. Se conservan las integraciones actuales de teléfonos y
+WhatsApp.

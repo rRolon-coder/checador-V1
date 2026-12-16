@@ -4,8 +4,10 @@ import { createEmployeeRequestSchema, updateEmployeeRequestSchema, bindEmployeeP
 import { ZodError } from 'zod';
 import { ApiClientError } from '../../api/client';
 import { createEmployee, listEmployees } from '../../api/employees';
-import { getEmployee, updateEmployee, linkEmployee, setEmployeePhone, listSchedules, listZones, getScheduleAssignments, setEmployeeSchedule, setEmployeeZone } from '../../api/employeeManagement';
+import { getEmployee, updateEmployee, linkEmployee, setEmployeePhone, listSchedules, listZones, getScheduleAssignments, getEmployeeStatusHistory, getEmployeePhoneHistory, getEmployeeConfigurationSnapshot, getEmployeeZoneHistory, setEmployeeSchedule, setEmployeeZone } from '../../api/employeeManagement';
 import { useAuth } from '../../auth/AuthContext';
+
+const laborStatusLabels = { ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' } as const;
 
 export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy: (busy: boolean) => void }) {
   const { session } = useAuth();
@@ -16,6 +18,7 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const [selected, setSelected] = useState('');
   const [schedule, setSchedule] = useState('');
   const [zone, setZone] = useState('');
+  const [historyOpen, setHistoryOpen] = useState({ status: false, phones: false, schedules: false, zones: false, configurations: false });
   const inFlight = useRef(false);
   const [feedback, setFeedback] = useState('');
   const employees = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees, staleTime: 0, refetchOnWindowFocus: false });
@@ -23,13 +26,22 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const detail = useQuery({ queryKey: ['employees', 'detail', linked?.id], queryFn: () => getEmployee(linked!.id), enabled: Boolean(linked), refetchOnWindowFocus: false });
   const schedules = useQuery({ queryKey: ['employee-management', 'schedules'], queryFn: listSchedules, enabled: Boolean(linked) });
   const zones = useQuery({ queryKey: ['employee-management', 'zones'], queryFn: listZones, enabled: Boolean(linked) });
-  const history = useQuery({ queryKey: ['employees', 'schedule-history', linked?.id], queryFn: () => getScheduleAssignments(linked!.id), enabled: Boolean(linked) });
+  const history = useQuery({ queryKey: ['employees', 'schedule-history', linked?.id], queryFn: () => getScheduleAssignments(linked!.id), enabled: Boolean(linked && historyOpen.schedules) });
+  const statusHistory = useQuery({ queryKey: ['employees', 'status-history', linked?.id], queryFn: () => getEmployeeStatusHistory(linked!.id), enabled: Boolean(linked && historyOpen.status) });
+  const phoneHistory = useQuery({ queryKey: ['employees', 'phone-history', linked?.id], queryFn: () => getEmployeePhoneHistory(linked!.id), enabled: Boolean(linked && historyOpen.phones) });
+  const zoneHistory = useQuery({ queryKey: ['employees', 'zone-history', linked?.id], queryFn: () => getEmployeeZoneHistory(linked!.id), enabled: Boolean(linked && historyOpen.zones) });
+  const configurationSnapshot = useQuery({ queryKey: ['employees', 'configuration-snapshot', linked?.id], queryFn: () => getEmployeeConfigurationSnapshot(linked!.id), enabled: Boolean(linked && historyOpen.configurations) });
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ['employees'] }),
       client.invalidateQueries({ queryKey: ['users'] }),
       client.invalidateQueries({ queryKey: ['employee-attendance'] }),
       client.invalidateQueries({ queryKey: ['admin-attendance'] }),
+      client.invalidateQueries({ queryKey: ['employees', 'status-history'] }),
+      client.invalidateQueries({ queryKey: ['employees', 'phone-history'] }),
+      client.invalidateQueries({ queryKey: ['employees', 'schedule-history'] }),
+      client.invalidateQueries({ queryKey: ['employees', 'zone-history'] }),
+      client.invalidateQueries({ queryKey: ['employees', 'configuration-snapshot'] }),
     ]);
   };
   const mutation = useMutation({
@@ -106,7 +118,6 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
         {employee.phoneE164 ? <button type="button" onClick={() => run(async () => { await setEmployeePhone(employee.id, '', csrf); setPhone(''); return 'Teléfono desvinculado.'; })}>Retirar teléfono vigente</button> : null}
       </>, async () => { const value = bindEmployeePhoneRequestSchema.parse({ phone }); await setEmployeePhone(employee.id, value.phone, csrf); setPhone(''); return 'Teléfono guardado.'; }, 'Guardar teléfono')}
       <section className="employee-info-section"><h3>Horario laboral</h3><p>Vigente: {employee.currentSchedule?.name ?? 'Sin horario asignado'}</p>
-        {history.isPending ? <p>Cargando asignaciones…</p> : history.isError ? <p role="alert">No se pudieron consultar las asignaciones. <button type="button" onClick={() => void history.refetch()}>Reintentar</button></p> : <ul>{history.data?.items.slice(0, 3).map(item => <li key={item.id}>{item.action === 'UNASSIGN' ? 'Sin horario' : schedules.data?.find(s => s.id === item.scheduleId)?.currentVersion?.name ?? 'Horario asignado'} · vigente desde {item.effectiveFromDate}</li>)}</ul>}
         {schedules.isPending ? <p>Cargando horarios…</p> : schedules.isError ? <p role="alert">No se pudieron consultar horarios. <button type="button" onClick={() => void schedules.refetch()}>Reintentar</button></p> : form('Asignación', <>
           <label className="create-user-roles">Horario<select required value={schedule} onChange={event => setSchedule(event.target.value)}><option value="">Selecciona una opción</option><option value="remove">Sin horario (retirar asignación)</option>{schedules.data?.filter(s => s.currentVersion?.enabled).map(s => <option key={s.id} value={s.id}>{s.currentVersion?.name}</option>)}</select></label>
           {!schedules.data?.some(s => s.currentVersion?.enabled) ? <p>No hay horarios habilitados. Su creación se realiza fuera de este modal.</p> : null}
@@ -116,6 +127,30 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
       <section className="employee-info-section"><h3>Zonas autorizadas</h3>
         {employee.authorizedZones.length ? <ul>{employee.authorizedZones.map(z => <li key={z.zoneId}>{z.name} <button type="button" disabled={mutation.isPending} onClick={() => run(async () => { await setEmployeeZone(employee.id, z.zoneId, false, csrf); return 'Autorización de zona retirada.'; })}>Retirar</button></li>)}</ul> : <p>Sin zonas autorizadas.</p>}
         {zones.isPending ? <p>Cargando zonas…</p> : zones.isError ? <p role="alert">No se pudieron consultar zonas. <button type="button" onClick={() => void zones.refetch()}>Reintentar</button></p> : form('Autorizar zona', <label className="create-user-roles">Zona<select value={zone} required onChange={event => setZone(event.target.value)}><option value="">Selecciona una zona</option>{zones.data?.filter(z => z.currentVersion?.enabled && !employee.authorizedZones.some(a => a.zoneId === z.id)).map(z => <option key={z.id} value={z.id}>{z.currentVersion?.name}</option>)}</select>{!zones.data?.some(z => z.currentVersion?.enabled) ? <p>No hay zonas habilitadas. Su creación se realiza fuera de este modal.</p> : null}</label>, async () => { await setEmployeeZone(employee.id, zone, true, csrf); setZone(''); return 'Zona autorizada.'; }, 'Autorizar zona')}
+      </section>
+      <section className="employee-info-section employee-history-section">
+        <h3>Historial laboral</h3>
+        <p className="create-user-field-hint">Los registros son informativos y de sólo lectura. Las fechas se muestran en el formato recibido por el servidor.</p>
+        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, status: event.currentTarget.open }))}>
+          <summary>Estados laborales</summary>
+          {statusHistory.isPending ? <p role="status">Cargando estados…</p> : statusHistory.isError ? <p role="alert">No se pudo consultar el historial de estados. <button type="button" onClick={() => void statusHistory.refetch()}>Reintentar</button></p> : statusHistory.data?.items.length ? <ul>{statusHistory.data.items.map(item => <li key={item.id}><strong>{{ ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' }[item.status]}</strong>{item.previousStatus ? ` · antes: ${{ ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' }[item.previousStatus]}` : ''} · vigente desde {item.effectiveFrom}{item.reason ? ` · motivo: ${item.reason}` : ''}</li>)}</ul> : <p role="status">No hay estados laborales registrados.</p>}
+        </details>
+        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, phones: event.currentTarget.open }))}>
+          <summary>Teléfonos</summary>
+          {phoneHistory.isPending ? <p role="status">Cargando teléfonos…</p> : phoneHistory.isError ? <p role="alert">No se pudo consultar el historial de teléfonos. <button type="button" onClick={() => void phoneHistory.refetch()}>Reintentar</button></p> : phoneHistory.data?.items.length ? <ul>{phoneHistory.data.items.map(item => <li key={item.id}><strong>{item.action === 'BIND' ? 'Vinculado' : 'Desvinculado'}</strong> · {item.phoneE164} · vigente desde {item.effectiveFrom}</li>)}</ul> : <p role="status">No hay teléfonos registrados.</p>}
+        </details>
+        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, schedules: event.currentTarget.open }))}>
+          <summary>Horarios asignados</summary>
+          {history.isPending ? <p role="status">Cargando asignaciones…</p> : history.isError ? <p role="alert">No se pudieron consultar las asignaciones. <button type="button" onClick={() => void history.refetch()}>Reintentar</button></p> : history.data?.items.length ? <ul>{history.data.items.map(item => <li key={item.id}><strong>{item.action === 'UNASSIGN' ? 'Retirado' : 'Asignado'}</strong> · {item.action === 'UNASSIGN' ? 'Sin horario' : schedules.data?.find(scheduleItem => scheduleItem.id === item.scheduleId)?.currentVersion?.name ?? 'Horario asignado'} · vigente desde {item.effectiveFromDate}</li>)}</ul> : <p role="status">No hay asignaciones de horario registradas.</p>}
+        </details>
+        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, zones: event.currentTarget.open }))}>
+          <summary>Zonas autorizadas</summary>
+          {zoneHistory.isPending ? <p role="status">Cargando zonas…</p> : zoneHistory.isError ? <p role="alert">No se pudo consultar el historial de zonas. <button type="button" onClick={() => void zoneHistory.refetch()}>Reintentar</button></p> : zoneHistory.data?.items.length ? <ul>{zoneHistory.data.items.map(item => <li key={item.id}><strong>{item.action === 'GRANT' ? 'Autorizada' : 'Retirada'}</strong> · {zones.data?.find(zoneItem => zoneItem.id === item.zoneId)?.currentVersion?.name ?? 'Zona registrada'} · vigente desde {item.effectiveFrom}</li>)}</ul> : <p role="status">No hay asignaciones de zonas registradas.</p>}
+        </details>
+        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, configurations: event.currentTarget.open }))}>
+          <summary>Configuración laboral</summary>
+          {configurationSnapshot.isPending ? <p role="status">Cargando configuración…</p> : configurationSnapshot.isError ? <p role="alert">No se pudo consultar la configuración laboral. <button type="button" onClick={() => void configurationSnapshot.refetch()}>Reintentar</button></p> : configurationSnapshot.data ? <div className="employee-history-snapshot"><p>Instantánea vigente al: {configurationSnapshot.data.at}</p><p>Estado: {configurationSnapshot.data.status ? laborStatusLabels[configurationSnapshot.data.status.status] : 'Sin estado'}</p><p>Teléfono: {configurationSnapshot.data.phone?.phoneE164 ?? 'Sin teléfono'}</p><p>Horario asignado: {configurationSnapshot.data.scheduleAssignment ? schedules.data?.find(scheduleItem => scheduleItem.id === configurationSnapshot.data.scheduleAssignment?.scheduleId)?.currentVersion?.name ?? 'Asignado' : 'Sin horario'}</p><p>Zonas asignadas: {configurationSnapshot.data.zoneAssignments.length}</p><p className="create-user-field-hint">El backend expone esta instantánea temporal; no existe una colección histórica de configuraciones para editar desde este modal.</p></div> : <p role="status">No hay configuración laboral disponible.</p>}
+        </details>
       </section>
     </> : null}
   </div>;

@@ -3,6 +3,8 @@ import {
   bindEmployeePhoneRequestSchema, employeePhoneVersionSchema, type scheduleListResponseSchema,
   zoneListResponseSchema, assignScheduleRequestSchema, scheduleAssignmentSchema,
   scheduleAssignmentHistoryResponseSchema, assignZoneRequestSchema, zoneAssignmentSchema,
+  employeeStatusHistoryResponseSchema, employeePhoneHistoryResponseSchema,
+  employeeConfigurationSnapshotSchema, zoneAssignmentHistoryResponseSchema,
   type UpdateEmployeeRequest,
 } from '@checador/contracts';
 import { getSchedulesPage } from './schedules';
@@ -42,6 +44,18 @@ export async function listZones() {
 }
 export async function getScheduleAssignments(id: string) {
   return scheduleAssignmentHistoryResponseSchema.parse(await apiRequest(`${root}/${id}/schedule/history`, { notifyAuthFailure: true }));
+}
+export async function getEmployeeStatusHistory(id: string) {
+  return employeeStatusHistoryResponseSchema.parse(await apiRequest(`${root}/${id}/status`, { notifyAuthFailure: true }));
+}
+export async function getEmployeePhoneHistory(id: string) {
+  return employeePhoneHistoryResponseSchema.parse(await apiRequest(`${root}/${id}/phones`, { notifyAuthFailure: true }));
+}
+export async function getEmployeeConfigurationSnapshot(id: string) {
+  return employeeConfigurationSnapshotSchema.parse(await apiRequest(`${root}/${id}/configurations`, { notifyAuthFailure: true }));
+}
+export async function getEmployeeZoneHistory(id: string) {
+  return zoneAssignmentHistoryResponseSchema.parse(await apiRequest(`${root}/${id}/zones/history`, { notifyAuthFailure: true }));
 }
 export async function setEmployeeSchedule(id: string, scheduleId: string, csrfToken: string) {
   return scheduleAssignmentSchema.parse(await apiRequest(`${root}/${id}/schedule`, {

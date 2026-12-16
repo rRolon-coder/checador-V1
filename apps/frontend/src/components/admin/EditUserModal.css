@@ -38,6 +38,12 @@
 .employee-info-section ul { padding-left: 18px; }
 .employee-info-section li { margin: 8px 0; overflow-wrap: anywhere; }
 .employee-information p { margin: 8px 0; }
+.employee-history-section details { margin-top: 10px; border: 1px solid #d1def4; border-radius: 6px; background: #fbfdff; }
+.employee-history-section summary { padding: 12px; color: var(--admin-heading); font-weight: 500; cursor: pointer; }
+.employee-history-section details > :not(summary) { margin-inline: 12px; }
+.employee-history-section ul { margin: 0 0 12px; }
+.employee-history-section li { margin: 8px 0; }
+.employee-history-snapshot { padding-bottom: 10px; }
 @media (max-width: 480px) {
   .admin-dashboard .employee-information button, .admin-dashboard .edit-user-tabs button { min-height: 44px; }
 }
