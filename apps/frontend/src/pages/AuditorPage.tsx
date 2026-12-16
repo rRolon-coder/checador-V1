@@ -1,6 +1,6 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { extractEvidence, extractionForDates } from '../api/evidence';
+import { evidenceKeys, extractEvidence, extractionForDates, getEvidenceExports } from '../api/evidence';
 import type { Extraction } from '@checador/contracts';
 import { logout } from '../api/auth';
 import { ApiClientError } from '../api/client';
@@ -20,10 +20,14 @@ export function AuditorPage() {
   const inFlight = useRef(false);
   const [receiving, setReceiving] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyPage, setHistoryPage] = useState(1);
+  const queryClient = useQueryClient();
+  const history = useQuery({ queryKey: evidenceKeys.exports(historyPage), queryFn: () => getEvidenceExports(historyPage), enabled: historyOpen, retry: false });
   const extraction = useMutation({
     mutationFn: (input: Extraction) => extractEvidence(input, session!.csrfToken, () => setReceiving(true)),
     retry: false, gcTime: 0,
-    onSettled: () => { inFlight.current = false; setReceiving(false); },
+    onSettled: () => { inFlight.current = false; setReceiving(false); void queryClient.invalidateQueries({ queryKey: evidenceKeys.all }); },
   });
   const submit = () => {
     if (inFlight.current) return;
@@ -77,6 +81,19 @@ export function AuditorPage() {
       {validationError || extraction.isError ? <p className="auditor-error" role="alert">{validationError ?? (extraction.error instanceof ApiClientError ? extraction.error.message : 'No fue posible recibir el archivo de evidencia. Revisa la conexión e intenta nuevamente.')}</p> : null}
       {signOut.isError ? <p className="auditor-error" role="alert">{signOut.error instanceof ApiClientError
         ? signOut.error.message : 'No fue posible cerrar sesión. Intenta nuevamente.'}</p> : null}
+      <details className="auditor-history" open={historyOpen} onToggle={event => setHistoryOpen(event.currentTarget.open)}>
+        <summary>Historial de extracciones</summary>
+        {historyOpen && history.isPending ? <p className="auditor-feedback" role="status">Cargando historial…</p> : null}
+        {historyOpen && history.isError ? <p className="auditor-error" role="alert">{history.error instanceof ApiClientError ? history.error.message : 'No fue posible consultar el historial de extracciones.'} <button type="button" onClick={() => void history.refetch()}>Reintentar</button></p> : null}
+        {historyOpen && history.data && history.data.items.length === 0 ? <p className="auditor-feedback" role="status">No hay extracciones registradas.</p> : null}
+        {history.data ? <>
+          <div className="auditor-history-list">{history.data.items.map(item => {
+            const report = item.filters.report;
+            return <details className="auditor-history-item" key={item.id}><summary><span>{item.status === 'GENERATED' ? 'Generada' : 'Fallida'}</span><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('es-MX', { timeZone: 'UTC' })} UTC</time></summary><dl><div><dt>Identificador</dt><dd>{item.id}</dd></div><div><dt>Periodo solicitado</dt><dd>{report ? `${report.from} a ${report.to}` : 'Todo el historial disponible'}</dd></div><div><dt>Responsable</dt><dd>{item.auditorId}</dd></div><div><dt>Estado</dt><dd>{item.status === 'GENERATED' ? 'Generada' : 'Fallida'}</dd></div>{item.packageHash ? <div><dt>Hash del paquete</dt><dd className="auditor-history-integrity">{item.packageHash}</dd></div> : null}</dl></details>;
+          })}</div>
+          {history.data.total > history.data.pageSize ? <nav className="auditor-history-pagination" aria-label="Paginación del historial de extracciones"><button type="button" aria-label="Página anterior" disabled={historyPage <= 1 || history.isFetching} onClick={() => setHistoryPage(page => page - 1)}>←</button><span>Página {history.data.page} de {Math.ceil(history.data.total / history.data.pageSize)}</span><button type="button" aria-label="Página siguiente" disabled={historyPage >= Math.ceil(history.data.total / history.data.pageSize) || history.isFetching} onClick={() => setHistoryPage(page => page + 1)}>→</button></nav> : null}
+        </> : null}
+      </details>
     </main>
   </div>;
 }

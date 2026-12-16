@@ -1,5 +1,14 @@
-import { apiErrorSchema, extractionSchema, type Extraction } from '@checador/contracts';
-import { ApiClientError } from './client';
+import { apiErrorSchema, extractionPageSchema, extractionSchema, type Extraction } from '@checador/contracts';
+import { apiRequest, ApiClientError } from './client';
+
+export const evidenceKeys = {
+  all: ['evidence'] as const,
+  exports: (page: number, pageSize = 20) => ['evidence', 'exports', page, pageSize] as const,
+};
+
+export async function getEvidenceExports(page = 1, pageSize = 20) {
+  return extractionPageSchema.parse(await apiRequest(`/api/evidence/exports?page=${page}&pageSize=${pageSize}`, { notifyAuthFailure: true }));
+}
 
 export function extractionForDates(from: string, to: string): Extraction {
   if (Boolean(from) !== Boolean(to)) throw new Error('Selecciona ambas fechas o deja las dos vacías. No se admiten periodos con una sola fecha.');

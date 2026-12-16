@@ -1365,3 +1365,23 @@ instalación. El endpoint no ofrece paginación ni un nombre de responsable, só
 `actorId`; por ello no se muestran datos adicionales ni se inventa una
 identidad. La distribución visual es provisional, conserva los parámetros de
 WhatsApp y no incorpora horarios de comida ni cambios de la PWA.
+
+### Historial de extracciones del auditor
+
+El panel provisional del auditor incorpora un apartado desplegable de historial.
+Al abrirlo consulta `GET /api/evidence/exports?page=&pageSize=` con la sesión
+AUDITOR. El contrato devuelve resultados paginados con identificador, `auditorId`,
+fecha de creación, filtros solicitados, alcance efectivo, estado `GENERATED` o
+`FAILED` y `packageHash` cuando existe.
+
+La UI muestra esos campos en modo sólo lectura, deriva el periodo desde
+`filters.report` cuando fue solicitado y distingue la ausencia de periodo como
+todo el historial disponible. Los detalles se expanden localmente; no se
+agregan descargas para extracciones anteriores porque el backend no conserva el
+ZIP ni ofrece un endpoint de recuperación. La paginación usa el total entregado
+por el servidor y las nuevas extracciones invalidan el historial activo.
+
+El flujo actual de generación y descarga continúa usando únicamente
+`POST /api/evidence/exports` y no reconstruye ni modifica el paquete, sus hashes,
+firmas o manifiestos. El apartado y sus estilos son provisionales, sujetos a la
+revisión definitiva de Figma.
