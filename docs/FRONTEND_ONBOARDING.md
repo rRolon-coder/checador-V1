@@ -1,5 +1,29 @@
 # Incorporación al equipo frontend
 
+## Fecha de contratación y número de seguridad social
+
+ADMIN puede usar estos campos opcionales en POST /api/employees y
+PATCH /api/employees/{id}. Ejemplo ficticio de alta:
+
+```json
+{
+  "employeeNumber": "EMP-005",
+  "fullName": "Ana Pérez",
+  "hireDate": "2022-08-15",
+  "socialSecurityNumber": "01234567890"
+}
+```
+
+En edición, omitir conserva el dato y enviar null lo elimina. Usar una fecha
+local YYYY-MM-DD sin conversión UTC y un campo de texto para los 11 dígitos
+del NSS. El formato inválido devuelve 400 y un duplicado devuelve 409
+EMPLOYEE_NSS_CONFLICT. No se consulta al IMSS.
+
+La fecha aparece en listado y detalle, separada de createdAt. No cambia
+calendarios ni genera ausencias. El NSS se entrega sólo a ADMIN al crear,
+editar o consultar GET /api/employees/{id}. No se envía en listados ni al
+auditor. No guardarlo en logs, analítica o almacenamiento del navegador.
+
 ## Producto y alcance
 
 Checador es una instalación independiente para una empresa pequeña. Administra

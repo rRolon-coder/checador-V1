@@ -9,7 +9,14 @@ PostgreSQL, migraciones Drizzle SQL revisadas. UUID para identidades, bigint par
 | user_roles | user_id, role; PK compuesta; auditor exclusivo mediante servicio transaccional y restricción/trigger |
 | sessions | sid PK, sess json, expire; índice expire; formato connect-pg-simple |
 | auth_rate_limits | scope ACCOUNT/IP, key_hash, attempts, window_started_at, blocked_until; PK(scope,key_hash); estado operativo mutable |
-| employees | id, user_id UNIQUE FK, employee_number UNIQUE, full_name |
+| employees | id, user_id UNIQUE FK, employee_number UNIQUE, full_name, hire_date DATE nullable, social_security_number VARCHAR(11) UNIQUE nullable |
+
+La migración 0009 conserva en NULL los dos datos desconocidos para trabajadores
+existentes. La fecha contractual se guarda sin hora y es independiente de
+created_at. No modifica el inicio del seguimiento de asistencia. El NSS se
+guarda como texto de once dígitos con ceros iniciales. La unicidad sólo aplica
+a valores informados. Los eventos de edición identifican los campos cambiados
+sin incluir el valor del NSS. Restringir el acceso a la base y a sus copias.
 | employee_status_versions | id, employee_id, status, reason, effective_from, suspension_end_date nullable, recorded_at, actor_id, content_hash; historial append-only |
 | employee_phone_versions | id, employee_id, phone_e164, action BIND/UNBIND, effective_from, actor_id, content_hash |
 | active_phone_bindings | employee_id UNIQUE, phone_e164 UNIQUE, version_id; proyección mutable |

@@ -11,10 +11,18 @@ import {
 
 export const employeeStatusSchema = z.enum(['ACTIVE', 'SUSPENDED', 'INACTIVE']);
 
+const hireDate = localDateSchema.refine(day => !day.startsWith('0000-'), 'Fecha de contratación inválida.').nullable();
+const socialSecurityNumber = z.string().regex(/^[0-9]{11}$/, 'El NSS debe tener 11 dígitos.').nullable();
+const employmentFields = {
+  hireDate: hireDate.optional(),
+  socialSecurityNumber: socialSecurityNumber.optional(),
+};
+
 export const employeeSummarySchema = z.object({
   id: idSchema,
   employeeNumber: z.string().min(1).max(40),
   fullName: z.string().min(1).max(160),
+  hireDate,
   userId: idSchema.nullable(),
   status: employeeStatusSchema,
   phoneE164: z.string().nullable(),
@@ -23,6 +31,7 @@ export const employeeSummarySchema = z.object({
 });
 
 export const employeeDetailSchema = employeeSummarySchema.extend({
+  socialSecurityNumber: socialSecurityNumber.optional().describe('NSS visible únicamente en detalle para ADMIN.'),
   currentSchedule: z.object({ scheduleId: idSchema, versionId: idSchema, name: z.string() }).nullable(),
   authorizedZones: z.array(z.object({ zoneId: idSchema, versionId: idSchema, name: z.string() })),
 });
@@ -37,6 +46,7 @@ export const employeeListResponseSchema = paginationMetaSchema.extend({
 });
 
 export const createEmployeeRequestSchema = z.object({
+  ...employmentFields,
   employeeNumber: z.string().trim().min(1).max(40),
   fullName: z.string().trim().min(1).max(160),
   userId: idSchema.nullable().optional(),
@@ -44,6 +54,7 @@ export const createEmployeeRequestSchema = z.object({
 
 export const updateEmployeeRequestSchema = z
   .object({
+    ...employmentFields,
     employeeNumber: z.string().trim().min(1).max(40).optional(),
     fullName: z.string().trim().min(1).max(160).optional(),
   })
@@ -107,7 +118,7 @@ export const employeeConfigurationSnapshotSchema = z.object({
 export const employeeExamples = {
   summary: {
     id: '00000000-0000-4000-8000-000000000101', employeeNumber: 'EMP-001', fullName: 'Ana Pérez',
-    userId: null, status: 'ACTIVE', phoneE164: '+525512345678',
+    hireDate: '2024-02-01', userId: null, status: 'ACTIVE', phoneE164: '+525512345678',
     createdAt: '2030-01-01T12:00:00.000Z', updatedAt: '2030-01-01T12:00:00.000Z',
   },
   temporarySuspension: { status: 'SUSPENDED', reason: 'Permiso administrativo', suspensionEndDate: '2030-02-10' },

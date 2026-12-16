@@ -69,7 +69,22 @@ integrationDescribe('fase 3 con PostgreSQL real',()=>{
     const admin=await createSession('ADMIN');const auditor=await createSession('AUDITOR');const employee=await createSession('EMPLOYEE');
     await admin.agent.get('/api/employees').expect(200);
     await admin.agent.post('/api/employees').send({employeeNumber:`NO-CSRF-${suffix}`,fullName:'Sin CSRF'}).expect(403);
-    await admin.agent.post('/api/employees').set('x-csrf-token',admin.csrf).send({employeeNumber:`API-${suffix}`,fullName:'Desde API'}).expect(201);
+    const data={employeeNumber:`API-${suffix}`,fullName:'Desde API',hireDate:'2020-02-29',socialSecurityNumber:'01234567890'};
+    const created=await admin.agent.post('/api/employees').set('x-csrf-token',admin.csrf).send(data).expect(201);
+    expect(created.body).toMatchObject(data);
+    const path='/api/employees/'+(created.body as {id:string}).id;
+    const patch=(body:object)=>admin.agent.patch(path).set('x-csrf-token',admin.csrf).send(body);
+    await patch({hireDate:'2019-12-31'}).expect(200);
+    expect((await admin.agent.get(path).expect(200)).body).toMatchObject({...data,hireDate:'2019-12-31'});
+    expect((await auditor.agent.get(path).expect(200)).body).not.toHaveProperty('socialSecurityNumber');
+    expect((await admin.agent.get('/api/employees').expect(200)).text).not.toContain('socialSecurityNumber');
+    const duplicate=await admin.agent.post('/api/employees').set('x-csrf-token',admin.csrf)
+      .send({...data,employeeNumber:`DUP-${suffix}`}).expect(409);
+    expect(duplicate.body).toMatchObject({code:'EMPLOYEE_NSS_CONFLICT'});
+    expect((await runtimePool.query('select 1 from integrity_events where canonical_payload like $1',
+      ['%'+data.socialSecurityNumber+'%'])).rowCount).toBe(0);
+    expect((await patch({hireDate:null,socialSecurityNumber:null}).expect(200)).body)
+      .toMatchObject({hireDate:null,socialSecurityNumber:null});
     await auditor.agent.get('/api/employees').expect(200);
     await auditor.agent.post('/api/employees').set('x-csrf-token',auditor.csrf).send({employeeNumber:'DENIED',fullName:'Denegado'}).expect(403);
     await employee.agent.get('/api/employees').expect(403);
