@@ -10,6 +10,7 @@ import calendarIcon from '../assets/icons/calendar-days.svg';
 import rangeSeparator from '../assets/icons/date-range-separator.svg';
 import chevronIcon from '../assets/icons/chevron-down.svg';
 import './AttendanceHistoryPage.css';
+import { AttendanceCorrectionModal } from '../components/admin/AttendanceCorrectionModal';
 
 export function AttendanceHistoryPage() {
   const [startDate, setStartDate] = useState('');
@@ -18,6 +19,7 @@ export function AttendanceHistoryPage() {
   const [employeeId, setEmployeeId] = useState('');
   const [applied, setApplied] = useState({ employeeId: '', from: '', to: '' });
   const [page, setPage] = useState(1);
+  const [correction, setCorrection] = useState(false);
   const employees = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees });
   const timezone = useQuery({ queryKey: ['admin-attendance', 'timezone'], queryFn: getAttendanceTimezone });
   const history = useQuery({ queryKey: ['admin-attendance', 'history', applied, page], queryFn: () => getAttendanceHistory({
@@ -45,6 +47,7 @@ export function AttendanceHistoryPage() {
     <div className="attendance-history-heading">
       <h1 id="attendance-history-title">Historial de asistencia</h1>
       <div className="attendance-history-actions">
+        <button type="button" className="attendance-history-manage" onClick={() => setCorrection(true)}>Gestionar asistencia</button>
         <button type="button" className="attendance-history-clear" onClick={() => { setStartDate(''); setEndDate(''); setEmployeeId(''); setApplied({ employeeId: '', from: '', to: '' }); setPage(1); }}>
           <img src={cleanIcon} alt="" />Limpiar filtros
         </button>
@@ -116,5 +119,6 @@ export function AttendanceHistoryPage() {
         <button type="button" disabled={busy || page * history.data.pageSize >= history.data.total} onClick={() => setPage(page + 1)} aria-label="Siguiente"><span className="attendance-history-page-arrow" aria-hidden="true" /></button>
       </nav> : null}
     </div>
+    {correction ? <AttendanceCorrectionModal employees={employees.data ?? []} initialEmployeeId={employeeId || undefined} initialDate={startDate || endDate || undefined} onClose={() => setCorrection(false)} onCompleted={() => { setCorrection(false); void history.refetch(); }} /> : null}
   </section>;
 }

@@ -1,6 +1,8 @@
 .attendance-history { font: 400 12px/18px var(--on-time-font); }
 .attendance-history-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-left: 7px; min-height: 30px; }
 .attendance-history-actions { display: flex; gap: 31px; }
+.admin-dashboard .attendance-history-actions .attendance-history-manage { width: auto; background: white; color: var(--admin-blue); border: 1px solid var(--admin-blue); }
+.admin-dashboard .attendance-history-actions .attendance-history-manage:hover { background: #f1f8ff; }
 .admin-dashboard .attendance-history-actions button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 161px; min-height: 30px; padding: 6px 10px; border: 0; border-radius: 0; font: 500 12px/18px var(--on-time-font); }
 .attendance-history-clear { background: var(--on-time-surface); color: var(--admin-blue); }
 .attendance-history-clear:hover { background: #e5e7eb; }
@@ -53,6 +55,14 @@
 .attendance-history-movement-icon { width: 12px; height: 12px; flex: none; background: currentColor; mask-position: center; mask-size: contain; mask-repeat: no-repeat; }
 /* Keep navigation at the bottom without absolute positioning. */
 .attendance-history-type-filter { min-width: 0; }
+.attendance-correction-modal { width: min(680px, calc(100% - 32px)); }
+.attendance-correction-modal .create-user-fields { width: 100%; }
+.attendance-correction-modal small { color: var(--admin-muted); }
+.attendance-correction-history { display: grid; gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid #d1def4; border-radius: 4px; background: #f8fbff; }
+.attendance-correction-history h3 { margin: 0 0 6px; color: var(--admin-heading); font-size: 13px; }
+.attendance-correction-history ul { margin: 0; padding-left: 18px; }
+.attendance-correction-history p { margin: 0; color: var(--admin-muted); }
+.attendance-correction-invalid { color: var(--admin-muted); text-decoration: line-through; }
 .attendance-history-type-filter > span { display: block; margin-top: 4px; color: var(--admin-muted); font-size: 10px; line-height: 15px; }
 .attendance-history-empty:empty { display: none; }
 .attendance-history-pagination { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: auto; padding-top: 24px; color: #2e4ba9; font: 400 12px/18px var(--on-time-font); }

@@ -1167,3 +1167,52 @@ Pendientes: confirmar con diseño la distribución final y coordinar con backend
 requiere administrar la zona horaria o nuevos parámetros. La pantalla no integra
 `GET /api/settings/history` porque no hay una interacción aprobada para editar el
 historial; las versiones futuras necesarias para informar vigencia sí se consultan.
+
+### Correcciones administrativas de asistencia — fase 8 (diseño provisional)
+
+La pantalla `/admin/attendance` incorpora la acción provisional **Gestionar
+asistencia**. El administrador puede elegir trabajador y fecha desde el modal, sin
+depender de que exista una fila en la tabla. La distribución reutiliza estilos de
+formularios y botones existentes y queda sujeta al diseño definitivo de Figma.
+
+Cliente conectado (`apps/frontend/src/api/corrections.ts`):
+- `GET /api/attendance/history/:employeeId/:workDate` para consultar la jornada
+  original, la proyección efectiva y las intervenciones. Un 404 específico se trata
+  como fecha sin historial para permitir que el backend decida si una intervención
+  de jornada es válida.
+- `POST /api/attendance/interventions/justify` para justificar jornada o movimiento.
+- `POST /api/attendance/interventions/complete` para completar con uno o más
+  movimientos administrativos.
+- `POST /api/attendance/interventions/correct` para cambiar tipo, hora o motivo de
+  un movimiento existente.
+- `POST /api/attendance/interventions/invalidate` para invalidar jornada o
+  movimiento.
+
+Todos los cuerpos se validan con los contratos compartidos, incluyen `employeeId`,
+`workDate`, motivo y `expectedRevision`. La UI exige movimiento cuando el alcance
+es `MOVEMENT`, exige al menos un cambio en CORRECT y solicita fecha/hora para cada
+movimiento de COMPLETE. Las salidas temporales administrativas mantienen la
+validación del contrato. Las operaciones requieren ADMIN y CSRF en el backend; el
+frontend no habilita controles equivalentes para EMPLOYEE o AUDITOR.
+
+El modal muestra por separado la revisión efectiva, movimientos originales o
+administrativos, invalidaciones y motivos devueltos. Nunca modifica registros
+originales ni reconstruye evidencia. Antes de cada mutación solicita confirmación y
+previene envíos duplicados. Una respuesta
+`ATTENDANCE_INTERVENTION_REVISION_CONFLICT` (409) conserva el modal, recarga el
+detalle y exige revisar la nueva revisión antes de intentar otra intervención; no
+se reenvía automáticamente. Una jornada OPEN se informa como no intervenible y el
+backend sigue siendo la autoridad final para todas las restricciones.
+
+Después de una operación exitosa se invalidan las consultas de historial
+administrativo, estado e historial del trabajador, dashboard, calendario/estado de
+usuarios y estadísticas relacionadas. El detalle se vuelve a consultar desde el
+servidor. Las entradas datetime-local se convierten a instantes ISO del navegador;
+el contrato actual no expone en este modal la zona horaria de la instalación, por
+lo que queda pendiente coordinar una presentación local explícita.
+
+Pendiente: diseño definitivo de correcciones, edición de múltiples movimientos en
+COMPLETE, soporte visual específico para todos los conflictos de negocio y una
+interfaz para navegar el historial completo de intervenciones. Esta integración
+corresponde exclusivamente al backend disponible hasta la fase 8; no implementa
+los nuevos botones PWA ni elimina el flujo de WhatsApp.
