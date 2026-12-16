@@ -17,6 +17,17 @@
 .admin-dashboard-metrics > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
 .admin-dashboard-metrics span { color: var(--admin-muted); font: 400 10px/14px var(--on-time-font); }
 .admin-dashboard-metrics strong { color: var(--admin-heading); font: 500 12px/16px var(--on-time-font); }
+.admin-dashboard-series { display: grid; gap: 12px; }
+.admin-dashboard-series-row { display: grid; gap: 5px; }
+.admin-dashboard-series-row time { color: var(--admin-heading); font: 500 10px/14px var(--on-time-font); }
+.admin-dashboard-series-bars { display: grid; gap: 3px; }
+.admin-dashboard-series-bars span { display: block; min-width: 2px; height: 6px; border-radius: 999px; }
+.admin-dashboard-series-bars .series-expected { background: #b9c8ee; }
+.admin-dashboard-series-bars .series-record { background: #4594dd; }
+.admin-dashboard-series-bars .series-without-record { background: #9aa8b8; }
+.admin-dashboard-series-bars .series-complete { background: #2e4ba9; }
+.admin-dashboard-series-bars .series-incomplete { background: #d98a55; }
+.admin-dashboard-series-row small { color: var(--admin-muted); font: 400 9px/13px var(--on-time-font); }
 @media (max-width: 1199px) {
   .admin-dashboard-grid { grid-template-columns: minmax(0, 1fr) 280px; }
   .admin-dashboard-filters { gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }

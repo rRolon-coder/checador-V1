@@ -56,8 +56,7 @@ export function EmployeeStatusPage() {
   const history = current && day.isSuccess ? day.data : undefined;
   const effective = history?.effective;
   const movements = [...(effective?.movements ?? [])].sort((a, b) => a.effectiveAt.localeCompare(b.effectiveAt));
-  // Own-attendance contracts do not expose installation timezone. Explicit UTC
-  // avoids silently presenting browser-local time as installation-local time.
+  // El contrato propio no expone la zona horaria de la instalación; se evita presentar la hora local del navegador.
   const time = (instant: string | number) => new Intl.DateTimeFormat('es-MX', {
     timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: false,
   }).format(new Date(instant)) + ' UTC';
@@ -84,7 +83,7 @@ export function EmployeeStatusPage() {
         : day.isPending ? <p className="employee-availability" role="status">Cargando movimientos…</p>
         : day.isError ? <p className="employee-error" role="alert">{dayError}</p>
         : <>
-          <p className="employee-availability employee-timezone-note">Horas en UTC; la hora local de la instalación aún no está disponible.</p>
+          <p className="employee-availability employee-timezone-note">Horas en UTC; la zona horaria de la instalación no está disponible para el trabajador.</p>
           {effective?.justification ? <p className="employee-availability">Justificación administrativa: {effective.justification}</p> : null}
           {movements.length === 0 ? <p className="employee-availability">No hay movimientos registrados para este día.</p> : <ol className="employee-day-movements">
             {movements.map(movement => {

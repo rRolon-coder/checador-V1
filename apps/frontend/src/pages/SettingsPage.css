@@ -26,6 +26,13 @@
 .schedule-day input:disabled { opacity: .55; }
 .schedule-modal details { margin: 16px 0; }
 .schedule-version { padding-block: 8px; border-bottom: 1px solid #d1def4; }
+.zone-modal details { margin: 16px 0; }
+.zone-version { padding-block: 8px; border-bottom: 1px solid #d1def4; }
+.zone-version h3 { margin: 0 0 8px; font: 500 12px/18px var(--on-time-font); color: var(--admin-heading); }
+.zone-version dl { display: grid; gap: 5px; margin: 0; font-size: 11px; }
+.zone-version dl div { display: flex; justify-content: space-between; gap: 12px; }
+.zone-version dt { color: var(--admin-muted); }
+.zone-version dd { margin: 0; text-align: right; }
 .settings-page .zone-modal { width: min(620px, calc(100% - 32px)); }
 .zone-modal .create-user-fields { width: 100%; }
 .zone-coordinates { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

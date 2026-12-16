@@ -1409,3 +1409,17 @@ porque el backend todavía no ofrece un endpoint de movimientos recientes
 agrupados, ordenados y paginados con su procedencia. Las métricas adicionales y
 su agrupación visual son provisionales y quedan sujetas a la revisión definitiva
 de Figma.
+
+### Cierre de integración frontend-backend — fase 8
+
+Se completaron los tres ajustes finales de interfaz identificados en la auditoría:
+
+- **Zonas autorizadas:** `ZoneModal` muestra el historial de `GET /api/zones/:id/versions` en un apartado desplegable de sólo lectura. Cada versión expone coordenadas, radio, estado, vigencia y registro; se etiqueta como **Vigente**, **Anterior** o **Programada** según la versión efectiva y su fecha `effectiveFrom`.
+- **Historial y estado del trabajador:** se verificó que los contratos propios del trabajador no incluyen la zona horaria y que `GET /api/analytics/dashboard/operational` sólo permite ADMIN y AUDITOR. Por ello no se realiza una consulta no autorizada desde EMPLOYEE: las horas permanecen explícitamente en UTC y `workDate` continúa siendo la fecha laboral del backend, sin usar la zona del dispositivo. Se requiere un campo o endpoint autorizado para resolver la hora local de instalación.
+- **Dashboard:** `dashboardStatistics.series` se representa dentro de **Estadísticas adicionales** mediante una gráfica CSS sencilla, con los valores contractuales de jornadas esperadas, con/sin registro, completas, incompletas, entradas puntuales y tardías. No se calculan métricas nuevas.
+
+Para el porcentaje de integración se cuentan únicamente capacidades del backend que requieren una interfaz y que pueden ejecutarse desde una pantalla. Se excluyen endpoints técnicos, redundantes, internos, webhooks y los futuros requerimientos de PWA. Con el criterio de la auditoría (64 capacidades de UI), 63 están conectadas y una (zona horaria para EMPLOYEE) está bloqueada por permisos/contrato: **98.4% de cobertura frontend**, o **100% de las capacidades que el backend expone actualmente a la interfaz**. Este porcentaje describe cobertura de conexión, no sustituye la validación funcional en navegador.
+
+Persisten limitaciones del backend, como la ausencia de una consulta global de actividad reciente, la imposibilidad de volver a descargar paquetes de evidencia ya generados y la falta de zona horaria autorizada en los contratos del trabajador. No quedan conexiones adicionales que puedan completarse exclusivamente desde frontend sin un endpoint o contrato adicional. Los apartados de estadísticas adicionales, historial de zonas, historial laboral, configuración, reportes y extracciones conservan una distribución provisional pendiente de la propuesta definitiva de Figma.
+
+Quedan pendientes pruebas funcionales con datos reales: cambios de zona horaria, versiones futuras y desactivadas, historial del trabajador con jornadas y movimientos, series con varios días, errores de permisos/sesión, paginación y actualización posterior a correcciones. La PWA, el registro mediante botones, geolocalización y horario de comida constituyen una etapa independiente y no se consideran parte del cierre de fase 8. Las integraciones existentes de WhatsApp se conservan hasta que el backend defina su sustitución.

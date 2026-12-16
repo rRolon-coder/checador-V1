@@ -6,6 +6,10 @@ import '../admin/CreateUserModal.css';
 import '../admin/EditUserModal.css';
 
 function formatUtc(value: string) { return `${new Date(value).toLocaleString('es-MX', { timeZone: 'UTC' })} UTC`; }
+function versionState(version: ZoneVersion, current: ZoneVersion | undefined) {
+  if (current?.id === version.id) return 'Vigente';
+  return new Date(version.effectiveFrom).getTime() > Date.now() ? 'Programada' : 'Anterior';
+}
 
 export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null; initial?: ZoneVersion | undefined; onClose: () => void; onSaved: (version: ZoneVersion) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -16,6 +20,7 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
   const save = useSaveZone(id);
   const deactivate = useDeactivateZone(id ?? '');
   const current = details.detail.data?.currentVersion ?? details.versions.data?.items[0] ?? initial;
+  const effectiveCurrent = details.detail.data?.currentVersion ?? details.versions.data?.items.filter(version => new Date(version.effectiveFrom).getTime() <= Date.now()).sort((a, b) => new Date(b.effectiveFrom).getTime() - new Date(a.effectiveFrom).getTime())[0];
   const pending = busy || save.isPending || deactivate.isPending;
   useEffect(() => { if (current && id) setDraft(zoneDraft(current)); }, [current, id]);
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close(); }, []);
@@ -42,6 +47,12 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
       </fieldset>
       <p className="create-user-field-hint">Las coordenadas y el radio se aplican a una zona circular. Guardar una edición crea una nueva versión y conserva el historial.</p>
       {id && current ? <p className="create-user-field-hint">Estado actual: {current.enabled ? 'Habilitada' : 'Deshabilitada'}. Versión {current.version}, vigente desde {formatUtc(current.effectiveFrom)}.</p> : null}
+      {id ? <details><summary>Historial de versiones</summary>
+        {!details.versions.data?.items.length ? <p className="create-user-field-hint">No hay versiones registradas.</p> : details.versions.data.items.map(version => <article key={version.id} className="zone-version">
+          <h3>Versión {version.version} · {versionState(version, effectiveCurrent)}</h3>
+          <dl><div><dt>Vigencia</dt><dd>{formatUtc(version.effectiveFrom)}</dd></div><div><dt>Registrada</dt><dd>{formatUtc(version.recordedAt)}</dd></div><div><dt>Estado</dt><dd>{version.enabled ? 'Habilitada' : 'Deshabilitada'}</dd></div><div><dt>Coordenadas</dt><dd>{version.latitude}, {version.longitude}</dd></div><div><dt>Radio permitido</dt><dd>{version.radiusMeters} metros</dd></div>{version.description ? <div><dt>Descripción</dt><dd>{version.description}</dd></div> : null}</dl>
+        </article>)}
+      </details> : null}
       {error || save.isError || deactivate.isError ? <p className="create-user-error" role="alert">{error ?? zoneError(save.error ?? deactivate.error)}</p> : null}
       <div className="create-user-actions edit-user-actions"><button type="button" disabled={pending} onClick={onClose}>Cancelar</button><button type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar zona'}</button></div>
     </form>}

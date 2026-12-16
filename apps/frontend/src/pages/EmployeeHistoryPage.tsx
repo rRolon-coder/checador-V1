@@ -57,7 +57,7 @@ export function EmployeeHistoryPage() {
           : ready && history.data.total === 0 ? startDate || endDate ? 'No se encontraron registros para estas fechas.' : 'No se encontraron registros de asistencia.' : ''}
       </p>
       {ready ? <>
-        {history.data.items.length ? <p className="employee-history-timezone">Horas en UTC; la hora local de la instalación aún no está disponible.</p> : null}
+        {history.data.items.length ? <p className="employee-history-timezone">Horas en UTC; la zona horaria de la instalación no está disponible para el trabajador.</p> : null}
         {history.data.details.map((detail, index) => {
           const summary = history.data.items[index]!;
           const effective = detail.effective;
