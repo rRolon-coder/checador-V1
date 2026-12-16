@@ -1385,3 +1385,27 @@ El flujo actual de generación y descarga continúa usando únicamente
 `POST /api/evidence/exports` y no reconstruye ni modifica el paquete, sus hashes,
 firmas o manifiestos. El apartado y sus estilos son provisionales, sujetos a la
 revisión definitiva de Figma.
+
+### Dashboard ADMIN: estadísticas adicionales
+
+El dashboard conserva su distribución original y ahora muestra un bloque
+provisional **Estadísticas adicionales**. `getUserAttendance` reutiliza la
+respuesta de `GET /api/analytics/dashboard/operational` junto con todas las
+páginas de `GET /api/analytics/calendar`; de allí se muestran estados laborales,
+trabajadores en jornada, permisos, cierres automáticos, incidencias y jornadas
+esperadas sin registro.
+
+`GET /api/analytics/dashboard/statistics?from=&to=&view=ORIGINAL` continúa
+proporcionando las tarjetas principales de entradas y salidas y ahora también
+se representan sus métricas contractuales adicionales: jornadas con/sin
+registro, completas, incompletas y justificadas; puntualidad; salidas
+temporales; duraciones conocidas e intervenciones por acción. Los valores nulos
+(por ejemplo, porcentajes sin denominador) se muestran como desconocidos y no
+como cero. Las duraciones se muestran en minutos, tal como define el contrato.
+
+El calendario sigue siendo la fuente de la lista de colaboradores y no se usa
+para fabricar una actividad reciente global. Esa sección permanece pendiente
+porque el backend todavía no ofrece un endpoint de movimientos recientes
+agrupados, ordenados y paginados con su procedencia. Las métricas adicionales y
+su agrupación visual son provisionales y quedan sujetas a la revisión definitiva
+de Figma.

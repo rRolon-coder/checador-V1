@@ -31,6 +31,7 @@ export function AdminDashboardPage() {
   const date = attendance.data?.localDate;
   const statistics = useQuery({ queryKey: ['admin-dashboard', 'statistics', date, attendance.dataUpdatedAt], queryFn: () => getDashboardStatistics(date!), enabled: Boolean(date) && attendance.isSuccess, retry: false });
   const items = attendance.isSuccess ? attendance.data.items : [];
+  const operational = attendance.isSuccess ? attendance.data.operational : undefined;
   const matches = (item: typeof items[number], label: string | null) => label === 'Activos' ? item.laborStatus === 'ACTIVE'
     : label === 'En jornada' ? item.operationalState === 'WORKING' : label === 'Salida temporal' ? item.operationalState === 'ON_PERMISSION'
       : label === 'Fuera de jornada' ? item.operationalState === 'OUTSIDE' : true;
@@ -44,6 +45,7 @@ export function AdminDashboardPage() {
   const refresh = async () => {
     await attendance.refetch();
   };
+  const percentage = (value: number | null) => value === null ? '—' : `${value.toFixed(1)}%`;
   return (
     <>
       <div className="admin-dashboard-heading">
@@ -88,6 +90,14 @@ export function AdminDashboardPage() {
             <div><span><img src={departuresIcon} alt="" />Salidas definitivas hoy</span><span aria-label={statistics.isSuccess && attendance.isSuccess ? 'Total de salidas definitivas ordinarias' : 'Cantidad no disponible'}>{statistics.isSuccess && attendance.isSuccess ? statistics.data.exits.ratioOnTime.denominator : '—'}</span></div>
           </div>
           {statistics.isError ? <p role="alert">No fue posible consultar los totales. Intenta actualizar.</p> : null}
+          <section className="admin-dashboard-additional" aria-labelledby="dashboard-additional-title">
+            <h2 id="dashboard-additional-title">Estadísticas adicionales</h2>
+            <div className="admin-dashboard-metric-group"><h3>Estados laborales no visibles en los filtros</h3><div className="admin-dashboard-metrics"><div><span>Suspendidos</span><strong>{operational?.workersByLaborStatus.SUSPENDED ?? '—'}</strong></div><div><span>Inactivos</span><strong>{operational?.workersByLaborStatus.INACTIVE ?? '—'}</strong></div></div></div>
+            <div className="admin-dashboard-metric-group"><h3>Jornadas</h3><div className="admin-dashboard-metrics"><div><span>Esperadas</span><strong>{statistics.data?.days.expected ?? '—'}</strong></div><div><span>Con registro</span><strong>{statistics.data?.days.withRecord ?? '—'}</strong></div><div><span>Sin registro</span><strong>{statistics.data?.days.withoutRecord ?? '—'}</strong></div><div><span>Completas</span><strong>{statistics.data?.days.completed ?? '—'}</strong></div><div><span>Incompletas</span><strong>{statistics.data?.days.incomplete ?? '—'}</strong></div><div><span>Justificadas</span><strong>{statistics.data?.days.justified ?? '—'}</strong></div><div><span>Cierres automáticos</span><strong>{operational?.autoClosedDays ?? '—'}</strong></div><div><span>Incidencias</span><strong>{operational?.incidents ?? '—'}</strong></div></div></div>
+            <div className="admin-dashboard-metric-group"><h3>Puntualidad y movimientos</h3><div className="admin-dashboard-metrics"><div><span>Entradas puntuales</span><strong>{statistics.data?.entries.onTime ?? '—'}</strong></div><div><span>Entradas tardías</span><strong>{statistics.data?.entries.late ?? '—'}</strong></div><div><span>Proporción puntual</span><strong>{statistics.data ? percentage(statistics.data.entries.ratioOnTime.percentage) : '—'}</strong></div><div><span>Salidas anticipadas</span><strong>{statistics.data?.exits.early ?? '—'}</strong></div><div><span>Salidas puntuales</span><strong>{statistics.data?.exits.onTime ?? '—'}</strong></div><div><span>Salidas posteriores</span><strong>{statistics.data?.exits.afterSchedule ?? '—'}</strong></div><div><span>Salidas temporales</span><strong>{statistics.data?.temporaryExits.total ?? '—'}</strong></div><div><span>Minutos en salidas temporales</span><strong>{statistics.data?.temporaryExits.knownDurationMinutes ?? '—'}</strong></div></div></div>
+            <div className="admin-dashboard-metric-group"><h3>Duraciones e intervenciones</h3><div className="admin-dashboard-metrics"><div><span>Jornadas con duración conocida</span><strong>{statistics.data?.dayDurations.knownCount ?? '—'}</strong></div><div><span>Minutos trabajados conocidos</span><strong>{statistics.data?.dayDurations.knownMinutes ?? '—'}</strong></div><div><span>Minutos sin salidas temporales</span><strong>{statistics.data?.dayDurations.knownWithoutTemporaryMinutes ?? '—'}</strong></div><div><span>Intervenciones</span><strong>{statistics.data?.interventions.total ?? '—'}</strong></div><div><span>Justificaciones administrativas</span><strong>{statistics.data?.interventions.JUSTIFY ?? '—'}</strong></div><div><span>Completados administrativos</span><strong>{statistics.data?.interventions.COMPLETE ?? '—'}</strong></div><div><span>Correcciones administrativas</span><strong>{statistics.data?.interventions.CORRECT ?? '—'}</strong></div><div><span>Invalidaciones administrativas</span><strong>{statistics.data?.interventions.INVALIDATE ?? '—'}</strong></div></div></div>
+            {!statistics.isSuccess && !attendance.isSuccess ? <p className="admin-panel-empty">Las estadísticas estarán disponibles cuando finalicen las consultas.</p> : null}
+          </section>
           <DashboardPanel title="Actividad reciente" variant="activity">
             <div className="admin-panel-empty"><p>Los movimientos recientes estarán disponibles próximamente.</p></div>
           </DashboardPanel>
