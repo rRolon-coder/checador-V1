@@ -26,3 +26,7 @@
   .auditor-date input { font-size: 16px; }
   .admin-dashboard .auditor-extract { margin-top: 48px; }
 }
+.admin-dashboard .auditor-extract:hover:not(:disabled) { background: var(--admin-blue); filter: brightness(1.08); }
+.admin-dashboard .auditor-extract:active:not(:disabled) { background: var(--admin-blue); filter: brightness(.95); }
+.admin-dashboard .auditor-extract:focus-visible { outline: 2px solid var(--admin-heading); outline-offset: 3px; }
+.admin-dashboard .auditor-extract:disabled { background: var(--admin-blue); opacity: .55; cursor: not-allowed; }

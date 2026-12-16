@@ -12,7 +12,7 @@ Las fases 0, 1 y 2 y el backend de fases 3 a 8 están implementados. El frontend
 integra cuentas, alta laboral vinculada, cambios de estado y consultas administrativas
 de historial y dashboard, con las limitaciones descritas en sus secciones. Las correcciones, reportes y el resto de la gestión laboral requieren
 integración frontend. La extracción de evidencia de fase 8 ya está disponible en backend; su integración
-en el panel del auditor sigue pendiente.
+en el panel del auditor ya permite solicitar y descargar el ZIP.
 Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
 
 ## Roles
@@ -23,7 +23,7 @@ Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
   las vistas web integradas; la presentación en zona horaria de instalación sigue
   pendiente del contrato. No registra asistencia desde la web.
 - `AUDITOR`: dispone de consultas laborales, asistencia y reportes en backend;
-  dispone además de la API exclusiva de evidencia de fase 8, aún sin conectar a su panel web. No modifica datos.
+  dispone además de la API exclusiva de evidencia de fase 8, conectada a su panel web mediante descarga ZIP. No modifica datos.
 
 Una cuenta puede combinar `ADMIN` y `EMPLOYEE`. `AUDITOR` es exclusivo. El backend
 autoriza todas las operaciones; ocultar una opción en UI no es una medida de
@@ -344,8 +344,8 @@ deban añadirse automáticamente. La fase 1 ya tiene flujos de cuentas y sesione
 su revisión de errores y compatibilidad con gestores requiere QA específico.
 
 La extracción de evidencia también es integrable con la API de fase 8 disponible;
-queda pendiente el consumidor frontend y confirmar la correspondencia de los filtros
-de Figma. Véanse la sección AUDITOR y [Evidencia](EVIDENCE.md). No se requiere
+el panel ya solicita el ZIP y limita con las fechas únicamente su reporte de
+asistencia, según contrato; la cadena se exporta completa. Véanse la sección AUDITOR y [Evidencia](EVIDENCE.md). No se requiere
 implementar otro endpoint de reportes para habilitarla.
 
 ### 2. Pendientes de soporte backend
@@ -381,7 +381,8 @@ implementar otro endpoint de reportes para habilitarla.
 - Auditor: conservar únicamente fechas opcionales y Extraer datos. La API de fase 8
   ya define secuencias y periodo de reporte por separado; confirmar la traducción
   de los selectores, especialmente una sola fecha y el aviso de alcance completo.
-  El botón sigue sin conectar; no usar exportación convencional. Ver sección AUDITOR.
+  El botón ya está conectado: una sola fecha se rechaza, sin completar rangos
+  arbitrarios. No se usa exportación convencional. Ver sección AUDITOR.
 - El MCP de Figma volvió a rechazar `115:140` por límite del plan en esta revisión;
   no se afirma nueva verificación visual. Se mantiene la pantalla existente y la
   descripción del usuario. Persisten la validación pendiente de guía `93:56` y del
@@ -656,11 +657,20 @@ se filtra por trabajador. Detalles, formato, límites de memoria y riesgos opera
 se mantienen en [EVIDENCE.md](EVIDENCE.md), sin duplicarlos aquí. La migración 0008 es
 un requisito de operación backend, no una acción ejecutada al resolver este merge.
 
-Pendiente frontend: Extraer datos sigue deshabilitado y las fechas sólo mantienen
-selección local; no hay llamadas al nuevo endpoint ni descargas ficticias. Integrar
-el POST binario con CSRF, mensajes de alcance, carga/error y recuperación de sesión.
-El cliente JSON actual no debe intentar parsear el ZIP como JSON. No sustituir este
-flujo por `/api/analytics/reports/:type/export`.
+Integración frontend: `api/evidence.ts` usa fetch binario con cookie same-origin,
+CSRF y validación extractionSchema; mantiene intacto el cliente JSON y las otras
+pantallas. Extraer datos usa TanStack Mutation, sin reintento automático y con
+bloqueo de solicitudes duplicadas, fechas y logout durante la operación. Se muestran
+preparación, recepción del cuerpo, error y entrega al navegador; no progreso ficticio.
+401 dispara el evento global de sesión expirada y 403 muestra el error público.
+
+Se exige respuesta application/zip no vacía y nombre válido de Content-Disposition
+(filename o filename* UTF-8), se crea un Blob URL y se entrega a un enlace download.
+El Blob no se descomprime, reconstruye ni filtra; no se valida criptográficamente
+su contenido desde el frontend. El URL se libera después de entregar la descarga.
+El éxito dice archivo recibido y descarga solicitada al navegador, no confirma que
+el usuario lo haya guardado. Un fallo de red no prueba que la generación no se
+registrara en backend; un reintento manual puede generar una extracción nueva.
 
 Incompatibilidades/dudas vigentes: el título Panel de auditoría no autoriza ejecutar
 una auditoría, verificar evidencia ni emitir dictámenes. Figma ofrece dos fechas
@@ -671,12 +681,28 @@ excluye días futuros. Las correcciones se seleccionan por fecha laboral aunque 
 registren después. Sin report se incluye todo el calendario disponible hasta hoy,
 incluso al pedir sólo un segmento de eventos.
 
-Falta confirmar si los selectores de Figma limitarán únicamente el reporte, cómo
-explicar el alcance completo de evidencia y qué hacer al proporcionar una sola
-fecha. No convertir fechas en secuencias ni completar límites arbitrarios. Se
-conservan el placeholder accesible dd/mm/aa y las decisiones visuales provisionales;
-los mensajes de descarga y alcance necesitan revisión, sin agregar verificador,
-dictamen o interfaces no aprobadas.
+Comportamiento integrado de los selectores:
+- Ambos vacíos: POST con {}, sin fechas predeterminadas por el cliente.
+- Sólo inicio o sólo fin: error local; el contrato no admite un report incompleto.
+- Ambos informados: report.from/to como fechas laborales sin conversión UTC; vista
+  EFFECTIVE por defecto del contrato. Se valida orden y límite de 367 días.
+- Inicio posterior al fin o rango inválido: no se envía ninguna extracción.
+
+No se envían secuencias: siempre se solicita la cadena completa. El aviso previo
+explica que las fechas limitan únicamente el reporte y que el ZIP puede incluir
+terceros, teléfonos, ubicaciones y datos fuera del periodo. Se conserva el diseño
+existente y se añaden sólo mensajes necesarios; sin tablas, gráficas o dictámenes.
+La consulta MCP de Figma volvió a fallar por límite del plan; no se afirma revisión
+visual nueva de 115:140/93:56. Hover/pressed/focus/disabled son locales al botón
+azul existente y evitan el verde global. La redacción de alcance queda sujeta a
+revisión de diseño, sin ocultar las restricciones del contrato.
+
+Verificación acotada: pruebas frontend de fechas, permisos, descarga con nombre y
+Blob intacto, rechazo de respuestas inesperadas, 401/403/500 y doble clic; build y
+TypeScript. Pendiente prueba manual de guardado en Firefox/Chrome contra backend
+real; no se ejecutó extracción sobre la base de la instalación. Se mantienen los
+límites de memoria y riesgos operativos de EVIDENCE/CHECKPOINT_03, sin resolverlos
+desde frontend ni declarar autorización de producción.
 
 
 ### Vista propia EMPLOYEE

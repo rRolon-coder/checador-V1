@@ -1,5 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { extractEvidence, extractionForDates } from '../api/evidence';
+import type { Extraction } from '@checador/contracts';
 import { logout } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -15,6 +17,26 @@ export function AuditorPage() {
   const { session, setSession } = useAuth();
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const inFlight = useRef(false);
+  const [receiving, setReceiving] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const extraction = useMutation({
+    mutationFn: (input: Extraction) => extractEvidence(input, session!.csrfToken, () => setReceiving(true)),
+    retry: false, gcTime: 0,
+    onSettled: () => { inFlight.current = false; setReceiving(false); },
+  });
+  const submit = () => {
+    if (inFlight.current) return;
+    setValidationError(null); extraction.reset();
+    let input: Extraction;
+    try { input = extractionForDates(startDate, endDate); }
+    catch (error) { setValidationError(error instanceof Error ? error.message : 'Revisa las fechas.'); return; }
+    inFlight.current = true;
+    extraction.mutate(input);
+  };
+  const changeDate = (setter: (value: string) => void, value: string) => {
+    setter(value); setValidationError(null); extraction.reset();
+  };
   const signOut = useMutation({
     mutationFn: () => logout(session!.csrfToken),
     onSuccess: () => setSession(null),
@@ -24,7 +46,7 @@ export function AuditorPage() {
     <header className="auditor-header">
       <img src={logo} alt="ON TIME" />
       <p>Panel de auditoría</p>
-      <button type="button" onClick={() => signOut.mutate()} disabled={signOut.isPending}>
+      <button type="button" onClick={() => signOut.mutate()} disabled={signOut.isPending || extraction.isPending}>
         {signOut.isPending ? 'Cerrando…' : 'Cerrar sesión'}<img src={logoutIcon} alt="" />
       </button>
     </header>
@@ -42,14 +64,17 @@ export function AuditorPage() {
             <img src={chevronIcon} alt="" />
             <input type="date" aria-label={field.label} value={field.value} min={field.min} max={field.max}
               onClick={(event) => event.currentTarget.showPicker?.()}
-              onChange={(event) => field.onChange(event.target.value)} />
+              disabled={extraction.isPending || signOut.isPending} onChange={(event) => changeDate(field.onChange, event.target.value)} />
           </span>
         </label>)}
       </div>
-      <button className="auditor-extract" type="button" disabled aria-describedby="auditor-availability">
-        Extraer datos<img src={downloadIcon} alt="" />
+      <p id="auditor-scope" className="auditor-feedback">Las fechas limitan únicamente el reporte de asistencia, según la fecha laboral de la instalación. Selecciona ambas o ninguna. Sin fechas, se incluye todo el historial disponible hasta hoy. El ZIP contiene la cadena completa y puede incluir datos de terceros, teléfonos y ubicaciones, incluso fuera del periodo elegido.</p>
+      <button className="auditor-extract" type="button" onClick={submit} disabled={extraction.isPending || signOut.isPending} aria-describedby="auditor-scope" aria-busy={extraction.isPending}>
+        {extraction.isPending ? receiving ? 'Recibiendo archivo…' : 'Preparando extracción…' : 'Extraer datos'}<img src={downloadIcon} alt="" />
       </button>
-      <p id="auditor-availability" className="auditor-feedback" role="status">La extracción de datos estará disponible próximamente.</p>
+      {extraction.isPending ? <p className="auditor-feedback" role="status">{receiving ? 'Descargando el archivo generado…' : 'El servidor está preparando el paquete de evidencia…'}</p> : null}
+      {extraction.isSuccess ? <p className="auditor-feedback" role="status">Archivo recibido. Se solicitó al navegador guardar la descarga; comprueba su lista de descargas.</p> : null}
+      {validationError || extraction.isError ? <p className="auditor-error" role="alert">{validationError ?? (extraction.error instanceof ApiClientError ? extraction.error.message : 'No fue posible recibir el archivo de evidencia. Revisa la conexión e intenta nuevamente.')}</p> : null}
       {signOut.isError ? <p className="auditor-error" role="alert">{signOut.error instanceof ApiClientError
         ? signOut.error.message : 'No fue posible cerrar sesión. Intenta nuevamente.'}</p> : null}
     </main>
