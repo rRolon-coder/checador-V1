@@ -1087,3 +1087,43 @@ Pendiente: pruebas manuales de vigencia/cambio de día con instalación real, di
 final y creación de zonas/settings. No se ejecutan migraciones ni escrituras reales
 en esta tarea. Comprobaciones acotadas de validación, alta, conflictos, paginación,
 invalidación de catálogo y navegación; no se ejecuta la suite completa.
+
+### Configuración ADMIN — Zonas autorizadas (diseño provisional)
+
+La pestaña Zonas autorizadas de `/admin/settings` quedó conectada reutilizando la
+tabla, paginación, botones y modal de Horarios. El diseño es provisional y queda
+sujeto a la propuesta definitiva de Figma; no se incorporan mapas ni servicios
+externos de geolocalización.
+
+Operaciones conectadas:
+- `GET /api/zones?page=&pageSize=`: listado remoto paginado con nombre, latitud,
+  longitud, radio en metros, estado y versión de `currentVersion`. Se conservan
+  estados de carga, vacío, error y reintento.
+- `POST /api/zones`: alta de una zona circular con nombre (1–120), descripción
+  opcional (máximo 500), latitud y longitud decimales, y radio positivo en metros.
+- `GET /api/zones/:id/versions`: consulta el historial antes de editar una zona.
+- `POST /api/zones/:id/versions`: cada edición, habilitación o deshabilitación crea
+  una nueva versión; las versiones históricas no se sobrescriben. No existe DELETE
+  de zona en el contrato y no se inventa una operación equivalente.
+
+Las coordenadas se validan con el contrato compartido: latitud entre -90 y 90,
+longitud entre -180 y 180 y decimales normalizados; el radio sólo exige ser mayor
+que cero porque el backend no publica un máximo. El backend fija la vigencia de la
+nueva versión (inmediata según la instalación) y devuelve `effectiveFrom`; la UI
+muestra esa marca en UTC, sin inventar una fecha local ni permitir seleccionar una
+vigencia. Los conflictos de versión mantienen el modal abierto y muestran el error.
+
+Los guardados invalidan `['employee-management','zones']`, empleados y asistencia
+de usuarios. El selector de zonas del modal de edición reutiliza el servicio
+`getZonesPage` paginado, por lo que las zonas nuevas aparecen tras la invalidación;
+las zonas deshabilitadas siguen siendo visibles en el catálogo, pero no elegibles.
+La asignación y retiro de zonas a trabajadores continúan en el modal existente y
+usan `POST/DELETE /api/employees/:id/zones`; esta pestaña no crea asignaciones.
+
+Limitaciones y coordinación: el backend no expone un endpoint de empleados
+asignados a una zona ni una operación de eliminación. La selección de zonas
+autorizadas del empleado debe revisarse porque algunos servicios filtran
+`enabled` antes de elegir la última versión; una versión deshabilitada podría
+dejar visible una versión activa anterior. Es un hallazgo de código backend, no se
+compensa en el frontend. Sigue pendiente el diseño definitivo, pruebas con la zona
+horaria real y la confirmación de reglas de vigencia por parte del equipo.

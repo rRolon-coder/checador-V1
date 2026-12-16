@@ -6,6 +6,7 @@ import {
   type UpdateEmployeeRequest,
 } from '@checador/contracts';
 import { getSchedulesPage } from './schedules';
+import { getZonesPage } from './zones';
 import { apiRequest } from './client';
 
 const root = '/api/employees';
@@ -34,7 +35,7 @@ export async function listSchedules() {
 export async function listZones() {
   const items: ReturnType<typeof zoneListResponseSchema.parse>['items'] = [];
   for (let page = 1; ; page++) {
-    const result = zoneListResponseSchema.parse(await apiRequest(`/api/zones?page=${page}&pageSize=100`, { notifyAuthFailure: true }));
+    const result = zoneListResponseSchema.parse(await getZonesPage(page, 100));
     items.push(...result.items);
     if (page * result.pageSize >= result.total) return items;
   }

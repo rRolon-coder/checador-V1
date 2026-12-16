@@ -4,10 +4,15 @@ import { beforeAll, afterAll, beforeEach, afterEach, expect, it, vi } from 'vite
 import { scheduleExamples, scheduleVersionSchema } from '@checador/contracts';
 import { SettingsPage } from './SettingsPage';
 import { getSchedulesPage, getScheduleVersions, getScheduleAssignedCount, saveSchedule, scheduleKeys } from '../api/schedules';
+import { getZonesPage } from '../api/zones';
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ session: { csrfToken: 'test-csrf' } }) }));
 vi.mock('../api/schedules', async importOriginal => {
   const original = await importOriginal<Record<string, unknown>>();
   return { ...original, getSchedulesPage: vi.fn(), getScheduleVersions: vi.fn(), getScheduleAssignedCount: vi.fn(), saveSchedule: vi.fn() };
+});
+vi.mock('../api/zones', async importOriginal => {
+  const original = await importOriginal<Record<string, unknown>>();
+  return { ...original, getZonesPage: vi.fn() };
 });
 const version = scheduleVersionSchema.parse({ ...scheduleExamples.weekly, id: '00000000-0000-4000-8000-000000000001', scheduleId: '00000000-0000-4000-8000-000000000002', version: 1, enabled: true, effectiveFromDate: '2026-12-16', recordedAt: '2026-12-16T12:00:00.000Z', actorId: null, contentHash: 'a'.repeat(64) });
 const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
@@ -25,6 +30,7 @@ beforeEach(() => {
   vi.mocked(getSchedulesPage).mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
   vi.mocked(getScheduleVersions).mockResolvedValue({ items: [version] });
   vi.mocked(getScheduleAssignedCount).mockResolvedValue(2);
+  vi.mocked(getZonesPage).mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 function mount() {
@@ -37,7 +43,7 @@ it('muestra vacío y deja las otras pestañas sin consultas ni datos ficticios',
   mount();
   expect(await screen.findByText('No hay horarios registrados en esta página.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Zonas autorizadas' }));
-  expect(screen.getByText(/próxima integración/)).toBeInTheDocument();
+  expect(await screen.findByText('No hay zonas registradas en esta página.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Configuración general' }));
   expect(screen.getByText(/pendiente de integración/)).toBeInTheDocument();
   expect(getSchedulesPage).toHaveBeenCalledTimes(1);
