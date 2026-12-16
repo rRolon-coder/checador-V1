@@ -266,7 +266,8 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
 - Pantallas de acceso denegado y sesión expirada.
 - Dashboard exclusivo ADMIN en `/`, con menú lateral responsive, filtros reales y
   logout. EMPLOYEE se dirige a `/employee`; AUDITOR se dirige a `/auditor`.
-  Configuración sigue pendiente; Historial de asistencia mantiene su ruta ADMIN.
+  Configuración dispone de Horarios laborales en /admin/settings; Zonas autorizadas
+  y Configuración general quedan pendientes. Historial mantiene su ruta ADMIN.
 
 ### Dashboard ADMIN — integración de consulta
 
@@ -328,7 +329,7 @@ ADMIN/AUDITOR, no EMPLOYEE puro.
 | Edición del perfil laboral y vinculación de un perfil existente | `PATCH /api/employees/:id`, `PUT /api/employees/:id/account` | Edición laboral y vínculo explícito; no confundir con alta vinculada y recuperación parcial ya implementadas. |
 | Teléfono vigente e historial | `GET/POST /api/employees/:id/phones`, `DELETE /api/employees/:id/phones/current` | Alta, sustitución y desvinculación; un teléfono activo por trabajador y unicidad E.164. |
 | Historia/configuración laboral | `GET /api/employees/:id/status`, `GET /api/employees/:id/configurations` | Consulta histórica; el cambio de estado actual ya existe en el modal. |
-| Catálogos y versiones de horarios/zonas | `/api/schedules`, `/api/zones`, `/:id/versions`, `/:id/deactivate` | Gestión de catálogos y vigencias; no se aprueba aquí su ubicación visual. |
+| Catálogos y versiones | `/api/schedules`, `/api/zones`, `/:id/versions`, `/:id/deactivate` | Horarios integrado en Configuración provisional; gestión de zonas pendiente. |
 | Asignaciones | `POST/DELETE /api/employees/:id/schedule`, `GET /:id/schedule/history`, `POST /:id/zones`, `DELETE /:id/zones/:zoneId`, `GET /:id/zones/history` bajo `/api/employees` | Asignación y consulta histórica por trabajador. |
 | Configuración | `GET /api/settings/{current,history,programmed}`, `POST /api/settings/{initialize,workforce,whatsapp}` | Tolerancias, corte y tiempos de conversación/recepción; no incluye credenciales Meta ni diagnóstico de colas. |
 | Intervenciones administrativas | `POST /api/attendance/interventions/{justify,complete,correct,invalidate}` | Editor ADMIN, motivo, `expectedRevision` y recuperación de conflictos 409. |
@@ -1019,3 +1020,70 @@ La explicación retirada queda aquí: Número/fullName proceden del trabajador; 
 vínculo se presenta el nombre de cuenta y número neutro. Estado representa asistencia
 operativa, no habilitación ni estado laboral. Una prueba con temporizador verifica
 la segunda consulta a los 60 segundos y el cambio visible WORKING → ON_PERMISSION.
+
+
+### Configuración ADMIN — Horarios laborales (diseño provisional)
+
+Ruta /admin/settings exclusiva ADMIN (incluido ADMIN+EMPLOYEE), con guard de sesión,
+cambio obligatorio y roles existente. Reutiliza header/sidebar; Configuración pasa
+a ser enlace activo. Tres pestañas independientes: Horarios laborales funcional;
+Zonas autorizadas y Configuración general sólo mensajes de integración pendiente,
+sin llamadas a sus APIs ni datos simulados. No implica permiso AUDITOR para esta UI,
+aunque el backend sí permita a ese rol leer horarios.
+
+**Diseño provisional**, autorizado para avanzar y sujeto a cambios cuando la
+diseñadora entregue Figma definitivo. Usa Poppins, tablas/campos/modales existentes,
+botones institucionales con estados locales (sin hover verde), desktop-first y
+filas adaptadas a móvil. El MCP de la guía 93:56 sigue bloqueado por límite; no se
+afirma verificación visual nueva. API (`api/schedules.ts`), consultas/mutaciones
+(`useSchedules.ts`), borrador/validación (`scheduleForm.ts`) y componentes se separan
+para poder cambiar distribución sin cambiar reglas ni servicios.
+
+Operaciones conectadas:
+- GET /api/schedules?page=&pageSize=10: listado paginado remoto, nombre, estado,
+  siete días/horas, versión y vigencia actuales; carga, vacío, errores y reintento.
+- POST /api/schedules: nombre obligatorio 1–120 caracteres y siete días distintos
+  (1 lunes a 7 domingo). Día laboral requiere HH:mm y salida posterior a entrada;
+  día no laboral envía horas null. No hay cruce de medianoche ni segundo intervalo.
+  El borrador inicial no inventa horas; el contrato permite siete días no laborales.
+- GET /api/schedules/:id/versions: versiones históricas y programadas, visibles en
+  detalle; edición parte de la última registrada, no oculta la futura.
+- GET /api/schedules/:id/employees?page=1&pageSize=1: muestra total de trabajadores
+  con asignación vigente, no un total calculado desde la primera página ni futuras.
+- POST /api/schedules/:id/versions: cambios de nombre/días y enabled. El interruptor
+  habilita/deshabilita mediante nueva versión, incluida reactivación. No se usa
+  DELETE: no existe eliminación. /:id/deactivate también existe en backend, pero
+  la UI usa enabled en versions para guardar conjuntamente los campos del formulario.
+
+Vigencias controladas por backend: creación desde hoy, modificaciones desde mañana,
+según zona de instalación. Se muestra effectiveFromDate textual sin conversión UTC.
+No se ofrece elegir vigencia ni sobrescribir historia. Una versión por fecha está
+protegida por unicidad; una segunda modificación para la misma fecha puede devolver
+409 SCHEDULE_VERSION_CONFLICT. Se conserva modal y mensaje; no se reintenta ni se
+borra automáticamente. No hay endpoint para cancelar/reemplazar una versión futura.
+Una respuesta de creación perdida requiere revisar el listado antes de reintentar:
+no existe clave de idempotencia pública para el alta.
+
+Editar/deshabilitar está permitido por el servicio aun con trabajadores asignados;
+no se inventa un bloqueo por conteo. El cambio no retira asignaciones ni reescribe
+jornadas históricas. La tabla sigue mostrando versión vigente hasta la fecha de la
+programada; el éxito identifica número de versión, estado y fecha devueltos.
+
+Se comparte el prefijo ['employee-management','schedules'] con el selector de
+usuarios; listSchedules conserva lectura completa paginada, delegando al mismo
+servicio de página. Guardados invalidan catálogo, páginas, versiones, empleados y
+estado de usuarios. No se rediseña edición laboral ni se altera su asignación.
+
+**Coordinación backend:** AttendanceService.schedule y
+ScheduleService.getForEmployeeDate filtran enabled antes de elegir la última versión;
+EmployeeService.get tiene una selección similar. Con una versión reciente desactivada
+pueden seleccionar una versión habilitada anterior. Hallazgo de lectura de código,
+no reproducido en base real. Revisar selección de última versión y después enabled;
+frontend no puede garantizar que desactivar bloquee nuevas checadas. No se modifica
+backend ni se aplican reglas compensatorias desde UI. El selector de catálogo sí
+recibe currentVersion deshabilitada y la excluye como ya hacía.
+
+Pendiente: pruebas manuales de vigencia/cambio de día con instalación real, diseño
+final y creación de zonas/settings. No se ejecutan migraciones ni escrituras reales
+en esta tarea. Comprobaciones acotadas de validación, alta, conflictos, paginación,
+invalidación de catálogo y navegación; no se ejecuta la suite completa.

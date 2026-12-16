@@ -20,6 +20,7 @@ import { AuditorPage } from './pages/AuditorPage';
 import { LoginPage } from './pages/LoginPage';
 import { AccessDeniedPage, SessionExpiredPage } from './pages/StatusPages';
 import { UserManagementPage } from './pages/UserManagementPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { AttendanceHistoryPage } from './pages/AttendanceHistoryPage';
 import { AdminDashboardLayout } from './components/admin/AdminDashboardLayout';
 
@@ -71,7 +72,7 @@ function AuthenticatedLayout() {
     return <EmployeeLayout />;
   }
 
-  if (auth.hasRole('ADMIN') && (location.pathname === '/' || location.pathname === '/admin/users' || location.pathname === '/admin/attendance')) {
+  if (auth.hasRole('ADMIN') && (location.pathname === '/' || location.pathname === '/admin/users' || location.pathname === '/admin/attendance' || location.pathname === '/admin/settings')) {
     return <AdminDashboardLayout><Outlet /></AdminDashboardLayout>;
   }
 
@@ -138,6 +139,7 @@ function AppRoutes() {
         }
       >
         <Route index element={<HomePage />} />
+        <Route path="admin/settings" element={<ProtectedRoute roles={['ADMIN']}><SettingsPage /></ProtectedRoute>} />
         <Route path="admin/attendance" element={<ProtectedRoute roles={['ADMIN']}><AttendanceHistoryPage /></ProtectedRoute>} />
         <Route path="account/password" element={<ChangePasswordPage />} />
         <Route

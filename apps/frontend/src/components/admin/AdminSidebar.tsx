@@ -60,7 +60,7 @@ export function AdminSidebar({ open, onClose, displayName, onLogout, loggingOut 
           <Link to="/" aria-current={pathname === '/' ? 'page' : undefined} onClick={onClose}><img src={dashboardIcon} alt="" />Dashboard</Link>
           <Link to="/admin/users" aria-current={pathname === '/admin/users' ? 'page' : undefined} onClick={onClose}><img src={usersIcon} alt="" />Usuarios</Link>
           <Link to="/admin/attendance" aria-current={pathname === '/admin/attendance' ? 'page' : undefined} onClick={onClose}><img src={historyIcon} alt="" /><span>Historial de asistencia</span></Link>
-          <button type="button" disabled><img src={settingsIcon} alt="" /><span>Configuración</span></button>
+          <Link to="/admin/settings" aria-current={pathname === '/admin/settings' ? 'page' : undefined} onClick={onClose}><img src={settingsIcon} alt="" /><span>Configuración</span></Link>
         </nav>
       </div>
       <button className="admin-sidebar-logout" type="button" onClick={onLogout} disabled={loggingOut}>

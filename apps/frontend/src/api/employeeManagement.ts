@@ -1,10 +1,11 @@
 import {
   employeeDetailSchema, updateEmployeeRequestSchema, linkEmployeeAccountRequestSchema,
-  bindEmployeePhoneRequestSchema, employeePhoneVersionSchema, scheduleListResponseSchema,
+  bindEmployeePhoneRequestSchema, employeePhoneVersionSchema, type scheduleListResponseSchema,
   zoneListResponseSchema, assignScheduleRequestSchema, scheduleAssignmentSchema,
   scheduleAssignmentHistoryResponseSchema, assignZoneRequestSchema, zoneAssignmentSchema,
   type UpdateEmployeeRequest,
 } from '@checador/contracts';
+import { getSchedulesPage } from './schedules';
 import { apiRequest } from './client';
 
 const root = '/api/employees';
@@ -25,7 +26,7 @@ export async function setEmployeePhone(id: string, phone: string, csrfToken: str
 export async function listSchedules() {
   const items: ReturnType<typeof scheduleListResponseSchema.parse>['items'] = [];
   for (let page = 1; ; page++) {
-    const result = scheduleListResponseSchema.parse(await apiRequest(`/api/schedules?page=${page}&pageSize=100`, { notifyAuthFailure: true }));
+    const result = await getSchedulesPage(page, 100);
     items.push(...result.items);
     if (page * result.pageSize >= result.total) return items;
   }
