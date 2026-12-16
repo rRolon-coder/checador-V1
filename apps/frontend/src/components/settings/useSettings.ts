@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { WorkforceSettingsInput, WhatsappSettingsInput } from '@checador/contracts';
 import { useAuth } from '../../auth/AuthContext';
 import { ApiClientError } from '../../api/client';
-import { getCurrentSettings, getProgrammedSettings, initializeSettings, saveWhatsappSettings, saveWorkforceSettings, settingsKeys } from '../../api/settings';
+import { getCurrentSettings, getProgrammedSettings, getSettingsHistory, initializeSettings, saveWhatsappSettings, saveWorkforceSettings, settingsKeys } from '../../api/settings';
 
 export function settingsError(error: unknown) {
   return error instanceof ApiClientError ? error.message : 'No fue posible confirmar la operación. Revisa la conexión y reintenta.';
@@ -11,6 +11,9 @@ export function useSettings() {
   const current = useQuery({ queryKey: settingsKeys.current, queryFn: getCurrentSettings, refetchOnMount: 'always' });
   const programmed = useQuery({ queryKey: settingsKeys.programmed, queryFn: getProgrammedSettings, refetchOnMount: 'always' });
   return { current, programmed };
+}
+export function useSettingsHistory(enabled: boolean) {
+  return useQuery({ queryKey: settingsKeys.history, queryFn: getSettingsHistory, enabled, retry: false });
 }
 function useSettingsMutation<T, R>(mutationFn: (input: T, csrfToken: string) => Promise<R>) {
   const { session } = useAuth();

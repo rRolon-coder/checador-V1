@@ -1342,3 +1342,26 @@ La distribución visual y los controles son provisionales, reutilizan los
 componentes de Configuración y quedan sujetos a la propuesta definitiva de
 Figma. La asignación de zonas a trabajadores y las reglas de vigencia siguen
 siendo responsabilidad del backend.
+
+### Historial de configuración general
+
+La pestaña provisional **Configuración general** incorpora el apartado
+desplegable **Historial de configuración**. El historial se carga bajo demanda
+al abrirlo mediante `GET /api/settings/history`, protegido para ADMIN y AUDITOR;
+no se realiza la consulta mientras permanece cerrado.
+
+El contrato devuelve dos colecciones sin paginación: versiones de asistencia y
+tolerancias (`workforce`) y versiones de WhatsApp (`whatsapp`). Cada versión
+incluye identificador, número, parámetros, fecha de registro, vigencia,
+`actorId` cuando está disponible y hash de contenido. La interfaz permite abrir
+cada versión para consultar sus datos, pero no editarla, eliminarla ni
+restaurarla. El estado se determina comparando las versiones con
+`/api/settings/current` y `/api/settings/programmed`: **Vigente**, **Anterior** o
+**Programada**.
+
+Las mutaciones existentes invalidan la clave de configuración completa, por lo
+que el historial se actualiza después de guardar cambios o inicializar la
+instalación. El endpoint no ofrece paginación ni un nombre de responsable, sólo
+`actorId`; por ello no se muestran datos adicionales ni se inventa una
+identidad. La distribución visual es provisional, conserva los parámetros de
+WhatsApp y no incorpora horarios de comida ni cambios de la PWA.

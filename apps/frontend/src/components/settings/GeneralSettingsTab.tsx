@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { WorkforceSettingsInput, WhatsappSettingsInput } from '@checador/contracts';
-import { settingsError, useInitializeSettings, useSaveWhatsappSettings, useSaveWorkforceSettings, useSettings } from './useSettings';
+import { settingsError, useInitializeSettings, useSaveWhatsappSettings, useSaveWorkforceSettings, useSettings, useSettingsHistory } from './useSettings';
 
 function numberValue(value: number | undefined) { return value === undefined ? '' : String(value); }
 function parseNumber(value: string) { return /^\d+$/.test(value) ? Number(value) : NaN; }
@@ -16,6 +16,12 @@ function Field({ label, value, min, max, unit, onChange }: { label: string; valu
   return <label className="create-user-field">{label}<span className="settings-number-field"><input type="number" min={min} max={max} step={1} inputMode="numeric" value={value} onChange={event => onChange(event.target.value)} /><small>{unit}</small></span></label>;
 }
 
+function historyStatus(id: string, currentId: string | undefined, programmedIds: Set<string>) {
+  if (id === currentId) return 'Vigente';
+  return programmedIds.has(id) ? 'Programada' : 'Anterior';
+}
+function formatInstant(value: string) { return new Date(value).toLocaleString('es-MX', { timeZone: 'UTC' }) + ' UTC'; }
+
 export function GeneralSettingsTab() {
   const { current, programmed } = useSettings();
   const initialize = useInitializeSettings();
@@ -27,6 +33,8 @@ export function GeneralSettingsTab() {
   const [whatsappValues, setWhatsappValues] = useState<Record<keyof WhatsappSettingsInput, string>>({ conversationTtlSeconds: '', receiveToleranceSeconds: '' });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const history = useSettingsHistory(historyOpen);
   useEffect(() => { if (workforce) setWorkforceValues({ entryLateMinutes: numberValue(workforce.entryLateMinutes), exitEarlyMinutes: numberValue(workforce.exitEarlyMinutes), cutoffGraceMinutes: numberValue(workforce.cutoffGraceMinutes) }); }, [workforce]);
   useEffect(() => { if (whatsapp) setWhatsappValues({ conversationTtlSeconds: numberValue(whatsapp.conversationTtlSeconds), receiveToleranceSeconds: numberValue(whatsapp.receiveToleranceSeconds) }); }, [whatsapp]);
   if (current.isPending) return <section aria-labelledby="settings-general-title"><h2 id="settings-general-title">Configuración general</h2><p role="status">Cargando configuración…</p></section>;
@@ -41,5 +49,8 @@ export function GeneralSettingsTab() {
       <form className="settings-card" onSubmit={event => { event.preventDefault(); const input = validWhatsapp(whatsappValues); if (!input) { setError('Usa números enteros entre 60 y 2,592,000 segundos.'); return; } setError(''); setNotice(''); whatsappSave.mutate(input, { onSuccess: version => setNotice(`WhatsApp guardado. La versión ${version.version} entró en vigor el ${new Date(version.effectiveFrom).toLocaleString('es-MX', { timeZone: 'UTC' })} UTC.`), onError: errorValue => setError(settingsError(errorValue)) }); }}><h3>Configuración de WhatsApp</h3><p className="create-user-field-hint">Controla la vigencia de las conversaciones y el margen de recepción.</p><fieldset className="create-user-fields" disabled={busy}><Field label="Tiempo de conversación" value={whatsappValues.conversationTtlSeconds} min={60} max={2592000} unit="segundos" onChange={value => setWhatsappValues({ ...whatsappValues, conversationTtlSeconds: value })} /><Field label="Tolerancia de recepción" value={whatsappValues.receiveToleranceSeconds} min={60} max={2592000} unit="segundos" onChange={value => setWhatsappValues({ ...whatsappValues, receiveToleranceSeconds: value })} /></fieldset><div className="create-user-actions"><button type="button" disabled={busy} onClick={resetWhatsapp}>Cancelar</button><button type="submit" className="settings-primary" disabled={busy}>{whatsappSave.isPending ? 'Guardando…' : 'Guardar cambios'}</button></div></form>
     </div><section className="settings-card settings-installation-card"><h3>Configuración de la instalación</h3><p>La zona horaria de la instalación se utiliza en el backend para resolver fechas laborales y vigencias. No está expuesta ni es modificable desde este contrato.</p></section>
     {programmed.data && (programmed.data.workforce.length || programmed.data.whatsapp.length) ? <section className="settings-card"><h3>Configuraciones programadas</h3><p className="create-user-field-hint">Estos cambios aún no están vigentes.</p>{programmed.data.workforce.map(item => <p key={item.id}>Asistencia: versión {item.version}, vigente desde {item.effectiveFromDate}.</p>)}{programmed.data.whatsapp.map(item => <p key={item.id}>WhatsApp: versión {item.version}, vigente desde {new Date(item.effectiveFrom).toLocaleString('es-MX', { timeZone: 'UTC' })} UTC.</p>)}</section> : null}
+    <details className="settings-card settings-history" open={historyOpen} onToggle={event => setHistoryOpen(event.currentTarget.open)}><summary>Historial de configuración</summary><p className="create-user-field-hint">Las versiones son de sólo lectura y conservan la configuración efectiva en cada momento.</p>{historyOpen && history.isPending ? <p role="status">Cargando historial…</p> : historyOpen && history.isError ? <p role="alert">{settingsError(history.error)} <button type="button" onClick={() => void history.refetch()}>Reintentar</button></p> : history.data && history.data.workforce.length === 0 && history.data.whatsapp.length === 0 ? <p role="status">No hay versiones de configuración registradas.</p> : null}
+      {history.data ? <div className="settings-history-groups"><section><h4>Asistencia y tolerancias</h4>{history.data.workforce.length === 0 ? <p className="create-user-field-hint">Sin versiones registradas.</p> : history.data.workforce.map(item => <details className="settings-history-item" key={`workforce-${item.id}`}><summary>Versión {item.version} · {historyStatus(item.id, workforce.id, new Set(programmed.data?.workforce.map(value => value.id) ?? []))}</summary><dl><div><dt>Vigencia</dt><dd>{item.effectiveFromDate}</dd></div><div><dt>Registrada</dt><dd>{formatInstant(item.recordedAt)}</dd></div><div><dt>Tolerancia de entrada</dt><dd>{item.entryLateMinutes} minutos</dd></div><div><dt>Tolerancia de salida</dt><dd>{item.exitEarlyMinutes} minutos</dd></div><div><dt>Gracia de cierre</dt><dd>{item.cutoffGraceMinutes} minutos</dd></div>{item.actorId ? <div><dt>Responsable</dt><dd>{item.actorId}</dd></div> : null}</dl></details>)}</section><section><h4>Configuración de WhatsApp</h4>{history.data.whatsapp.length === 0 ? <p className="create-user-field-hint">Sin versiones registradas.</p> : history.data.whatsapp.map(item => <details className="settings-history-item" key={`whatsapp-${item.id}`}><summary>Versión {item.version} · {historyStatus(item.id, whatsapp.id, new Set(programmed.data?.whatsapp.map(value => value.id) ?? []))}</summary><dl><div><dt>Vigencia</dt><dd>{formatInstant(item.effectiveFrom)}</dd></div><div><dt>Registrada</dt><dd>{formatInstant(item.recordedAt)}</dd></div><div><dt>Tiempo de conversación</dt><dd>{item.conversationTtlSeconds} segundos</dd></div><div><dt>Tolerancia de recepción</dt><dd>{item.receiveToleranceSeconds} segundos</dd></div>{item.actorId ? <div><dt>Responsable</dt><dd>{item.actorId}</dd></div> : null}</dl></details>)}</section></div> : null}
+    </details>
   </section>;
 }

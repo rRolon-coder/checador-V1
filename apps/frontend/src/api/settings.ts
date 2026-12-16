@@ -19,6 +19,9 @@ export async function getCurrentSettings() {
 export async function getProgrammedSettings() {
   return settingsHistoryResponseSchema.parse(await apiRequest('/api/settings/programmed', { notifyAuthFailure: true }));
 }
+export async function getSettingsHistory() {
+  return settingsHistoryResponseSchema.parse(await apiRequest('/api/settings/history', { notifyAuthFailure: true }));
+}
 export async function initializeSettings(csrfToken: string) {
   return settingsSnapshotSchema.parse(await apiRequest('/api/settings/initialize', { method: 'POST', csrfToken, notifyAuthFailure: true }));
 }
