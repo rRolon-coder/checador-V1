@@ -1,6 +1,6 @@
 import { calendarDaySchema, reportExamples, employeeSummarySchema, authenticatedSessionSchema, publicUserSchema } from '@checador/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { getUserAttendance } from '../api/userAttendance';
@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.mocked(revokeSessions).mockResolvedValue(undefined);
   window.history.replaceState({}, '', '/admin/users');
 });
-afterEach(() => { cleanup(); vi.resetAllMocks(); window.history.replaceState({}, '', '/'); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.resetAllMocks(); window.history.replaceState({}, '', '/'); });
 
 async function renderPage() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><App /></QueryClientProvider>);
@@ -389,15 +389,16 @@ it('mantiene cuentas visibles si falla la consulta laboral y recupera números a
   expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible actualizar los perfiles');
   expect(screen.getByText(account.username)).toBeInTheDocument();
   vi.mocked(listEmployees).mockResolvedValue([employee]);
-  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar consulta de perfiles' }));
   expect(await screen.findByText(employee.employeeNumber)).toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(listUsers).toHaveBeenCalledTimes(2);
+  expect(listUsers).toHaveBeenCalledTimes(1);
   expect(listEmployees).toHaveBeenCalledTimes(2);
 });
 
 
-it('usa el estado agrupado y nombre laboral, sin inferir asistencia desde habilitación o estado laboral', async () => {
+it('usa el estado agrupado y lo actualiza automáticamente cada 60 segundos sin botón manual', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   vi.mocked(listEmployees).mockResolvedValue([{ ...employee, userId: account.id, fullName: 'Nombre laboral distinto', status: 'SUSPENDED' }]);
   const day = calendarDaySchema.parse({ ...reportExamples.calendar, employeeId: employee.id, operationalState: 'WORKING', originalStatus: 'OPEN', originalDayId: '00000000-0000-4000-8000-000000000401' });
   vi.mocked(getUserAttendance).mockResolvedValue({ items: [day], localDate: day.localDate, timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:00:00.000Z' });
@@ -409,8 +410,13 @@ it('usa el estado agrupado y nombre laboral, sin inferir asistencia desde habili
   expect(within(table).queryByText(secondAccount.username)).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Buscar por nombre, usuario o número'), { target: { value: employee.employeeNumber } });
   expect(within(table).getByText(account.username)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  expect(screen.queryByRole('button', { name: 'Actualizar' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Número y nombre laboral corresponden/)).not.toBeInTheDocument();
+  vi.mocked(getUserAttendance).mockResolvedValue({ items: [{ ...day, operationalState: 'ON_PERMISSION' }], localDate: day.localDate, timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:01:00.000Z' });
+  fireEvent.change(screen.getByLabelText('Filtrar por estado operativo'), { target: { value: '' } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
   await waitFor(() => expect(getUserAttendance).toHaveBeenCalledTimes(2));
+  expect(await within(table).findByText('Fuera con permiso')).toBeInTheDocument();
 });
 
 it('conserva cuentas y muestra estado desconocido si falla la consulta agrupada', async () => {

@@ -257,8 +257,8 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
   en la API aunque no figure en el mockup), contraseña temporal y roles compatibles.
   La tabla obtiene el número real consultando todas las páginas de `/api/employees`
   y relacionando `employee.userId` con `user.id`; muestra `—` sin trabajador vinculado.
-  La consulta se invalida al registrar el perfil y el botón Actualizar recarga cuentas
-  y trabajadores, además de la asistencia. Si falla la consulta laboral se muestra un
+  Las consultas se invalidan al registrar o editar cuentas/perfiles; la asistencia
+  se consulta automáticamente cada 60 segundos mientras la vista está activa. Si falla la consulta laboral se muestra un
   aviso sin ocultar las cuentas ni presentar filtros incompletos como resultados completos.
   El estado mostrado es operativo: En jornada, Fuera con permiso o Fuera de jornada;
   no representa la habilitación de la cuenta ni el estado laboral.
@@ -512,8 +512,8 @@ sincroniza `fullName`. Definir su edición conjunta requiere coordinación y no 
 añaden campos laborales a los modales.
 
 La consulta TanStack Query `['users', 'attendance']` se invalida con las operaciones
-existentes sobre cuentas y perfiles, se refresca cada 60 segundos y mediante
-Actualizar. Los filtros locales operan sobre las colecciones completas. Una falla
+existentes sobre cuentas y perfiles y se refresca cada 60 segundos con la vista
+activa. No hay botón Actualizar permanente; los errores ofrecen reintento por consulta. Los filtros locales operan sobre las colecciones completas. Una falla
 de asistencia deshabilita el filtro operativo y muestra un aviso; una falla de
 perfiles impide búsquedas incompletas por nombre laboral/número.
 
@@ -944,3 +944,21 @@ visibilidad por roles, formato inválido previo a escrituras, fallo de teléfono
 recuperación sin duplicar entidades), TypeScript/build y lint de archivos afectados.
 No hubo escrituras contra la API real. Persisten las advertencias no bloqueantes de
 Vite/Zod y la verificación visual pendiente de la guía Figma por límite MCP.
+
+
+### Administración de usuarios — eliminación del pie técnico
+
+Se retiraron el botón Actualizar, el texto técnico inferior y las reglas CSS del
+pie (incluido su margen). El botón ejecutaba refetch de users, employees/list y,
+con perfiles vinculados, users/attendance. Se conservan servicios, invalidaciones
+de registro/edición/estado laboral y polling de asistencia cada 60 segundos,
+habilitado al resolver perfiles vinculados. No se añade polling de cuentas o
+catálogos: éstos se actualizan por sus consultas e invalidaciones existentes.
+El polling no es push ni se garantiza con la pestaña del navegador en segundo plano.
+
+Se mantienen aria-busy, carga, errores y filtros protegidos ante datos incompletos.
+Cada error ofrece Reintentar para su consulta, sin recargar las demás innecesariamente.
+La explicación retirada queda aquí: Número/fullName proceden del trabajador; sin
+vínculo se presenta el nombre de cuenta y número neutro. Estado representa asistencia
+operativa, no habilitación ni estado laboral. Una prueba con temporizador verifica
+la segunda consulta a los 60 segundos y el cambio visible WORKING → ON_PERMISSION.

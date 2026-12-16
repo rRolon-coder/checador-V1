@@ -293,11 +293,11 @@ export function UserManagementPage() {
         </div>
         <div className="users-table-panel" aria-busy={refreshing}>
           {usersQuery.isLoading ? <p role="status">Cargando cuentas…</p> : null}
-          {usersQuery.isError ? <p className="error-message" role="alert">{errorMessage(usersQuery.error) ?? 'No fue posible cargar las cuentas.'}</p> : null}
-          {employeesQuery.isError ? <p className="error-message" role="alert">No fue posible actualizar los perfiles vinculados ni completar los filtros. Intenta con «Actualizar».</p> : null}
+          {usersQuery.isError ? <p className="error-message" role="alert">{errorMessage(usersQuery.error) ?? 'No fue posible cargar las cuentas.'} <button className="users-secondary" type="button" disabled={usersQuery.isFetching} onClick={() => void usersQuery.refetch()} aria-label="Reintentar consulta de cuentas">Reintentar</button></p> : null}
+          {employeesQuery.isError ? <p className="error-message" role="alert">No fue posible actualizar los perfiles vinculados ni completar los filtros. <button className="users-secondary" type="button" disabled={employeesQuery.isFetching} onClick={() => void employeesQuery.refetch()} aria-label="Reintentar consulta de perfiles">Reintentar</button></p> : null}
           {employeesQuery.isLoading ? <p role="status">Consultando perfiles vinculados…</p> : null}
           {hasLinkedEmployees && attendanceQuery.isPending ? <p role="status">Consultando estados de asistencia…</p> : null}
-          {hasLinkedEmployees && attendanceQuery.isError ? <p className="error-message" role="alert">No fue posible consultar todos los estados de asistencia. El filtro de estados no está disponible. Intenta con «Actualizar».</p> : null}
+          {hasLinkedEmployees && attendanceQuery.isError ? <p className="error-message" role="alert">No fue posible consultar todos los estados de asistencia. El filtro de estados no está disponible. <button className="users-secondary" type="button" disabled={attendanceQuery.isFetching} onClick={() => void attendanceQuery.refetch()} aria-label="Reintentar consulta de asistencia">Reintentar</button></p> : null}
           <table className="users-table" aria-label="Cuentas registradas">
             <thead><tr>
               <th scope="col">Número</th><th scope="col">Nombre completo</th><th scope="col">Usuario</th>
@@ -331,12 +331,6 @@ export function UserManagementPage() {
             </tbody>
           </table>
           {!usersQuery.isLoading && !usersQuery.isError && employeeDataReady && (!status || attendanceReady) && visibleUsers?.length === 0 ? <p className="users-empty" role="status">{usersQuery.data?.length === 0 ? 'No hay cuentas registradas.' : 'No hay cuentas que coincidan con los filtros.'}</p> : null}
-        </div>
-        <div className="users-list-footer">
-          <p>Número y nombre laboral corresponden al trabajador vinculado; sin vínculo se muestra el nombre de la cuenta. Estado indica asistencia, no habilitación ni estado laboral.</p>
-          <button className="users-secondary" type="button" onClick={() => void Promise.all([usersQuery.refetch(), employeesQuery.refetch(), ...(hasLinkedEmployees ? [attendanceQuery.refetch()] : [])])} disabled={refreshing}>
-            {refreshing ? 'Actualizando…' : 'Actualizar'}
-          </button>
         </div>
       </section>
       {creating || employeeAccount ? <CreateUserModal existingUser={employeeAccount} onClose={() => {

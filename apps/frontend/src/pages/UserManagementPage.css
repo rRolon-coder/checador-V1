@@ -68,7 +68,6 @@
 .users-actions button { display: grid; place-items: center; min-width: 24px; min-height: 30px; padding: 4px; border-radius: 3px; background: transparent; }
 .users-actions button:hover { background: #e5e7eb; }
 .users-empty { padding: 32px 10px; text-align: center; color: var(--admin-muted); }
-.users-list-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 16px; color: var(--admin-muted); font-size: 11px; }
 .users-module .users-secondary { border: 1px solid #d5dfe9; padding: 8px 12px; border-radius: 4px; background: white; color: var(--admin-heading); font-size: 12px; font-weight: 500; }
 .users-module .users-secondary:hover { background: #f1f8ff; }
 .users-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
@@ -114,6 +113,5 @@
   .users-table td::before { content: attr(data-label); color: #6f7b7f; font-weight: 500; }
   .users-actions { justify-content: flex-start; gap: 8px; }
   .users-actions button { min-width: 36px; min-height: 44px; }
-  .users-list-footer { align-items: flex-start; }
   .users-editor { padding: 20px; }
 }
