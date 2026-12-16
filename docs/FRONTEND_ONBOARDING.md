@@ -334,10 +334,12 @@ ADMIN/AUDITOR, no EMPLOYEE puro.
 | Configuración | `GET /api/settings/{current,history,programmed}`, `POST /api/settings/{initialize,workforce,whatsapp}` | Tolerancias, corte y tiempos de conversación/recepción; no incluye credenciales Meta ni diagnóstico de colas. |
 | Intervenciones administrativas | `POST /api/attendance/interventions/{justify,complete,correct,invalidate}` | Editor ADMIN, motivo, `expectedRevision` y recuperación de conflictos 409. |
 | Comparación original/efectiva | `GET /api/attendance/history/:employeeId/:workDate` | Comparación exhaustiva e historial de intervenciones; la representación efectiva ya está integrada. EMPLOYEE sólo consulta lo propio. |
-| Reportes y análisis adicionales | `GET /api/analytics/reports/:type`, `GET /api/analytics/reports/:type/export`, calendario y estadísticas | Tablas/descargas y análisis aún sin UI aprobada; ADMIN/AUDITOR. No sustituir la extracción de evidencia. |
+| Reportes y análisis adicionales | `GET /api/analytics/reports/:type`, `GET /api/analytics/reports/:type/export`, calendario y estadísticas | Módulo provisional `/admin/reports` para ADMIN; calendario y estadísticas siguen integrados sólo donde ya existían. No sustituir la extracción de evidencia. |
 
 Los cinco tipos de reporte son ATTENDANCE, PUNCTUALITY, TEMPORARY_EXITS, INCIDENTS e
-INTERVENTIONS. Requieren from/to; permiten ORIGINAL/EFFECTIVE y exportación xlsx/pdf.
+INTERVENTIONS. Requieren `from` y `to`; permiten `employeeId`, `scheduleId`, `zoneId`,
+`laborStatus`, `dayStatus`, `classification`, `interventionAction` y la vista
+`ORIGINAL`/`EFFECTIVE`, además de paginación y exportación `xlsx`/`pdf`.
 Los endpoints analíticos ya se usan parcialmente en dashboard y usuarios; no falta
 integrar nuevamente sus conteos existentes. El núcleo criptográfico de fase 2,
 claves y jobs son infraestructura/operaciones internas, no pantallas faltantes que
@@ -1216,3 +1218,39 @@ COMPLETE, soporte visual específico para todos los conflictos de negocio y una
 interfaz para navegar el historial completo de intervenciones. Esta integración
 corresponde exclusivamente al backend disponible hasta la fase 8; no implementa
 los nuevos botones PWA ni elimina el flujo de WhatsApp.
+
+### Reportes administrativos — integración provisional
+
+La ruta protegida `/admin/reports` está disponible para `ADMIN` y reutiliza el
+header, sidebar, tablas, botones y catálogos existentes. La distribución es
+provisional y deberá revisarse cuando se entregue el diseño definitivo de
+Configuración/Reportes.
+
+`apps/frontend/src/api/reports.ts` consume:
+
+- `GET /api/analytics/reports/:type`, que devuelve filas paginadas con
+  `reportRowSchema`, `timezone`, `view`, `from`/`to` y metadatos de paginación.
+- `GET /api/analytics/reports/:type/export?format=pdf|xlsx`, que devuelve el
+  archivo binario generado por el backend. El cliente conserva el nombre de
+  `Content-Disposition`, valida el tipo MIME y no reconstruye el contenido.
+
+La pantalla `apps/frontend/src/pages/ReportsPage.tsx` permite los cinco reportes
+del contrato: `ATTENDANCE`, `PUNCTUALITY`, `TEMPORARY_EXITS`, `INCIDENTS` e
+`INTERVENTIONS`. Solicita fecha inicial y final (obligatorias por
+`reportFiltersSchema`), trabajador, horario, zona, estado laboral, estado de
+jornada, clasificación, intervención y vista original/efectiva. Los valores se
+validan con los contratos compartidos; la paginación conserva el total de filas
+del reporte y no lo presenta como total de movimientos de otra consulta.
+
+Los catálogos de trabajadores, horarios y zonas se cargan mediante los servicios
+existentes. Las correcciones administrativas invalidan la clave `admin-reports`
+para que una consulta posterior refleje la información efectiva actualizada. Los
+estados de carga, error, ausencia de resultados y descarga en curso permanecen
+separados; una exportación no se habilita sin una consulta exitosa y no se
+duplican solicitudes mientras está pendiente.
+
+Limitaciones actuales: el backend construye los cinco reportes desde su dataset y
+sus filtros, pero no existe todavía una especificación visual definitiva ni un
+resumen global de actividad reciente independiente de estos reportes. La pantalla
+no calcula métricas adicionales, no modifica filas originales y no sustituye la
+extracción de evidencia del auditor (`POST /api/evidence/exports`).

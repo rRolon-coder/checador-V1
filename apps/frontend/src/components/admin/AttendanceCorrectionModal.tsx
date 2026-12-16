@@ -53,7 +53,7 @@ export function AttendanceCorrectionModal({ employees, initialEmployeeId, initia
       setConflict(false); setFormError('');
       await Promise.all([
         client.invalidateQueries({ queryKey: ['admin-attendance'] }), client.invalidateQueries({ queryKey: ['employee-attendance'] }),
-        client.invalidateQueries({ queryKey: ['employee-history'] }), client.invalidateQueries({ queryKey: ['admin-dashboard'] }),
+        client.invalidateQueries({ queryKey: ['employee-history'] }), client.invalidateQueries({ queryKey: ['admin-dashboard'] }), client.invalidateQueries({ queryKey: ['admin-reports'] }),
         client.invalidateQueries({ queryKey: userAttendanceQueryKey }), client.invalidateQueries({ queryKey: ['users', 'attendance'] }),
       ]);
       onCompleted();
