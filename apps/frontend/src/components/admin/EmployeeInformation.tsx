@@ -1,0 +1,122 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState, type ReactNode } from 'react';
+import { createEmployeeRequestSchema, updateEmployeeRequestSchema, bindEmployeePhoneRequestSchema, type PublicUser } from '@checador/contracts';
+import { ZodError } from 'zod';
+import { ApiClientError } from '../../api/client';
+import { createEmployee, listEmployees } from '../../api/employees';
+import { getEmployee, updateEmployee, linkEmployee, setEmployeePhone, listSchedules, listZones, getScheduleAssignments, setEmployeeSchedule, setEmployeeZone } from '../../api/employeeManagement';
+import { useAuth } from '../../auth/AuthContext';
+
+export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy: (busy: boolean) => void }) {
+  const { session } = useAuth();
+  const client = useQueryClient();
+  const [number, setNumber] = useState<string | null>(null);
+  const [name, setName] = useState<string | null>(null);
+  const [phone, setPhone] = useState('');
+  const [selected, setSelected] = useState('');
+  const [schedule, setSchedule] = useState('');
+  const [zone, setZone] = useState('');
+  const inFlight = useRef(false);
+  const [feedback, setFeedback] = useState('');
+  const employees = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees, staleTime: 0, refetchOnWindowFocus: false });
+  const linked = employees.data?.find(employee => employee.userId === user.id);
+  const detail = useQuery({ queryKey: ['employees', 'detail', linked?.id], queryFn: () => getEmployee(linked!.id), enabled: Boolean(linked), refetchOnWindowFocus: false });
+  const schedules = useQuery({ queryKey: ['employee-management', 'schedules'], queryFn: listSchedules, enabled: Boolean(linked) });
+  const zones = useQuery({ queryKey: ['employee-management', 'zones'], queryFn: listZones, enabled: Boolean(linked) });
+  const history = useQuery({ queryKey: ['employees', 'schedule-history', linked?.id], queryFn: () => getScheduleAssignments(linked!.id), enabled: Boolean(linked) });
+  const refresh = async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ['employees'] }),
+      client.invalidateQueries({ queryKey: ['users'] }),
+      client.invalidateQueries({ queryKey: ['employee-attendance'] }),
+      client.invalidateQueries({ queryKey: ['admin-attendance'] }),
+    ]);
+  };
+  const mutation = useMutation({
+    mutationFn: async (operation: () => Promise<string>) => operation(),
+    onSuccess: (message) => setFeedback(message),
+    onSettled: async () => { try { await refresh(); } finally { inFlight.current = false; onBusy(false); } },
+  });
+  const run = (operation: () => Promise<string>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setFeedback(''); onBusy(true); mutation.mutate(operation);
+  };
+  const csrf = session!.csrfToken;
+  const employee = detail.data;
+  const form = (title: string, children: ReactNode, save: () => Promise<string>, label: string) => (
+    <form className="employee-info-section" onSubmit={event => { event.preventDefault(); run(save); }}>
+      <fieldset disabled={mutation.isPending} className="create-user-fields">
+        <legend>{title}</legend>{children}
+        <button className="employee-info-save" type="submit">{label}</button>
+      </fieldset>
+    </form>
+  );
+  const input = (label: string, value: string, set: (value: string) => void, maxLength: number, placeholder?: string) => (
+    <label className="create-user-field">{label}<input value={value} onChange={event => set(event.target.value)} maxLength={maxLength} placeholder={placeholder} required /></label>
+  );
+  if (employees.isPending || (linked && detail.isPending)) return <p role="status">Cargando información laboral…</p>;
+  if (employees.isError || (linked && detail.isError)) return <div role="alert"><p>No se pudo consultar el perfil laboral.</p><button type="button" onClick={() => { void employees.refetch(); if (linked) void detail.refetch(); }}>Reintentar</button></div>;
+
+  return <div className="employee-information" aria-busy={mutation.isPending}>
+    <p className="create-user-field-hint">Cada sección se guarda por separado. Los cambios laborales no guardan los datos de cuenta.</p>
+    {mutation.isPending ? <p role="status">Guardando y actualizando información…</p> : null}
+    {feedback ? <p role="status">{feedback}</p> : null}
+    {mutation.isError ? <p role="alert" className="create-user-error">{mutation.error instanceof ApiClientError ? mutation.error.message : mutation.error instanceof ZodError ? 'Revisa los campos y sus límites antes de guardar.' : 'No se pudo confirmar la operación. Revisa los datos actualizados antes de reintentar.'} Los cambios anteriores se conservan.</p> : null}
+    {!linked ? <>
+      <p>Esta cuenta no tiene un perfil laboral vinculado.</p>
+      {form('Crear perfil laboral', <>
+        {input('Número de empleado', number ?? '', setNumber, 40, 'Ej. EMP001')}
+        <p className="create-user-field-hint">Identificador laboral único, de 1 a 40 caracteres.</p>
+        {input('Nombre completo', name ?? '', setName, 160)}
+      </>, async () => {
+        const input = createEmployeeRequestSchema.parse({ employeeNumber: number, fullName: name, userId: user.id });
+        const existing = (await listEmployees()).find(item => item.userId === user.id);
+        if (existing) { setNumber(null); setName(null); return 'La cuenta ya tiene un perfil vinculado. Se actualizó la información.'; }
+        await createEmployee(input, csrf); setNumber(null); setName(null); return 'Perfil laboral creado y vinculado. Puedes configurar las demás secciones.';
+      }, 'Crear perfil')}
+      {form('Vincular perfil existente', <label className="create-user-roles">Perfil sin cuenta
+        <select required value={selected} onChange={event => setSelected(event.target.value)}>
+          <option value="">Selecciona un perfil</option>
+          {employees.data?.filter(item => item.userId === null).map(item => <option key={item.id} value={item.id}>{item.employeeNumber} · {item.fullName}</option>)}
+        </select>
+        {!employees.data?.some(item => item.userId === null) ? <p>No hay perfiles sin cuenta disponibles.</p> : null}
+      </label>, async () => {
+        const all = await listEmployees();
+        if (all.some(item => item.userId === user.id)) return 'La cuenta ya tiene un perfil vinculado. Se actualizó la información.';
+        const candidate = await getEmployee(selected);
+        if (candidate.userId !== null) throw new ApiClientError(409, { code: 'PROFILE_NOT_AVAILABLE', message: 'El perfil seleccionado ya está vinculado a otra cuenta. Actualiza la selección.', requestId: 'local' });
+        await linkEmployee(selected, user.id, csrf); return 'Perfil laboral vinculado.';
+      }, 'Vincular perfil')}
+    </> : employee ? <>
+      <p>Estado laboral: <strong>{{ ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' }[employee.status]}</strong>. Se modifica desde Administrar acceso.</p>
+      {form('Identificación laboral', <>
+        <p>Número actual: {employee.employeeNumber}<br />Nombre completo: {employee.fullName}</p>
+        {input('Número de empleado', number ?? employee.employeeNumber, setNumber, 40)}
+        {input('Nombre completo', name ?? employee.fullName, setName, 160)}
+        <p className="create-user-field-hint">El nombre laboral es independiente del nombre de la cuenta.</p>
+      </>, async () => {
+        await updateEmployee(employee.id, updateEmployeeRequestSchema.parse({ employeeNumber: number ?? employee.employeeNumber, fullName: name ?? employee.fullName }), csrf);
+        setNumber(null); setName(null); return 'Identificación laboral guardada.';
+      }, 'Guardar identificación')}
+      {form('Teléfono', <>
+        <p>Vigente: {employee.phoneE164 ?? 'Sin teléfono vinculado'}</p>
+        {input('Nuevo teléfono con código de país', phone, setPhone, 32, 'Ej. +52 55 1234 5678')}
+        <p className="create-user-field-hint">Un teléfono vigente por trabajador; la unicidad y normalización se validan en el servidor.</p>
+        {employee.phoneE164 ? <button type="button" onClick={() => run(async () => { await setEmployeePhone(employee.id, '', csrf); setPhone(''); return 'Teléfono desvinculado.'; })}>Retirar teléfono vigente</button> : null}
+      </>, async () => { const value = bindEmployeePhoneRequestSchema.parse({ phone }); await setEmployeePhone(employee.id, value.phone, csrf); setPhone(''); return 'Teléfono guardado.'; }, 'Guardar teléfono')}
+      <section className="employee-info-section"><h3>Horario laboral</h3><p>Vigente: {employee.currentSchedule?.name ?? 'Sin horario asignado'}</p>
+        {history.isPending ? <p>Cargando asignaciones…</p> : history.isError ? <p role="alert">No se pudieron consultar las asignaciones. <button type="button" onClick={() => void history.refetch()}>Reintentar</button></p> : <ul>{history.data?.items.slice(0, 3).map(item => <li key={item.id}>{item.action === 'UNASSIGN' ? 'Sin horario' : schedules.data?.find(s => s.id === item.scheduleId)?.currentVersion?.name ?? 'Horario asignado'} · vigente desde {item.effectiveFromDate}</li>)}</ul>}
+        {schedules.isPending ? <p>Cargando horarios…</p> : schedules.isError ? <p role="alert">No se pudieron consultar horarios. <button type="button" onClick={() => void schedules.refetch()}>Reintentar</button></p> : form('Asignación', <>
+          <label className="create-user-roles">Horario<select required value={schedule} onChange={event => setSchedule(event.target.value)}><option value="">Selecciona una opción</option><option value="remove">Sin horario (retirar asignación)</option>{schedules.data?.filter(s => s.currentVersion?.enabled).map(s => <option key={s.id} value={s.id}>{s.currentVersion?.name}</option>)}</select></label>
+          {!schedules.data?.some(s => s.currentVersion?.enabled) ? <p>No hay horarios habilitados. Su creación se realiza fuera de este modal.</p> : null}
+          <p className="create-user-field-hint">El servidor determina la vigencia. Una modificación puede aplicar desde el día siguiente.</p>
+        </>, async () => { const latest = (await getScheduleAssignments(employee.id)).items[0]; if (latest && latest.scheduleId === (schedule === 'remove' ? null : schedule)) return `La asignación ya está registrada desde ${latest.effectiveFromDate}.`; const result = await setEmployeeSchedule(employee.id, schedule === 'remove' ? '' : schedule, csrf); return `Asignación guardada. Vigente desde ${result.effectiveFromDate}.`; }, 'Guardar asignación')}
+      </section>
+      <section className="employee-info-section"><h3>Zonas autorizadas</h3>
+        {employee.authorizedZones.length ? <ul>{employee.authorizedZones.map(z => <li key={z.zoneId}>{z.name} <button type="button" disabled={mutation.isPending} onClick={() => run(async () => { await setEmployeeZone(employee.id, z.zoneId, false, csrf); return 'Autorización de zona retirada.'; })}>Retirar</button></li>)}</ul> : <p>Sin zonas autorizadas.</p>}
+        {zones.isPending ? <p>Cargando zonas…</p> : zones.isError ? <p role="alert">No se pudieron consultar zonas. <button type="button" onClick={() => void zones.refetch()}>Reintentar</button></p> : form('Autorizar zona', <label className="create-user-roles">Zona<select value={zone} required onChange={event => setZone(event.target.value)}><option value="">Selecciona una zona</option>{zones.data?.filter(z => z.currentVersion?.enabled && !employee.authorizedZones.some(a => a.zoneId === z.id)).map(z => <option key={z.id} value={z.id}>{z.currentVersion?.name}</option>)}</select>{!zones.data?.some(z => z.currentVersion?.enabled) ? <p>No hay zonas habilitadas. Su creación se realiza fuera de este modal.</p> : null}</label>, async () => { await setEmployeeZone(employee.id, zone, true, csrf); setZone(''); return 'Zona autorizada.'; }, 'Autorizar zona')}
+      </section>
+    </> : null}
+  </div>;
+}

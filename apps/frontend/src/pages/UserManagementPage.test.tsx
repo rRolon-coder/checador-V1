@@ -9,6 +9,9 @@ import { getCurrentSession } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { createUser, listUsers, resetPassword, revokeSessions, updateUser } from '../api/users';
 
+import { getEmployee, setEmployeePhone } from '../api/employeeManagement';
+vi.mock('../api/employeeManagement', () => ({ getEmployee: vi.fn(), setEmployeePhone: vi.fn() }));
+
 import { listEmployees, createEmployee, findEmployeeForUser, changeEmployeeStatus } from '../api/employees';
 
 vi.mock('../api/employees', () => ({ listEmployees: vi.fn(), createEmployee: vi.fn(), findEmployeeForUser: vi.fn(), changeEmployeeStatus: vi.fn() }));
@@ -418,4 +421,66 @@ it('conserva cuentas y muestra estado desconocido si falla la consulta agrupada'
   expect(screen.getByLabelText('Filtrar por estado operativo')).toBeDisabled();
   expect(within(table).getByText(account.username)).toBeInTheDocument();
   expect(within(table).getByLabelText('Estado de asistencia no disponible')).toHaveTextContent('—');
+});
+
+
+describe('Teléfono opcional en registro', () => {
+  it('muestra el teléfono para ambos roles laborales y lo oculta para ADMIN/AUDITOR', async () => {
+    const dialog = await openCreateForm();
+    const role = within(dialog).getByRole('combobox', { name: 'Selecciona un rol' });
+    for (const value of ['EMPLOYEE', 'ADMIN,EMPLOYEE']) {
+      fireEvent.change(role, { target: { value } });
+      expect(within(dialog).getByLabelText('Teléfono de WhatsApp')).toHaveValue('+52');
+    }
+    for (const value of ['ADMIN', 'AUDITOR']) {
+      fireEvent.change(role, { target: { value } });
+      expect(within(dialog).queryByLabelText('Teléfono de WhatsApp')).not.toBeInTheDocument();
+    }
+  });
+
+  it('rechaza formato inválido antes de crear la cuenta', async () => {
+    const dialog = await openCreateForm();
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'EMPLOYEE' } });
+    fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
+    fireEvent.change(within(dialog).getByLabelText('Teléfono de WhatsApp'), { target: { value: '555abc' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('teléfono internacional');
+    expect(createUser).not.toHaveBeenCalled();
+  });
+
+  it('reintenta sólo el teléfono con el ID laboral real y reconoce una respuesta perdida', async () => {
+    vi.mocked(createUser).mockResolvedValue(account);
+    vi.mocked(setEmployeePhone).mockRejectedValue(new TypeError('offline'));
+    const dialog = await openCreateForm();
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'EMPLOYEE' } });
+    fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
+    fireEvent.change(within(dialog).getByLabelText('Teléfono de WhatsApp'), { target: { value: '+52 55 1234 5678' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('La cuenta y el perfil laboral ya están creados');
+    expect(setEmployeePhone).toHaveBeenCalledWith(employee.id, '+525512345678', csrf);
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Guardar teléfono' })).toBeEnabled());
+    vi.mocked(getEmployee).mockResolvedValue({ ...employee, currentSchedule: null, authorizedZones: [], phoneE164: '+525512345678' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar teléfono' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(createUser).toHaveBeenCalledTimes(1);
+    expect(createEmployee).toHaveBeenCalledTimes(1);
+    expect(setEmployeePhone).toHaveBeenCalledTimes(1);
+  });
+
+  it('permite terminar sin teléfono después de un error sin eliminar ni duplicar el perfil', async () => {
+    vi.mocked(createUser).mockResolvedValue(account);
+    vi.mocked(setEmployeePhone).mockRejectedValue(new TypeError('offline'));
+    const dialog = await openCreateForm();
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'ADMIN,EMPLOYEE' } });
+    fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
+    fireEvent.change(within(dialog).getByLabelText('Teléfono de WhatsApp'), { target: { value: '+525512345678' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
+    await within(dialog).findByRole('alert');
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Guardar teléfono' })).toBeEnabled());
+    fireEvent.change(within(dialog).getByLabelText('Teléfono de WhatsApp'), { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Finalizar sin teléfono' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(createEmployee).toHaveBeenCalledTimes(1);
+    expect(setEmployeePhone).toHaveBeenCalledTimes(1);
+  });
 });

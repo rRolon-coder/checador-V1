@@ -1,9 +1,10 @@
-import { createEmployeeRequestSchema, createUserRequestSchema, type PublicUser, type Role } from '@checador/contracts';
+import { createEmployeeRequestSchema, createUserRequestSchema, employeePhoneVersionSchema, type EmployeeSummary, type PublicUser, type Role } from '@checador/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiClientError } from '../../api/client';
 import { createUser } from '../../api/users';
 import { createEmployee, findEmployeeForUser } from '../../api/employees';
+import { getEmployee, setEmployeePhone } from '../../api/employeeManagement';
 import { useAuth } from '../../auth/AuthContext';
 import './CreateUserModal.css';
 
@@ -18,6 +19,11 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
   const [temporaryPassword, setTemporaryPassword] = useState('');
   const [roles, setRoles] = useState<Role[]>(existingUser?.roles ?? []);
   const [employeeNumber, setEmployeeNumber] = useState('');
+  const [phone, setPhone] = useState('+52');
+  const [createdEmployee, setCreatedEmployee] = useState<EmployeeSummary | null>(null);
+  const [step, setStep] = useState<'account' | 'employee' | 'phone'>('account');
+  const normalizedPhone = phone.trim().replace(/[\s()-]/g, '');
+  const optionalPhone = normalizedPhone === '+52' ? '' : normalizedPhone;
   const needsEmployee = roles.includes('EMPLOYEE');
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -32,14 +38,26 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
     mutationFn: async () => {
       let account = createdUser;
       if (!account) {
+        setStep('account');
         account = await createUser(createUserRequestSchema.parse({ username, displayName, temporaryPassword, roles }), session!.csrfToken);
         setCreatedUser(account);
         setTemporaryPassword('');
       }
       if (needsEmployee) {
-        // A previous request may have committed even if its response was lost.
-        const linked = await findEmployeeForUser(account.id);
-        if (!linked) await createEmployee({ employeeNumber: employeeNumber.trim(), fullName: account.displayName, userId: account.id }, session!.csrfToken);
+        setStep(createdEmployee ? 'phone' : 'employee');
+        // Recover confirmed writes after a lost response before attempting another write.
+        let employee: EmployeeSummary | null = createdEmployee;
+        if (!employee) {
+          employee = await findEmployeeForUser(account.id)
+            ?? await createEmployee({ employeeNumber: employeeNumber.trim(), fullName: account.displayName, userId: account.id }, session!.csrfToken);
+          setCreatedEmployee(employee);
+          setEmployeeNumber(employee.employeeNumber);
+        }
+        if (optionalPhone) {
+          setStep('phone');
+          const current = createdEmployee ? await getEmployee(employee.id) : employee;
+          if (current.phoneE164 !== optionalPhone) await setEmployeePhone(employee.id, optionalPhone, session!.csrfToken);
+        }
       }
     },
     onSuccess: async () => {
@@ -68,15 +86,19 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
       setValidationError('Revisa usuario, nombre, contraseña temporal y selecciona una combinación válida de roles.');
       return;
     }
-    if (needsEmployee && !createEmployeeRequestSchema.safeParse({ employeeNumber, fullName: displayName }).success) {
+    if (needsEmployee && !createdEmployee && !createEmployeeRequestSchema.safeParse({ employeeNumber, fullName: displayName }).success) {
       setValidationError('Revisa el nombre y el número de empleado (entre 1 y 40 caracteres, sin contar espacios al inicio o al final).');
+      return;
+    }
+    if (needsEmployee && optionalPhone && !employeePhoneVersionSchema.shape.phoneE164.safeParse(optionalPhone).success) {
+      setValidationError('Ingresa un teléfono internacional válido: +, código de país y número (entre 8 y 15 dígitos), o déjalo vacío para completarlo después.');
       return;
     }
     submitting.current = true;
     mutation.mutate();
   };
   const error = validationError ?? (mutation.isError
-    ? mutation.error instanceof ApiClientError ? mutation.error.message : createdUser
+    ? step === 'phone' ? `La cuenta y el perfil laboral ya están creados. No se pudo confirmar el teléfono. ${mutation.error instanceof ApiClientError ? mutation.error.message : 'Revisa la conexión y reintenta.'} Puedes corregirlo y reintentar sólo este paso o completarlo después desde Editar usuario → Información laboral.` : mutation.error instanceof ApiClientError ? mutation.error.message : createdUser
       ? 'No fue posible completar el perfil laboral. Reintenta para comprobar la vinculación y completar el registro.'
       : 'No fue posible crear la cuenta. Intenta nuevamente.'
     : null);
@@ -122,23 +144,30 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
               <option value="ADMIN,EMPLOYEE">Administrador y Trabajador</option>
             </select>
           </label>
-          {needsEmployee ? <div className="create-user-field">
+          {needsEmployee ? <><div className="create-user-field">
             <label htmlFor="create-user-employee-number">Número de empleado</label>
-            <input id="create-user-employee-number" autoFocus={!!existingUser} autoComplete="off" placeholder="Ej. EMP001"
+            <input id="create-user-employee-number" disabled={!!createdEmployee} autoFocus={!!existingUser} autoComplete="off" placeholder="Ej. EMP001"
               value={employeeNumber} onChange={(event) => setEmployeeNumber(event.target.value)} minLength={1} maxLength={40}
               aria-describedby="create-user-employee-number-hint" required />
             <p id="create-user-employee-number-hint" className="create-user-field-hint">Identificador laboral único, de 1 a 40 caracteres.</p>
-          </div> : null}
+          </div>
+          <div className="create-user-field">
+            <label htmlFor="create-user-phone">Teléfono de WhatsApp</label>
+            <input id="create-user-phone" name="employeePhone" type="tel" autoComplete="tel" value={phone}
+              onChange={event => setPhone(event.target.value)} maxLength={32} placeholder="+52" aria-describedby="create-user-phone-hint create-user-phone-optional" />
+            <p id="create-user-phone-hint" className="create-user-field-hint">Número que utilizará el trabajador para registrar su asistencia mediante WhatsApp</p>
+            <p id="create-user-phone-optional" className="create-user-field-hint">Opcional. Puedes cambiar el código de país. Si lo dejas vacío o sólo con +52, podrás vincularlo después en Editar usuario → Información laboral; lo necesitará para registrar asistencia mediante WhatsApp.</p>
+          </div></> : null}
         </fieldset>
         <div className="create-user-feedback">
           {!createdUser ? <p id="create-user-password-hint">Contraseña temporal: mínimo 12 caracteres.</p> : null}
-          {createdUser && needsEmployee ? <p role="status">La cuenta ya existe. Falta completar o verificar el perfil laboral. No se creará otra cuenta.
+          {createdUser && needsEmployee && !createdEmployee ? <p role="status">La cuenta ya existe. Falta completar o verificar el perfil laboral. No se creará otra cuenta.
             Si cierras, puedes retomar desde «Administrar acceso» de esta cuenta y «Completar perfil de trabajador».</p> : null}
           <p>Rol seleccionado: {roles.map((role) => ({ ADMIN: 'Administrador', AUDITOR: 'Auditor', EMPLOYEE: 'Trabajador' })[role]).join(', ') || 'Ninguno'}</p>
           {error ? <p className="create-user-error" role="alert">{error}</p> : null}
         </div>
         <div className="create-user-actions">
-          <button type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Creando…' : createdUser ? 'Completar perfil' : 'Crear usuario'}</button>
+          <button type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Creando…' : createdEmployee ? optionalPhone ? 'Guardar teléfono' : 'Finalizar sin teléfono' : createdUser ? 'Completar perfil' : 'Crear usuario'}</button>
           <button type="button" disabled={mutation.isPending} onClick={onClose}>{createdUser ? 'Cerrar' : 'Cancelar'}</button>
         </div>
       </form>

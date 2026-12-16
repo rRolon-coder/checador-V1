@@ -18,8 +18,9 @@ Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
 
 - `ADMIN`: administra cuentas, trabajadores y configuración; dispone de consultas,
   correcciones y reportes en backend, con integración web parcial.
-- `EMPLOYEE`: puede consultar su asistencia propia mediante la API; las vistas web
-  están pendientes de conectarse. No registra asistencia desde la web.
+- `EMPLOYEE`: consulta estado actual, movimientos del día e historial propio desde
+  las vistas web integradas; la presentación en zona horaria de instalación sigue
+  pendiente del contrato. No registra asistencia desde la web.
 - `AUDITOR`: dispone de consultas laborales, asistencia y reportes en backend;
   su panel web de extracción de evidencia sigue pendiente de fase 8. No modifica datos.
 
@@ -250,8 +251,8 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
   modal. Para EMPLOYEE (incluido ADMIN+EMPLOYEE), exige número de empleado único
   de 1 a 40 caracteres y valida ambos contratos antes de crear la cuenta. Después
   crea el trabajador con el UUID devuelto, reutilizando el nombre visible como
-  nombre completo. El backend establece ACTIVE; sólo se cierra al completar ambos
-  pasos y actualizar las consultas de usuarios y trabajadores. Los errores
+  nombre completo. El backend establece ACTIVE; sólo se cierra al completar el alta y, si se proporcionó, el teléfono opcional
+  descrito más abajo, actualizando las consultas de usuarios y trabajadores. Los errores
   mantienen los datos para corregirlos. Conserva usuario, nombre visible (obligatorio
   en la API aunque no figure en el mockup), contraseña temporal y roles compatibles.
   La tabla obtiene el número real consultando todas las páginas de `/api/employees`
@@ -306,22 +307,139 @@ esa consulta. Los controles de actividad permanecen deshabilitados. Para escalas
 mayores conviene que calendario incluya los resúmenes de movimientos y evitar
 consultas por detalle; hoy se limita a los seis colaboradores visibles.
 
-## Funcionalidad pendiente
+## Pendientes de integración — revisión hasta fase 7
 
-- Interfaces completas de trabajadores, teléfonos, historial de estados, horarios, zonas y settings; sus
-  contratos y endpoints backend de fase 3 ya están disponibles.
-- Completar las limitaciones del historial ADMIN, conectar el historial EMPLOYEE y desarrollar su
-  renderizado de movimientos; comparación original/efectiva y editor de correcciones.
-  Los contratos backend de fases 4 y 6 ya están disponibles.
-- Configuración/diagnóstico WhatsApp (fase 5).
-- Consulta global de actividad reciente del dashboard;
-  gráficas y descargas PDF/Excel. Los contratos y endpoints de fase 7 ya están
-  disponibles, pero la selección visual actual todavía no filtra datos remotos.
-- Extracción de evidencia para auditor (fase 8).
+Esta revisión contrasta rutas, contratos, OpenAPI y consumidores existentes; no
+certifica ejecución funcional. Administración de usuarios, historial ADMIN,
+dashboard y ambas vistas EMPLOYEE ya consumen datos reales. Sus limitaciones
+siguen detalladas en las secciones por pantalla; no deben volver a clasificarse
+como pantallas enteramente desconectadas. `IMPLEMENTATION.md` conserva estados
+frontend generales pendientes por fase, no un inventario actualizado por pantalla.
 
-Usar los contratos publicados para las integraciones pendientes. Las diferencias
-entre Figma y la API requieren coordinación; no inventar endpoints ni datos ni
-considerar una pantalla visual como integración terminada.
+### 1. Funcionalidades integrables con el backend actual
+
+Disponibilidad técnica no equivale a aprobación de una nueva interfaz. Las
+mutaciones siguientes requieren ADMIN y CSRF; sus lecturas laborales permiten
+ADMIN/AUDITOR, no EMPLOYEE puro.
+
+| Capacidad sin interfaz completa | API disponible | Pendiente frontend |
+|---|---|---|
+| Edición del perfil laboral y vinculación de un perfil existente | `PATCH /api/employees/:id`, `PUT /api/employees/:id/account` | Edición laboral y vínculo explícito; no confundir con alta vinculada y recuperación parcial ya implementadas. |
+| Teléfono vigente e historial | `GET/POST /api/employees/:id/phones`, `DELETE /api/employees/:id/phones/current` | Alta, sustitución y desvinculación; un teléfono activo por trabajador y unicidad E.164. |
+| Historia/configuración laboral | `GET /api/employees/:id/status`, `GET /api/employees/:id/configurations` | Consulta histórica; el cambio de estado actual ya existe en el modal. |
+| Catálogos y versiones de horarios/zonas | `/api/schedules`, `/api/zones`, `/:id/versions`, `/:id/deactivate` | Gestión de catálogos y vigencias; no se aprueba aquí su ubicación visual. |
+| Asignaciones | `POST/DELETE /api/employees/:id/schedule`, `GET /:id/schedule/history`, `POST /:id/zones`, `DELETE /:id/zones/:zoneId`, `GET /:id/zones/history` bajo `/api/employees` | Asignación y consulta histórica por trabajador. |
+| Configuración | `GET /api/settings/{current,history,programmed}`, `POST /api/settings/{initialize,workforce,whatsapp}` | Tolerancias, corte y tiempos de conversación/recepción; no incluye credenciales Meta ni diagnóstico de colas. |
+| Intervenciones administrativas | `POST /api/attendance/interventions/{justify,complete,correct,invalidate}` | Editor ADMIN, motivo, `expectedRevision` y recuperación de conflictos 409. |
+| Comparación original/efectiva | `GET /api/attendance/history/:employeeId/:workDate` | Comparación exhaustiva e historial de intervenciones; la representación efectiva ya está integrada. EMPLOYEE sólo consulta lo propio. |
+| Reportes y análisis adicionales | `GET /api/analytics/reports/:type`, `GET /api/analytics/reports/:type/export`, calendario y estadísticas | Tablas/descargas y análisis aún sin UI aprobada; ADMIN/AUDITOR. No sustituir la extracción de evidencia. |
+
+Los cinco tipos de reporte son ATTENDANCE, PUNCTUALITY, TEMPORARY_EXITS, INCIDENTS e
+INTERVENTIONS. Requieren from/to; permiten ORIGINAL/EFFECTIVE y exportación xlsx/pdf.
+Los endpoints analíticos ya se usan parcialmente en dashboard y usuarios; no falta
+integrar nuevamente sus conteos existentes. El núcleo criptográfico de fase 2,
+claves y jobs son infraestructura/operaciones internas, no pantallas faltantes que
+deban añadirse automáticamente. La fase 1 ya tiene flujos de cuentas y sesiones;
+su revisión de errores y compatibilidad con gestores requiere QA específico.
+
+### 2. Pendientes de soporte backend
+
+- **Auditor/fase 8:** no hay router, contrato público ni operación OpenAPI para
+  solicitar, consultar preparación o descargar extracción de evidencia. RF-09 y
+  fase 8 requieren ZIP con JSON, PDF/Excel legibles, manifiesto, segmento continuo
+  o cadena completa, dependencias/configuraciones, claves públicas, checkpoints,
+  especificación/diccionario y registro/hash de extracción. Falta autorización
+  exclusiva AUDITOR, errores/alcance y manejo protegido de temporales. El núcleo
+  de fase 2 no sustituye este flujo. No se implementará verificador ni dictamen.
+- **Horas del trabajador:** state/history no exponen timezone de instalación;
+  analytics sí, pero no permite EMPLOYEE. Las horas propias siguen explícitamente
+  en UTC hasta disponer de un contrato autorizado con zona IANA.
+- **Historial:** falta filtro remoto por movimiento y paginación/total por
+  movimientos. Se conserva paginación por jornadas y filtro deshabilitado.
+  History exige empleado en el servicio aunque el query schema lo haga opcional;
+  la vista ADMIN global basada en days no incluye días exclusivamente
+  administrativos. Hace falta consulta global completa sin descargar todo.
+- **Actividad reciente:** falta listado global eficiente y ordenado de movimientos,
+  con trabajador, hora, procedencia y paginación. No usar detalles de una página
+  como actividad global. Las consultas separadas no garantizan snapshot común.
+- **Columnas:** Plataforma representa procedencia, no dispositivo; este último no
+  está expuesto. Nombres históricos tampoco se proporcionan. Cuentas sin perfil
+  no tienen employeeNumber; conservar guion, sin inventar consecutivos.
+- **WhatsApp:** existen webhook y workers, pero no API administrativa de diagnóstico
+  ni simulador público. Settings sólo cubre tiempos configurables.
+- **Comida:** faltan campos y reglas de horario/duración, consulta propia de horario
+  vigente y recordatorios. Ver sección específica; no inferir comida de motivos
+  libres ni activar avisos ficticios.
+
+### 3. Pendientes de diseño o confirmación del equipo
+
+- Ubicación de gestión laboral, teléfonos, horarios, zonas y settings: no está
+  aprobada una pantalla independiente ni su inclusión en los modales de cuenta.
+- Definir edición de fullName frente a displayName: son campos distintos y editar
+  la cuenta no sincroniza el perfil. La recuperación de alta parcial ya existe.
+- Aprobar interacción de correcciones/comparación y presentación de reportes antes
+  de añadir interfaces, aunque sus APIs estén disponibles.
+- Auditor: conservar únicamente fechas opcionales y Extraer datos. Acordar fecha
+  efectiva frente a registrada, zona, inclusividad, límites abiertos y alcance sin
+  fechas; mensajes de preparación/error/vacío y advertencia de eventos de terceros.
+  El botón sigue deshabilitado y no se conectará a exportación convencional.
+- El MCP de Figma volvió a rechazar `115:140` por límite del plan en esta revisión;
+  no se afirma nueva verificación visual. Se mantiene la pantalla existente y la
+  descripción del usuario. Persisten la validación pendiente de guía `93:56` y del
+  recordatorio `170:521`, sin convertir propuestas en requisitos aprobados.
+
+### 4. Pruebas funcionales pendientes y preparación del proveedor fake
+
+El fake implementa el mismo webhook normalizado y conserva mensajes salientes en
+memoria (`FakeWhatsAppProvider.getSentMessages()`); no entrega mensajes a WhatsApp
+real ni proporciona una pantalla/bandeja HTTP para inspeccionarlos. Activarlo no
+puebla automáticamente las pantallas.
+
+Preparación acordada con backend, sin ejecutarla como parte de este análisis:
+1. Usar una base local dedicada a pruebas, con migraciones compatibles, instalación
+   criptográfica/clave válida, zona IANA y settings inicializados. Generar asistencia
+   real **sí escribe** movimientos, eventos, inbox/outbox y jobs en esa base; aislarla
+   es lo que evita afectar las cuentas/datos de desarrollo habituales.
+2. Configurar `WHATSAPP_PROVIDER=fake`, secretos locales de firma/verificación y
+   `WHATSAPP_WORKER_ENABLED` para ejecución HTTP normal. No usar Meta ni exponer
+   secretos en VITE. La suite ejecuta los workers manualmente mediante runOnce.
+3. Preparar trabajador ACTIVE, teléfono E.164 vinculado, horario asignado y vigente
+   con día laboral, zona habilitada/autorizada y settings aplicables. Verificar
+   vigencias: crear una configuración no garantiza que ya aplique al instante de
+   prueba. Para abrir la web, vincular una cuenta EMPLOYEE habilitada y completar
+   el cambio de contraseña temporal. La cuenta web no es necesaria para que el
+   motor identifique el teléfono, pero sí para consultar como ese trabajador.
+4. La suite existente `npm run test:phase5` usa `TEST_PHASE5_DATABASE_URL` terminada
+   en `_test`, migra y crea sus propios datos/clave. No es un seed ni una receta
+   para apuntar a la base habitual. Ver README «Probar con el proveedor fake» y
+   `apps/backend/integration/phase5.integration.test.ts`.
+5. Para QA interactivo frontend aún hace falta preparar, con backend, un harness
+   local que reutilice el fake y permita leer las respuestas/botones de su instancia.
+   Debe enviar cuerpos Meta con firma HMAC SHA-256 sobre los bytes exactos a
+   `POST /api/webhooks/whatsapp`, IDs únicos y timestamps actuales. No inventar un
+   endpoint de simulación ni botones web de checado. Los IDs de botones pertenecen
+   a la conversación: obtenerlos de la respuesta, no hardcodearlos.
+6. Recorrer menú → CHECK_IN → ubicación válida; después TEMPORARY_EXIT → motivo →
+   ubicación; TEMPORARY_RETURN → ubicación y CHECK_OUT → ubicación. Consumir los
+   jobs y comprobar confirmación sólo tras persistencia. Los movimientos posteriores
+   deben respetar la zona fijada al iniciar la jornada.
+
+QA pendiente: verificar tarjetas/iconos/filtros/páginas en las cinco vistas ya
+integradas con datos reales de esa base; cuatro movimientos y sus procedencias;
+jornadas sin registro, abiertas, completas e incompletas; correcciones y días sólo
+administrativos; duplicados/reintentos, ubicación inválida, expiración y mensajes
+atrasados; suspensión/inactividad, cuenta sin vínculo, ADMIN+EMPLOYEE, acceso propio,
+401/403, carga/error y responsive. Comprobar zona/fecha laboral y frontera de día;
+UTC del trabajador sigue siendo limitación conocida. Firefox/Chrome deben cubrir
+login, cambio obligatorio/voluntario y gestores de contraseñas. La conexión Meta
+real continúa siendo validación operativa separada, no cubierta por el fake.
+
+Fuentes de esta revisión: `apps/backend/src/app.ts`; rutas de employees, schedules,
+zones, settings, attendance, corrections y reports; `src/phase3-openapi.ts` a
+`src/phase7-openapi.ts`; `packages/contracts/src/{attendance,corrections,reports}.ts`;
+`apps/frontend/src/api/` y `pages/AuditorPage.tsx`; README; REQUIREMENTS RF-09 e
+IMPLEMENTATION fases 3–8. No se ejecutaron pruebas, migraciones ni escrituras de
+negocio durante esta revisión.
 
 ## Seguridad en frontend
 
@@ -693,3 +811,136 @@ implementación existente conservada, no especificaciones verificadas de esa gu�
 Queda pendiente confirmar los estados hover/pressed, variantes con degradado,
 bordes y disabled contra el nodo. No se añadieron degradados ni colores nuevos por
 suposición. La corrección elimina el hover verde sin cambiar lógica ni endpoints.
+
+### Recordatorio de comida del trabajador — análisis pendiente de diseño y contrato
+
+Solicitud visual: Figma `170:521`, guía de botones `93:56`. El MCP devolvió el
+límite de llamadas del plan al intentar obtener el nuevo nodo. No se pudieron
+verificar textos, iconos, dimensiones, ubicación, interacciones ni estados de ese
+componente. No se implementó un sustituto visual supuesto ni se montó un
+recordatorio en las vistas funcionales. Para preparar el componente fiel al diseño
+se necesita acceso al nodo o una exportación del diseño con sus especificaciones.
+
+Soporte actual comprobado:
+- `packages/contracts/src/schedules.ts`, `scheduleDaySchema`: siete días semanales,
+  indicador laboral/descanso y un intervalo startTime/endTime. Descanso significa
+  día no laboral; no hay franja ni duración de comida dentro de la jornada.
+- `packages/contracts/src/settings.ts`: tolerancias de entrada/salida, gracia de
+  corte y tiempos de conversación/recepción WhatsApp. Ninguno configura comida.
+- `apps/backend/src/modules/schedules/schedule-routes.ts` y
+  `apps/backend/src/modules/employees/employee-routes.ts`: consultas de horario y
+  asignación/configuración autorizadas a ADMIN/AUDITOR, no EMPLOYEE puro. El
+  detalle de una jornada propia permite consultar scheduledStartAt/scheduledEndAt
+  de esa jornada; no sustituye una consulta del horario vigente antes de iniciarla
+  ni aporta información de comida o zona IANA de instalación.
+- `docs/REQUIREMENTS.md`, RF-04: TEMPORARY_EXIT/TEMPORARY_RETURN son movimientos
+  genéricos; salida temporal con motivo libre obligatorio, sin límite de cantidad
+  ni duración. No hay categoría estructurada de comida. No interpretar el texto
+  del motivo para clasificarla ni equiparar todo ON_PERMISSION con comida.
+- WhatsApp dispone de conversación, inbox/outbox y mensajes de confirmación/error;
+  los jobs incluyen cierre automático y reactivación laboral. No existe un contrato
+  de recordatorios de comida, notificación web ni reglas de mostrar/ocultar este
+  aviso. La infraestructura de mensajería no implica una función aprobada de aviso.
+
+Pendientes a coordinar con producto y backend, sin convertirlos en reglas aprobadas:
+1. Definir si comida es franja fija, duración, ambas u otra política; su asignación
+   y vigencia, incluidos días sin horario y cambios de turno.
+2. Exponer consulta propia autorizada del horario/configuración aplicable, fecha
+   laboral y zona horaria de instalación, sin recurrir a catálogos administrativos.
+3. Acordar condiciones explícitas de aparición, expiración, repetición y eventual
+   descarte; comportamiento fuera de jornada, en permiso, suspendido/inactivo y
+   con cambios administrativos. Si hay acciones visuales, definir su persistencia.
+4. Definir si existe una relación estructurada con salidas/regresos y cómo se
+   identifica, sin clasificar motivos libres ni imponer límites nuevos a RF-04.
+5. Acordar contratos públicos, permisos, errores y origen temporal para que el
+   frontend presente datos y condiciones reales, sin temporizadores de negocio
+   inventados. Confirmar si se requiere sólo aviso en pantalla o notificación por
+   otro canal; no ampliar el alcance automáticamente.
+
+El componente deberá permanecer sin activar hasta contar con diseño verificable y
+condiciones reales. No tendrá horarios de ejemplo en producción ni generará
+movimientos; el registro ordinario continuará exclusivamente mediante WhatsApp.
+
+### Ampliación de edición ADMIN — cuenta e información laboral
+
+Propuesta visual autorizada para implementación con los componentes existentes,
+**pendiente de revisión de diseño**: el primer icono conserva Datos de cuenta y
+agrega Información laboral para cuentas EMPLOYEE, incluidas ADMIN+EMPLOYEE. No se
+alteran otros modales ni se incorpora el módulo de Configuración. La consulta de
+la guía Figma `93:56` sigue bloqueada por límite MCP; no se afirma validación nueva.
+
+La pestaña laboral usa campos, selectores, Poppins, colores y degradado del modal
+actual, con secciones de guardado independiente y scroll responsive. No existe un
+«guardar todo»: guardar identificación, teléfono, horario o cada autorización es
+una operación separada. El éxito identifica sólo la operación confirmada; un error
+no revierte operaciones anteriores y conserva el modal. Cierre y pestañas quedan
+bloqueados durante escritura/actualización. Datos de cuenta mantiene su guardado
+propio y cierre tras éxito; cambios laborales no guardan borradores de cuenta.
+
+Integración: GET paginado /api/employees y GET /api/employees/:id; POST del perfil
+con userId para cuentas sin vínculo; PUT /api/employees/:id/account para perfiles
+sin cuenta; PATCH de employeeNumber/fullName (contrato 1–40/1–160). displayName
+continúa independiente. Estado laboral se presenta informativo, sin mutación.
+Se comprueba de nuevo el vínculo antes de crear y la elegibilidad antes de vincular;
+no se vuelve a crear la cuenta. Se recargan consultas incluso tras error de escritura
+para reconocer una confirmación cuya respuesta se hubiera perdido.
+
+Teléfono: POST /api/employees/:id/phones y DELETE /phones/current, normalización y
+unicidad del backend. Horarios y zonas: GET /api/schedules y /api/zones recorriendo
+todas sus páginas; sólo versiones habilitadas son seleccionables. Sin catálogos se
+muestra un aviso y no se crean entradas desde aquí. Asignación/retiro de horario por
+POST/DELETE /api/employees/:id/schedule, GET /schedule/history para presentar
+vigencias; la fecha devuelta por backend se muestra sin afirmar efecto inmediato.
+Zonas por POST /api/employees/:id/zones y DELETE /zones/:zoneId. Se invalidan
+consultas de empleados, usuarios/asistencia e historial relacionadas.
+
+Limitaciones: la verificación previa de perfil sin cuenta no es un bloqueo
+transaccional. PUT account permite reasignación en backend; para garantizar que dos
+administradores concurrentes no sobrescriban un vínculo se requiere condición
+atómica/versión esperada en backend. Los campos no incorporan un control de revisión
+para edición concurrente. Tampoco hay transacción conjunta de todas las secciones.
+La consulta de historia de horario muestra las últimas tres asignaciones, con fecha
+de vigencia y nombre actual del catálogo; no es un visor histórico completo.
+Esta ampliación cubre ahora teléfono y asignaciones dentro del modal: las menciones
+anteriores a su ubicación pendiente quedan superadas sólo para este alcance; la
+creación/versionado de catálogos y settings sigue pendiente.
+
+Comprobaciones de esta ampliación: compilación TypeScript/build frontend y 26 pruebas
+focalizadas de EmployeeInformation/UserManagementPage aprobadas; lint de archivos
+afectados y diff revisados. No se probaron escrituras contra la base real ni se
+certifica una revisión visual de navegador/Figma. Vite advierte tamaño del bundle
+y anotaciones de Zod, sin impedir la compilación.
+
+
+### Registro de usuario — teléfono WhatsApp opcional
+
+`CreateUserModal.tsx` mantiene `roles.includes('EMPLOYEE')` para mostrar número de
+empleado y, debajo, Teléfono de WhatsApp en EMPLOYEE y ADMIN+EMPLOYEE. ADMIN/AUDITOR
+sin EMPLOYEE no muestran ni envían teléfono. Se reutilizan campos, estilos y scroll
+responsive del modal; no se agregan horarios, zonas ni un selector nuevo de países.
+El campo internacional comienza con +52 editable. Vacío o sólo +52 significa omitir
+el paso; se explica que necesita vincular teléfono para registrar asistencia y que
+puede completarlo desde Editar usuario → Información laboral.
+
+Flujo: POST /api/users → POST /api/employees con UUID real de cuenta → POST
+/api/employees/:id/phones con UUID real de perfil, sólo si se ingresó teléfono.
+Se reutiliza `setEmployeePhone` del servicio de edición. Antes de crear se eliminan
+espacios, paréntesis y guiones de presentación y se valida el formato E.164 mediante
+`employeePhoneVersionSchema.shape.phoneE164` del contrato compartido. Backend sigue
+siendo autoridad de validez telefónica, normalización y unicidad. No se almacena el
+número en la cuenta ni en almacenamiento persistente del navegador.
+
+Si falla el teléfono, la cuenta y perfil permanecen; el modal bloquea sus campos,
+explica qué paso falló y permite corregir/reintentar sólo el teléfono. Antes de
+reintentarlo consulta GET /api/employees/:id y evita repetir el POST si el número
+ya coincide, contemplando respuesta perdida. Vaciar el campo permite Finalizar sin
+teléfono: no elimina uno que pudiera haberse confirmado. Cerrar conserva las
+entidades y permite continuar desde edición; no hay compensaciones destructivas.
+La recuperación existente del alta laboral mantiene la consulta del vínculo antes
+de crear perfiles. Consultas users/employees se invalidan tras éxito o fallo.
+
+Comprobaciones: 26 pruebas focalizadas de UserManagementPage aprobadas (incluyen
+visibilidad por roles, formato inválido previo a escrituras, fallo de teléfono y
+recuperación sin duplicar entidades), TypeScript/build y lint de archivos afectados.
+No hubo escrituras contra la API real. Persisten las advertencias no bloqueantes de
+Vite/Zod y la verificación visual pendiente de la guía Figma por límite MCP.

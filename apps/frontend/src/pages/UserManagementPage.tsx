@@ -23,6 +23,7 @@ import accessIcon from '../assets/icons/Accions/fluent_person-delete-20-filled.s
 import searchIcon from '../assets/icons/search.svg';
 import addIcon from '../assets/icons/add-user.svg';
 import { CreateUserModal } from '../components/admin/CreateUserModal';
+import { EmployeeInformation } from '../components/admin/EmployeeInformation';
 import { EmployeeStatusModal } from '../components/admin/EmployeeStatusModal';
 import './UserManagementPage.css';
 import '../components/admin/EditUserModal.css';
@@ -57,6 +58,9 @@ function UserEditor({ user, action, onClose }: {
   const [displayName, setDisplayName] = useState(user.displayName);
   const [enabled, setEnabled] = useState(user.enabled);
   const [roles, setRoles] = useState<Role[]>(user.roles);
+  const [tab, setTab] = useState<'account' | 'labor'>('account');
+  const [laborOpened, setLaborOpened] = useState(false);
+  const [laborBusy, setLaborBusy] = useState(false);
   const [temporaryPassword, setTemporaryPassword] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -92,8 +96,13 @@ function UserEditor({ user, action, onClose }: {
 
   if (action === 'edit') return (
     <dialog ref={dialog} className="create-user-modal edit-user-modal" aria-labelledby="edit-user-title"
-      onCancel={(event) => { event.preventDefault(); if (!updateMutation.isPending) onClose(); }}>
+      onCancel={(event) => { event.preventDefault(); if (!updateMutation.isPending && !laborBusy) onClose(); }}>
       <h2 id="edit-user-title">Editar usuario</h2>
+      {user.roles.includes('EMPLOYEE') ? <div className="edit-user-tabs" role="tablist" aria-label="Información del usuario">
+        <button type="button" role="tab" id="account-tab" aria-controls="account-panel" aria-selected={tab === 'account'} disabled={laborBusy || updateMutation.isPending} onClick={() => setTab('account')}>Datos de cuenta</button>
+        <button type="button" role="tab" id="labor-tab" aria-controls="labor-panel" aria-selected={tab === 'labor'} disabled={laborBusy || updateMutation.isPending} onClick={() => { setLaborOpened(true); setTab('labor'); }}>Información laboral</button>
+      </div> : null}
+      <div id="account-panel" role={user.roles.includes('EMPLOYEE') ? 'tabpanel' : undefined} aria-labelledby={user.roles.includes('EMPLOYEE') ? 'account-tab' : undefined} hidden={tab !== 'account'}>
       <form aria-busy={updateMutation.isPending} onSubmit={(event) => {
         event.preventDefault();
         if (updateMutation.isPending) return;
@@ -142,6 +151,11 @@ function UserEditor({ user, action, onClose }: {
           <button type="submit" disabled={updateMutation.isPending}>{updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}</button>
         </div>
       </form>
+      </div>
+      {laborOpened ? <div hidden={tab !== 'labor'} id="labor-panel" role="tabpanel" aria-labelledby="labor-tab">
+        <EmployeeInformation user={user} onBusy={setLaborBusy} />
+        <div className="create-user-actions edit-user-actions"><button type="button" disabled={laborBusy} onClick={onClose}>Cerrar</button></div>
+      </div> : null}
     </dialog>
   );
 
