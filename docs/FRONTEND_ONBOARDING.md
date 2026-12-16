@@ -1287,3 +1287,30 @@ histórica completa se necesitaría un endpoint o contrato versionado adicional.
 La distribución y los textos son provisionales y quedan sujetos al diseño
 definitivo de Figma. Se conservan las integraciones actuales de teléfonos y
 WhatsApp.
+
+### Horarios laborales: detalle, asignaciones y desactivación
+
+La pestaña provisional **Horarios laborales** ahora consulta el detalle actualizado
+al abrir la edición mediante `GET /api/schedules/:id`, además de conservar la
+consulta de versiones `GET /api/schedules/:id/versions`. El detalle vigente del
+servidor es la fuente usada para inicializar el formulario; las versiones siguen
+siendo sólo lectura en el apartado correspondiente.
+
+El apartado desplegable **Trabajadores asignados** carga bajo demanda
+`GET /api/schedules/:id/employees?page=&pageSize=` y muestra número de empleado y
+nombre completo. Conserva la paginación del contrato y separa carga, error, vacío
+y reintento. El catálogo se invalida después de crear una versión o desactivar el
+horario, por lo que las asignaciones disponibles en Administración de usuarios se
+actualizan en la siguiente consulta.
+
+La desactivación utiliza `POST /api/schedules/:id/deactivate` con CSRF y una
+confirmación explícita. El backend implementa esa operación creando una nueva
+versión deshabilitada que conserva el contenido de la versión vigente; no elimina
+el horario ni modifica versiones históricas. La edición normal continúa usando
+`POST /api/schedules/:id/versions` para crear versiones futuras. Por ello el
+frontend usa el endpoint dedicado sólo al pasar de habilitado a deshabilitado y no
+duplica ambas operaciones.
+
+La presentación sigue siendo provisional, reutiliza los componentes de
+Configuración y permanece sujeta al diseño definitivo de Figma. No incluye
+horarios de comida ni cambios de la PWA.

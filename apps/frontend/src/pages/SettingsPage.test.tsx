@@ -3,13 +3,13 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import { beforeAll, afterAll, beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { scheduleExamples, scheduleVersionSchema } from '@checador/contracts';
 import { SettingsPage } from './SettingsPage';
-import { getSchedulesPage, getScheduleVersions, getScheduleAssignedCount, saveSchedule, scheduleKeys } from '../api/schedules';
+import { getSchedulesPage, getSchedule, getScheduleVersions, getScheduleAssignedEmployees, deactivateSchedule, saveSchedule, scheduleKeys } from '../api/schedules';
 import { getZonesPage } from '../api/zones';
 import { getCurrentSettings, getProgrammedSettings } from '../api/settings';
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ session: { csrfToken: 'test-csrf' } }) }));
 vi.mock('../api/schedules', async importOriginal => {
   const original = await importOriginal<Record<string, unknown>>();
-  return { ...original, getSchedulesPage: vi.fn(), getScheduleVersions: vi.fn(), getScheduleAssignedCount: vi.fn(), saveSchedule: vi.fn() };
+  return { ...original, getSchedulesPage: vi.fn(), getSchedule: vi.fn(), getScheduleVersions: vi.fn(), getScheduleAssignedEmployees: vi.fn(), deactivateSchedule: vi.fn(), saveSchedule: vi.fn() };
 });
 vi.mock('../api/zones', async importOriginal => {
   const original = await importOriginal<Record<string, unknown>>();
@@ -33,8 +33,9 @@ afterAll(() => {
 });
 beforeEach(() => {
   vi.mocked(getSchedulesPage).mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
+  vi.mocked(getSchedule).mockResolvedValue({ id: version.scheduleId, createdAt: version.recordedAt, currentVersion: version });
   vi.mocked(getScheduleVersions).mockResolvedValue({ items: [version] });
-  vi.mocked(getScheduleAssignedCount).mockResolvedValue(2);
+  vi.mocked(getScheduleAssignedEmployees).mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
   vi.mocked(getZonesPage).mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
   vi.mocked(getCurrentSettings).mockResolvedValue({ at: '2026-12-16T12:00:00.000Z', workforce: null, whatsapp: null });
   vi.mocked(getProgrammedSettings).mockResolvedValue({ workforce: [], whatsapp: [] });
@@ -72,16 +73,19 @@ it('crea un horario e invalida el catálogo compartido de usuarios', async () =>
 });
 it('consulta versiones programadas y conserva el modal ante conflicto', async () => {
   vi.mocked(getSchedulesPage).mockResolvedValue({ items: [{ id: version.scheduleId, createdAt: version.recordedAt, currentVersion: version }], page: 1, pageSize: 10, total: 1 });
+  vi.mocked(getSchedule).mockResolvedValue({ id: version.scheduleId, createdAt: version.recordedAt, currentVersion: { ...version, version: 2, effectiveFromDate: '2026-12-17', name: 'Programado' } });
   vi.mocked(getScheduleVersions).mockResolvedValue({ items: [{ ...version, version: 2, effectiveFromDate: '2026-12-17', name: 'Programado' }, version] });
+  vi.mocked(deactivateSchedule).mockRejectedValue(new Error('conflict'));
   vi.mocked(saveSchedule).mockRejectedValue(new Error('conflict'));
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Editar horario: Oficina' }));
   expect(await screen.findByLabelText('Nombre del horario')).toHaveValue('Programado');
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
   fireEvent.click(screen.getByRole('switch', { name: 'Horario habilitado' }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar horario' }));
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   expect(screen.getByRole('dialog')).toBeInTheDocument();
-  await waitFor(() => expect(saveSchedule).toHaveBeenCalledWith(version.scheduleId, expect.objectContaining({ name: 'Programado', enabled: false }), 'test-csrf'));
+  await waitFor(() => expect(deactivateSchedule).toHaveBeenCalledWith(version.scheduleId, 'test-csrf'));
 });
 it('pagina en servidor sin descargar todo el catálogo', async () => {
   vi.mocked(getSchedulesPage).mockResolvedValue({ items: [{ id: version.scheduleId, createdAt: version.recordedAt, currentVersion: version }], page: 1, pageSize: 10, total: 11 });
