@@ -5,6 +5,7 @@ import { scheduleExamples, scheduleVersionSchema } from '@checador/contracts';
 import { SettingsPage } from './SettingsPage';
 import { getSchedulesPage, getScheduleVersions, getScheduleAssignedCount, saveSchedule, scheduleKeys } from '../api/schedules';
 import { getZonesPage } from '../api/zones';
+import { getCurrentSettings, getProgrammedSettings } from '../api/settings';
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ session: { csrfToken: 'test-csrf' } }) }));
 vi.mock('../api/schedules', async importOriginal => {
   const original = await importOriginal<Record<string, unknown>>();
@@ -13,6 +14,10 @@ vi.mock('../api/schedules', async importOriginal => {
 vi.mock('../api/zones', async importOriginal => {
   const original = await importOriginal<Record<string, unknown>>();
   return { ...original, getZonesPage: vi.fn() };
+});
+vi.mock('../api/settings', async importOriginal => {
+  const original = await importOriginal<Record<string, unknown>>();
+  return { ...original, getCurrentSettings: vi.fn(), getProgrammedSettings: vi.fn() };
 });
 const version = scheduleVersionSchema.parse({ ...scheduleExamples.weekly, id: '00000000-0000-4000-8000-000000000001', scheduleId: '00000000-0000-4000-8000-000000000002', version: 1, enabled: true, effectiveFromDate: '2026-12-16', recordedAt: '2026-12-16T12:00:00.000Z', actorId: null, contentHash: 'a'.repeat(64) });
 const originalShow = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
@@ -31,6 +36,8 @@ beforeEach(() => {
   vi.mocked(getScheduleVersions).mockResolvedValue({ items: [version] });
   vi.mocked(getScheduleAssignedCount).mockResolvedValue(2);
   vi.mocked(getZonesPage).mockResolvedValue({ items: [], page: 1, pageSize: 10, total: 0 });
+  vi.mocked(getCurrentSettings).mockResolvedValue({ at: '2026-12-16T12:00:00.000Z', workforce: null, whatsapp: null });
+  vi.mocked(getProgrammedSettings).mockResolvedValue({ workforce: [], whatsapp: [] });
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 function mount() {
@@ -45,7 +52,7 @@ it('muestra vacío y deja las otras pestañas sin consultas ni datos ficticios',
   fireEvent.click(screen.getByRole('tab', { name: 'Zonas autorizadas' }));
   expect(await screen.findByText('No hay zonas registradas en esta página.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Configuración general' }));
-  expect(screen.getByText(/pendiente de integración/)).toBeInTheDocument();
+  expect(await screen.findByText(/todavía no tiene configuración inicial/)).toBeInTheDocument();
   expect(getSchedulesPage).toHaveBeenCalledTimes(1);
 });
 it('crea un horario e invalida el catálogo compartido de usuarios', async () => {

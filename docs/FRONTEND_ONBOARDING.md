@@ -1127,3 +1127,43 @@ autorizadas del empleado debe revisarse porque algunos servicios filtran
 dejar visible una versión activa anterior. Es un hallazgo de código backend, no se
 compensa en el frontend. Sigue pendiente el diseño definitivo, pruebas con la zona
 horaria real y la confirmación de reglas de vigencia por parte del equipo.
+
+### Configuración ADMIN — Configuración general (distribución provisional)
+
+La pestaña Configuración general de `/admin/settings` consulta y modifica únicamente
+los parámetros publicados por el contrato de settings. Su distribución en tarjetas
+es provisional, reutiliza los campos y botones existentes y queda sujeta al diseño
+definitivo de Figma. No expone secretos de WhatsApp, credenciales Meta, claves
+criptográficas ni variables del servidor.
+
+Consultas y mutaciones:
+- `GET /api/settings/current`: configuración vigente para ADMIN/AUDITOR. La UI de
+  esta pestaña es exclusiva ADMIN.
+- `GET /api/settings/programmed`: versiones futuras, sólo lectura, para informar
+  fechas de aplicación.
+- `POST /api/settings/initialize`: sólo se muestra si workforce o whatsapp son
+  nulos. Usa CSRF y se ejecuta una sola vez; no se envían valores predeterminados
+  desde el frontend.
+- `POST /api/settings/workforce`: guarda `entryLateMinutes`, `exitEarlyMinutes` y
+  `cutoffGraceMinutes`, todos enteros de 0 a 1,440 minutos.
+- `POST /api/settings/whatsapp`: guarda `conversationTtlSeconds` y
+  `receiveToleranceSeconds`, enteros de 60 a 2,592,000 segundos.
+
+Los formularios se guardan por separado para no ocultar un fallo parcial. Las
+mutaciones usan autenticación y CSRF, evitan envíos simultáneos, conservan la vista
+abierta ante errores y actualizan las consultas de settings, empleados y estados de
+usuarios mediante TanStack Query. No se editan identificadores, hashes, versiones,
+actor ni marcas de registro.
+
+Vigencia: las versiones laborales posteriores se programan para el siguiente día
+local de la instalación y la respuesta incluye `effectiveFromDate`; WhatsApp entra
+en vigor con `effectiveFrom` inmediato. La UI no permite elegir fechas ni sobrescribe
+historial, y muestra las configuraciones futuras en modo informativo. La zona IANA
+de la instalación se utiliza internamente por el backend, pero no existe un campo
+ni endpoint público para consultarla o editarla desde esta pantalla; tampoco se
+inventan tolerancias, cierre automático independiente ni parámetros adicionales.
+
+Pendientes: confirmar con diseño la distribución final y coordinar con backend si se
+requiere administrar la zona horaria o nuevos parámetros. La pantalla no integra
+`GET /api/settings/history` porque no hay una interacción aprobada para editar el
+historial; las versiones futuras necesarias para informar vigencia sí se consultan.
