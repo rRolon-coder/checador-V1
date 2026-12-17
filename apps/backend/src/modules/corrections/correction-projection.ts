@@ -1,3 +1,4 @@
+import type {IncidentRef} from '@checador/contracts';
 import { Temporal } from '@js-temporal/polyfill';
 import {
   attendanceEffectiveDaySchema,
@@ -17,7 +18,8 @@ export interface AdministrativeMovementData {
 }
 
 export type ProjectionOperation =
-  | {action:'JUSTIFY';scope:'DAY'|'MOVEMENT';targetMovementId?:string}
+  | {action:'REVOKE_JUSTIFICATION';scope:'DAY';justificationId:string}
+  | {action:'JUSTIFY';incidents?:IncidentRef[];partial?:boolean;scope:'DAY'|'MOVEMENT';targetMovementId?:string}
   | {action:'COMPLETE';scope:'DAY'|'MOVEMENT';movements:AdministrativeMovementData[]}
   | {action:'CORRECT';scope:'MOVEMENT';targetMovementId:string;changes:{type?:AttendanceMovementType;effectiveAt?:string;reason?:string|null}}
   | {action:'INVALIDATE';scope:'DAY'|'MOVEMENT';targetMovementId?:string};
@@ -46,7 +48,17 @@ function targetMovement(projection:AttendanceEffectiveDay,id:string|undefined){
 export function applyProjectionOperation(current:AttendanceEffectiveDay,operation:ProjectionOperation,interventionId:string,reason:string,timezone:string):AttendanceEffectiveDay{
   const projection=structuredClone(current);
   projection.revision+=1;projection.latestInterventionId=interventionId;
+  if(operation.action==='REVOKE_JUSTIFICATION'){
+    if(projection.disposition==='JUSTIFIED_ABSENCE'){
+      projection.disposition='NO_RECORD';projection.justification=null;
+    }
+    return projection;
+  }
   if(operation.action==='JUSTIFY'){
+    if(operation.partial){
+      if(operation.incidents?.some(x=>x.type==='WORKDAY_NO_RECORD')){projection.disposition='JUSTIFIED_ABSENCE';projection.justification=reason}
+      return projection;
+    }
     if(operation.scope==='DAY'){
       projection.justification=reason;
       if(projection.movements.filter(item=>item.includedInEffective).length===0)projection.disposition='JUSTIFIED_ABSENCE';

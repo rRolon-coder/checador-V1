@@ -21,7 +21,7 @@ function cell(row:ReportRow,key:typeof columns[number][1]){const value=row[key];
 
 
 function details(row:ReportRow){
- const result:Record<string,string|number>={};
+ const result:Record<string,string|number>={coverage:row.justificationStatus??'',incidents:row.incidents?.map(x=>x.type+' '+x.status).join(', ')??''};
  for(const [name,obj] of Object.entries({meal:row.meal,overtime:row.overtime,metrics:row.metrics}))for(const [key,value] of Object.entries(obj??{}))result[name+'.'+key]=typeof value==='number'?value:String(value??'');
  for(const k of ['timezone','mealStatus','incidentTypes','authorized','justified','weekStart','partialWeek','extraPermission','hourlyRate','amount','employeeSubtotal','grandTotal'] as const)if(row[k]!==undefined)result[k]=String(row[k]??'');
  return result;

@@ -88,7 +88,7 @@ export const attendanceMovementTypeEnum = pgEnum('attendance_movement_type', ['C
 export const attendanceOperationalStateEnum = pgEnum('attendance_operational_state', ['OUTSIDE', 'WORKING', 'ON_PERMISSION','ON_MEAL']);
 export const attendanceDayStatusEnum = pgEnum('attendance_day_status', ['OPEN', 'COMPLETED', 'INCOMPLETE']);
 export const attendanceClassificationEnum = pgEnum('attendance_classification', ['ON_TIME', 'LATE', 'EARLY', 'AFTER_SCHEDULE']);
-export const attendanceInterventionActionEnum = pgEnum('attendance_intervention_action', ['JUSTIFY', 'COMPLETE', 'CORRECT', 'INVALIDATE']);
+export const attendanceInterventionActionEnum = pgEnum('attendance_intervention_action', ['REVOKE_JUSTIFICATION','JUSTIFY', 'COMPLETE', 'CORRECT', 'INVALIDATE']);
 export const attendanceInterventionScopeEnum = pgEnum('attendance_intervention_scope', ['DAY', 'MOVEMENT']);
 
 export const users = pgTable(

@@ -27,6 +27,8 @@ export function totals(rows:{calendar:CalendarDay}[]){
   if(c.workerStatus)add('worker_'+c.workerStatus);
   if(c.mealStatus)add('meal_'+c.mealStatus);
   if(c.overtime)add('overtime_'+c.overtime.status);
+  if(c.justificationStatus)add('coverage_'+c.justificationStatus);
+  for(const incident of c.incidents??[])add('incident_'+incident.status);
   if(c.justified)add('justifications');
   if(c.authorized)add('authorized');
   add('interventions',c.interventionCount);

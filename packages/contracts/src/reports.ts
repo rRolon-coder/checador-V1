@@ -7,7 +7,7 @@ import {
   attendanceMovementTypeSchema,
   attendanceOperationalStateSchema,
 } from './attendance.js';
-import { attendanceInterventionActionSchema } from './corrections.js';
+import { justificationFields,attendanceInterventionActionSchema } from './corrections.js';
 import { idSchema, localDateSchema, paginationMetaSchema, paginationQuerySchema, utcInstantSchema } from './common.js';
 import { employeeStatusSchema } from './employees.js';
 
@@ -25,7 +25,7 @@ const dateRangeFields = {
 
 const flag=z.enum(['true','false']).optional();
 const metrics=z.record(z.string(),z.number().nullable()).optional();
-const detail={timezone:z.string().optional(),scheduleVersionId:idSchema.nullish(),scheduleAssignmentId:idSchema.nullish(),settingsVersionId:idSchema.nullish(),originalDayId:idSchema.nullish(),meal:mealSchema.optional(),mealStatus:z.string().nullish(),overtime:periodSchema.nullish(),incidentTypes:z.array(z.string()).optional(),justified:z.boolean().optional(),metrics,workerStatus:z.string().optional(),authorized:z.boolean().optional()};
+const detail={...justificationFields,timezone:z.string().optional(),scheduleVersionId:idSchema.nullish(),scheduleAssignmentId:idSchema.nullish(),settingsVersionId:idSchema.nullish(),originalDayId:idSchema.nullish(),meal:mealSchema.optional(),mealStatus:z.string().nullish(),overtime:periodSchema.nullish(),incidentTypes:z.array(z.string()).optional(),justified:z.boolean().optional(),metrics,workerStatus:z.string().optional(),authorized:z.boolean().optional()};
 export const dashboardWorkersQuerySchema=paginationQuerySchema.extend({date:localDateSchema,status:z.string().optional(),search:z.string().optional(),incidentType:z.string().optional()});
 const reportFilterFields = {
  mealStatus:z.enum(['PENDING','STARTED','COMPLETED','MISSED','INCOMPLETE']).optional(),overtimeStatus:periodSchema.shape.status.optional(),hasOvertime:flag,incidentType:z.string().optional(),hasIncidents:flag,justified:flag,groupBy:z.enum(["DAY","WEEK","MONTH"]).optional(),
@@ -65,7 +65,7 @@ export const calendarDaySchema = z.object({...detail,
   scheduledEndTime: z.string().nullable(),
   originalDayId: idSchema.nullable(),
   originalStatus: attendanceDayStatusSchema.nullable(),
-  effectiveDisposition: z.enum(['ATTENDANCE', 'JUSTIFIED_ABSENCE', 'INVALIDATED']).nullable(),
+  effectiveDisposition: z.enum(['NO_RECORD','ATTENDANCE', 'JUSTIFIED_ABSENCE', 'INVALIDATED']).nullable(),
   effectiveStatus: attendanceDayStatusSchema.nullable(),
   operationalState: attendanceOperationalStateSchema,
   hasInterventions: z.boolean(),
@@ -117,7 +117,7 @@ export const dashboardStatisticsSchema = z.object({metrics,
     knownCount: z.number().int().nonnegative(), knownMinutes: z.number().int().nonnegative(),
     knownWithoutTemporaryCount: z.number().int().nonnegative(), knownWithoutTemporaryMinutes: z.number().int().nonnegative(),
   }),
-  interventions: z.object({ total: z.number().int().nonnegative(), JUSTIFY: z.number().int().nonnegative(), COMPLETE: z.number().int().nonnegative(), CORRECT: z.number().int().nonnegative(), INVALIDATE: z.number().int().nonnegative() }),
+  interventions: z.object({ total: z.number().int().nonnegative(), REVOKE_JUSTIFICATION:z.number().optional(), JUSTIFY: z.number().int().nonnegative(), COMPLETE: z.number().int().nonnegative(), CORRECT: z.number().int().nonnegative(), INVALIDATE: z.number().int().nonnegative() }),
   series: z.array(statisticsSeriesPointSchema),
 });
 

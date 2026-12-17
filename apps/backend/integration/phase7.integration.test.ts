@@ -70,6 +70,39 @@ integrationDescribe('fase 7 con calendario histórico y PostgreSQL real',()=>{
 
   it('mantiene disponibles los cinco catálogos y sus filtros compartidos',async()=>{const filters={from:dates.missing!,to:dates.today!,employeeId,view:'EFFECTIVE' as const};expect((await reports.reportRows('ATTENDANCE',filters)).rows.length).toBeGreaterThan(0);expect((await reports.reportRows('PUNCTUALITY',{...filters,classification:'LATE'})).rows.every(row=>row.classification==='LATE')).toBe(true);expect((await reports.reportRows('TEMPORARY_EXITS',filters)).rows).toHaveLength(1);expect((await reports.reportRows('INCIDENTS',filters)).rows.length).toBeGreaterThan(0);expect((await reports.reportRows('INTERVENTIONS',{...filters,interventionAction:'JUSTIFY'})).rows).toHaveLength(1);});
 
+  it('separa incidencias, valida revisión y revoca sin alterar la evidencia',async()=>{
+    const workDate=dates.temporary!;
+    const base={employeeId,workDate,reason:'Prueba'};
+    const history=await corrections.detail(employeeId,workDate);
+    const exit=history.original!.movements.at(-1)!;
+    const corrected=await corrections.intervene(actorId,'CORRECT',{...base,expectedRevision:0,movementId:exit.id,changes:{effectiveAt:instant(workDate,'17:00').toISOString()}});
+    expect(corrected.incidents).toHaveLength(2);
+    const ref={type:'LATE_ENTRY',movementId:history.original!.movements[0]!.id};
+    const request={...base,scope:'DAY' as const,expectedRevision:1,incidents:[ref]};
+    const partial=await corrections.intervene(actorId,'JUSTIFY',request);
+    expect(partial.justificationStatus).toBe('PARTIAL');
+    expect(partial.original).toEqual(history.original);
+    await expect(corrections.intervene(actorId,'JUSTIFY',request)).rejects.toMatchObject({code:'INCIDENT_CONFLICT'});
+    const q={employeeId,from:workDate,to:workDate,view:'EFFECTIVE' as const};
+    const rows=await reports.reportRows('INCIDENTS',{...q,justified:'false'});
+    expect(rows.rows.map(x=>x.incidentTypes)).toEqual([['EARLY_EXIT']]);
+    const full=await corrections.intervene(actorId,'JUSTIFY',{...base,scope:'DAY',expectedRevision:2});
+    expect(full.justificationStatus).toBe('FULL');
+    const revoke={...base,justificationId:partial.interventions.at(-1)!.id,expectedRevision:3};
+    const revoked=await corrections.intervene(actorId,'REVOKE_JUSTIFICATION',revoke);
+    expect(revoked.justificationStatus).toBe('PARTIAL');
+    await expect(corrections.intervene(actorId,'REVOKE_JUSTIFICATION',{...revoke,expectedRevision:4})).rejects.toMatchObject({code:'JUSTIFICATION_NOT_ACTIVE'});
+    const restored=await corrections.intervene(actorId,'CORRECT',{...base,expectedRevision:4,movementId:exit.id,changes:{effectiveAt:exit.effectiveAt}});
+    expect(restored.incidents).toContainEqual(expect.objectContaining({type:'EARLY_EXIT',status:'RESOLVED_BY_CORRECTION'}));
+  });
+  it('revoca una ausencia sin inventar jornada',async()=>{
+    const workDate=dates.justified!;
+    const before=await corrections.detail(employeeId,workDate);
+    const result=await corrections.intervene(actorId,'REVOKE_JUSTIFICATION',{employeeId,workDate,reason:'Error',expectedRevision:1,justificationId:before.interventions[0]!.id});
+    expect(result.effective?.disposition).toBe('NO_RECORD');
+    expect(result.justificationStatus).toBe('NONE');
+    expect(result.original).toBeNull();
+  });
   it('aplica permisos y cubre historial suspendido e inactivo',async()=>{const adminAgent=await login(admin.username,admin.password);const auditorAgent=await login(auditor.username,auditor.password);const employeeAgent=await login(employeeAccount.username,employeeAccount.password);const query={from:dates.missing!,to:dates.today!,employeeId};await auditorAgent.get('/api/analytics/reports/OVERTIME_ESTIMATES').query(query).expect(403);
  await auditorAgent.get('/api/analytics/reports/%4FVERTIME_ESTIMATES/export').query({...query,format:'pdf'}).expect(403);
  for(const type of ['MEALS','OVERTIME','OVERTIME_ESTIMATES','WEEKLY_SUMMARY'])await adminAgent.get('/api/analytics/reports/'+type).query(query).expect(200);

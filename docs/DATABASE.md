@@ -183,3 +183,11 @@ del host.
 ## Fase 13
 
 [Horas extraordinarias, configuración, permisos y evidencia](HORAS_EXTRA.md). Esta ampliación sustituye la exclusión anterior de horas extra.
+
+## 15B · Justificaciones
+
+0017_justification_revocation añade REVOKE_JUSTIFICATION al enum de acciones.
+La operación firmada y operation_data conservan incidents (tipo y movimiento
+dentro de empleado y fecha) o justificationId para revocar. Las intervenciones
+anteriores se preservan. NO_RECORD es una disposición JSON de la proyección
+tras revocar una ausencia. No crea movimientos ni modifica la evidencia.

@@ -332,3 +332,34 @@ como extraordinarias con inicio explícito. El cálculo ordinario recorta al hor
 y descuenta una sola vez la unión de permisos y comida programada.
 La superposición parcial de comida deja la duración neta indeterminada.
 Los resultados son administrativos y no calculan nómina.
+
+## Justificaciones individuales · 15B
+
+ADMIN usa POST /api/attendance/interventions/justify con sesión y X-CSRF-Token.
+Consultar antes el historial del día o el calendario efectivo. Enviar solo type y
+movementId de cada elemento PENDING de incidents. movementId es null para una
+incidencia diaria. Ejemplo de selección parcial:
+
+    {"employeeId":"00000000-0000-4000-8000-000000000101","workDate":"2026-12-01","expectedRevision":0,"reason":"Traslado autorizado","scope":"DAY","incidents":[{"type":"LATE_ENTRY","movementId":"00000000-0000-4000-8000-000000000102"}]}
+
+Omitir incidents selecciona las pendientes actuales dentro del alcance DAY
+o MOVEMENT (este último exige movementId externo). Un día sin incidencias
+mantiene la operación documental de jornada. Las incidencias posteriores
+no se agregan a la selección. Conservar la revisión devuelta en effective.revision.
+Un 409 exige recargar y revisar la selección.
+
+POST /api/attendance/interventions/revoke-justification usa los mismos permisos.
+Enviar employeeId, workDate, expectedRevision, reason y justificationId (UUID
+de la intervención JUSTIFY). Revoca el conjunto completo. Ambos POST devuelven
+201 con el detalle del historial. La ausencia revocada queda como NO_RECORD.
+
+justificationStatus puede ser NOT_APPLICABLE, NONE, PARTIAL o FULL.
+incidents contiene status PENDING, JUSTIFIED o RESOLVED_BY_CORRECTION y
+justificationId. legacyJustificationIds identifica justificaciones históricas
+sin desglose. Evitar atribuirlas a una incidencia particular.
+En calendario justified indica cobertura completa. En el reporte INCIDENTS
+cada fila representa una incidencia vigente, con su propio indicador.
+Los filtros justified=true o false seleccionan días con al menos una incidencia
+del estado solicitado. Un día parcial puede aparecer en ambas consultas.
+Los agregados metrics incluyen coverage_PARTIAL, coverage_FULL, incident_PENDING
+e incident_JUSTIFIED. Los contadores ausentes equivalen a cero.
