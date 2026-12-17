@@ -6,11 +6,17 @@ import { listSchedules, listZones } from '../api/employeeManagement';
 import { exportReport, getReport, reportsKeys, validateReportFilters } from '../api/reports';
 import { ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import entriesIcon from '../assets/icons/registered entries.svg';
+import departuresIcon from '../assets/icons/departures.svg';
+import searchIcon from '../assets/icons/search.svg';
+import filterIcon from '../assets/icons/clarity_filter-solid.svg';
+import downloadIcon from '../assets/icons/file-download.svg';
 import './ReportsPage.css';
 
 type ReportType = 'ATTENDANCE' | 'PUNCTUALITY' | 'TEMPORARY_EXITS' | 'INCIDENTS' | 'INTERVENTIONS';
 type Draft = { from: string; to: string; employeeId: string; scheduleId: string; zoneId: string; laborStatus: string; dayStatus: string; classification: string; interventionAction: string; view: 'EFFECTIVE' | 'ORIGINAL' };
 const reportTypes: Array<[ReportType, string]> = [['ATTENDANCE', 'Asistencia'], ['PUNCTUALITY', 'Puntualidad'], ['TEMPORARY_EXITS', 'Salidas temporales'], ['INCIDENTS', 'Incidencias'], ['INTERVENTIONS', 'Intervenciones administrativas']];
+const reportIcons: Record<ReportType, string> = { ATTENDANCE: entriesIcon, PUNCTUALITY: searchIcon, TEMPORARY_EXITS: departuresIcon, INCIDENTS: filterIcon, INTERVENTIONS: downloadIcon };
 const labels: Record<string, string> = { workDate: 'Fecha', employeeNumber: 'Número', employeeName: 'Trabajador', laborStatus: 'Estado laboral', scheduleName: 'Horario', zoneId: 'Zona', dayStatus: 'Estado de jornada', category: 'Categoría', movementType: 'Movimiento', classification: 'Clasificación', effectiveAt: 'Inicio', endAt: 'Fin', durationMinutes: 'Duración (min)', temporaryDurationMinutes: 'Salida temporal (min)', durationWithoutTemporaryMinutes: 'Duración sin salidas (min)', origin: 'Origen', interventionAction: 'Intervención', reason: 'Motivo', actorName: 'Responsable', hasInterventions: 'Tiene intervenciones' };
 const columns: Record<ReportType, string[]> = {
   ATTENDANCE: ['workDate', 'employeeNumber', 'employeeName', 'laborStatus', 'scheduleName', 'dayStatus', 'category', 'durationMinutes', 'durationWithoutTemporaryMinutes', 'reason'],
@@ -37,6 +43,7 @@ export function ReportsPage() {
   const [type, setType] = useState<ReportType>('ATTENDANCE');
   const [draft, setDraft] = useState<Draft>(initialDraft);
   const [applied, setApplied] = useState<Draft | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [formError, setFormError] = useState<string | null>(null);
   const employees = useQuery({ queryKey: ['employee-management', 'employees', 'catalog'], queryFn: listEmployees, retry: false });
@@ -58,34 +65,36 @@ export function ReportsPage() {
     setFormError(null); setPage(1); setApplied(draft);
   }
   function changeType(value: ReportType) { setType(value); setApplied(null); setPage(1); setFormError(null); download.reset(); }
+  function clearFilters() { setDraft(initialDraft); setApplied(null); setPage(1); setFormError(null); setAdvancedOpen(false); download.reset(); }
   const totalPages = report.data ? Math.max(1, Math.ceil(report.data.total / report.data.pageSize)) : 1;
   const catalogError = [employees, schedules, zones].find((query) => query.isError)?.error;
 
   return <section className="reports-page">
-    <div className="reports-heading"><div><p className="admin-eyebrow">Administración</p><h1>Reportes</h1><p>Consulta y exporta información de asistencia con los filtros disponibles.</p></div></div>
+    <div className="reports-heading"><div><h1>Reportes</h1><p>Consulta y descarga los registros de asistencia de tus colaboradores</p></div></div>
+    <div className="reports-type-cards" role="tablist" aria-label="Tipo de reporte">{reportTypes.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={type === value} className={type === value ? 'reports-type-card is-selected' : 'reports-type-card'} onClick={() => changeType(value)}><img src={reportIcons[value]} alt="" />{label}</button>)}</div>
     <form className="reports-filters" onSubmit={applyFilters}>
-      <label>Tipo de reporte<select value={type} onChange={(event) => changeType(event.target.value as ReportType)}>{reportTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <label>Fecha inicial<input type="date" value={draft.from} onChange={(event) => update('from', event.target.value)} required /></label>
-      <label>Fecha final<input type="date" value={draft.to} onChange={(event) => update('to', event.target.value)} required /></label>
-      <label>Trabajador<select value={draft.employeeId} onChange={(event) => update('employeeId', event.target.value)}><option value="">Todos</option>{employees.data?.map((employee) => <option key={employee.id} value={employee.id}>{employee.employeeNumber} · {employee.fullName}</option>)}</select></label>
-      <label>Horario laboral<select value={draft.scheduleId} onChange={(event) => update('scheduleId', event.target.value)}><option value="">Todos</option>{schedules.data?.map((schedule) => <option key={schedule.id} value={schedule.id}>{schedule.currentVersion?.name ?? schedule.id}</option>)}</select></label>
-      <label>Zona autorizada<select value={draft.zoneId} onChange={(event) => update('zoneId', event.target.value)}><option value="">Todas</option>{zones.data?.map((zone) => <option key={zone.id} value={zone.id}>{zone.currentVersion?.name ?? zone.id}</option>)}</select></label>
-      <label>Estado laboral<select value={draft.laborStatus} onChange={(event) => update('laborStatus', event.target.value)}><option value="">Todos</option><option value="ACTIVE">Activo</option><option value="SUSPENDED">Suspendido</option><option value="INACTIVE">Inactivo</option></select></label>
-      <label>Estado de jornada<select value={draft.dayStatus} onChange={(event) => update('dayStatus', event.target.value)}><option value="">Todos</option><option value="OPEN">Abierta</option><option value="COMPLETED">Completada</option><option value="INCOMPLETE">Incompleta</option></select></label>
-      <label>Clasificación<select value={draft.classification} onChange={(event) => update('classification', event.target.value)}><option value="">Todas</option><option value="ON_TIME">A tiempo</option><option value="LATE">Retardo</option><option value="EARLY">Salida anticipada</option><option value="AFTER_SCHEDULE">Después del horario</option></select></label>
-      <label>Intervención<select value={draft.interventionAction} onChange={(event) => update('interventionAction', event.target.value)}><option value="">Todas</option><option value="JUSTIFY">Justificar</option><option value="COMPLETE">Completar</option><option value="CORRECT">Corregir</option><option value="INVALIDATE">Invalidar</option></select></label>
-      <label>Vista<select value={draft.view} onChange={(event) => update('view', event.target.value)}><option value="EFFECTIVE">Efectiva</option><option value="ORIGINAL">Original</option></select></label>
-      <div className="reports-filter-actions"><button className="admin-primary-button" type="submit">Consultar</button></div>
+      <h2>Filtros de consulta</h2>
+      <div className="reports-primary-fields"><label>Fecha inicial<input type="date" value={draft.from} onChange={(event) => update('from', event.target.value)} required /></label><label>Fecha final<input type="date" value={draft.to} onChange={(event) => update('to', event.target.value)} required /></label><label>Trabajador<select value={draft.employeeId} onChange={(event) => update('employeeId', event.target.value)}><option value="">Todos</option>{employees.data?.map((employee) => <option key={employee.id} value={employee.id}>{employee.employeeNumber} · {employee.fullName}</option>)}</select></label></div>
+      {advancedOpen ? <div className="reports-advanced-fields">
+        <label>Horario laboral<select value={draft.scheduleId} onChange={(event) => update('scheduleId', event.target.value)}><option value="">Todos</option>{schedules.data?.map((schedule) => <option key={schedule.id} value={schedule.id}>{schedule.currentVersion?.name ?? schedule.id}</option>)}</select></label>
+        <label>Zona autorizada<select value={draft.zoneId} onChange={(event) => update('zoneId', event.target.value)}><option value="">Todas</option>{zones.data?.map((zone) => <option key={zone.id} value={zone.id}>{zone.currentVersion?.name ?? zone.id}</option>)}</select></label>
+        <label>Estado laboral<select value={draft.laborStatus} onChange={(event) => update('laborStatus', event.target.value)}><option value="">Todos</option><option value="ACTIVE">Activo</option><option value="SUSPENDED">Suspendido</option><option value="INACTIVE">Inactivo</option></select></label>
+        <label>Estado de jornada<select value={draft.dayStatus} onChange={(event) => update('dayStatus', event.target.value)}><option value="">Todos</option><option value="OPEN">Abierta</option><option value="COMPLETED">Completada</option><option value="INCOMPLETE">Incompleta</option></select></label>
+        <label>Clasificación<select value={draft.classification} onChange={(event) => update('classification', event.target.value)}><option value="">Todas</option><option value="ON_TIME">A tiempo</option><option value="LATE">Retardo</option><option value="EARLY">Salida anticipada</option><option value="AFTER_SCHEDULE">Después del horario</option></select></label>
+        <label>Intervención<select value={draft.interventionAction} onChange={(event) => update('interventionAction', event.target.value)}><option value="">Todas</option><option value="JUSTIFY">Justificar</option><option value="COMPLETE">Completar</option><option value="CORRECT">Corregir</option><option value="INVALIDATE">Invalidar</option></select></label>
+        <label>Vista<select value={draft.view} onChange={(event) => update('view', event.target.value)}><option value="EFFECTIVE">Efectiva</option><option value="ORIGINAL">Original</option></select></label>
+      </div> : null}
+      <div className="reports-filter-actions"><button className="reports-more-button" type="button" onClick={() => setAdvancedOpen((current) => !current)}><img src={filterIcon} alt="" />{advancedOpen ? 'Ocultar filtros' : 'Más filtros'}{Object.values(draft).filter((value, index) => index > 2 && value && value !== 'EFFECTIVE').length ? <b>{Object.values(draft).filter((value, index) => index > 2 && value && value !== 'EFFECTIVE').length}</b> : null}<span className={advancedOpen ? 'reports-chevron is-open' : 'reports-chevron'} aria-hidden="true" /></button><button className="reports-clear-button" type="button" onClick={clearFilters}>Limpiar filtros</button><button className="admin-primary-button" type="submit"><img src={searchIcon} alt="" />Consultar</button></div>
     </form>
     {formError ? <p className="reports-message reports-error" role="alert">{formError}</p> : null}
     {catalogError ? <p className="reports-message reports-error" role="alert">No fue posible cargar uno o más catálogos de filtros. Puedes consultar sin ese filtro.</p> : null}
     {download.isError ? <p className="reports-message reports-error" role="alert">{download.error instanceof ApiClientError ? download.error.message : download.error instanceof Error ? download.error.message : 'No fue posible descargar el reporte.'}</p> : null}
     {download.isSuccess ? <p className="reports-message reports-success" role="status">Descarga iniciada: {download.data}</p> : null}
     <div className="reports-results">
-      <div className="reports-results-heading"><h2>{reportTypes.find(([value]) => value === type)?.[1]}</h2><div className="reports-export-actions"><button className="admin-secondary-button" type="button" disabled={!report.data || download.isPending} onClick={() => download.mutate('pdf')}>{download.isPending ? 'Preparando…' : 'Exportar PDF'}</button><button className="admin-secondary-button" type="button" disabled={!report.data || download.isPending} onClick={() => download.mutate('xlsx')}>Exportar Excel</button></div></div>
+      <div className="reports-results-heading"><h2>{reportTypes.find(([value]) => value === type)?.[1]}{report.data ? <small> · {report.data.total} resultados</small> : null}</h2><div className="reports-export-actions"><button className="admin-secondary-button" type="button" disabled={!report.data || download.isPending} onClick={() => download.mutate('pdf')}><img src={downloadIcon} alt="" />{download.isPending ? 'Preparando…' : 'Exportar PDF'}</button><button className="admin-secondary-button" type="button" disabled={!report.data || download.isPending} onClick={() => download.mutate('xlsx')}><img src={downloadIcon} alt="" />Exportar Excel</button></div></div>
       {report.isLoading ? <p className="reports-message" role="status">Cargando reporte…</p> : null}
       {report.isError ? <p className="reports-message reports-error" role="alert">{report.error instanceof ApiClientError ? report.error.message : 'No fue posible consultar el reporte.'}</p> : null}
-      {!applied ? <p className="reports-message">Selecciona un periodo y pulsa Consultar para ver resultados.</p> : null}
+      {!applied ? <div className="reports-empty-state"><img src={searchIcon} alt="" /><h3>Consulta tu primer reporte</h3><p>Selecciona un periodo y pulsa Consultar para visualizar los resultados</p></div> : null}
       {report.data && report.data.items.length === 0 ? <p className="reports-message">No se encontraron registros para los filtros seleccionados.</p> : null}
       {report.data && report.data.items.length > 0 ? <div className="reports-table-wrap"><table className="reports-table"><thead><tr>{columns[type].map((column) => <th key={column}>{labels[column] ?? column}</th>)}</tr></thead><tbody>{report.data.items.map((row) => <tr key={row.rowId}>{columns[type].map((column) => <td key={column}>{displayValue(column, row[column as keyof typeof row], report.data?.timezone)}</td>)}</tr>)}</tbody></table></div> : null}
       {report.data && report.data.total > report.data.pageSize ? <div className="reports-pagination"><button className="reports-page-button" type="button" disabled={page <= 1 || report.isFetching} onClick={() => setPage((current) => current - 1)} aria-label="Página anterior">←</button><span>Página {report.data.page} de {totalPages}</span><button className="reports-page-button" type="button" disabled={page >= totalPages || report.isFetching} onClick={() => setPage((current) => current + 1)} aria-label="Página siguiente">→</button></div> : null}

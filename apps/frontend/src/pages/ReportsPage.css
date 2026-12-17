@@ -1,18 +1,38 @@
-.reports-page { width: 100%; max-width: 1440px; margin: 0 auto; padding: 32px 24px 48px; color: #26364a; }
-.reports-heading { margin-bottom: 24px; }
+.reports-page { width: 100%; max-width: 1440px; margin: 0 auto; padding: 18px 24px 48px; color: #26364a; }
+.reports-heading { margin-bottom: 18px; }
 .reports-heading h1 { margin: 0; color: #2e4ba9; font-size: clamp(1.6rem, 2vw, 2rem); }
 .reports-heading p:not(.admin-eyebrow) { margin: 8px 0 0; color: #71849a; }
-.admin-eyebrow { margin: 0 0 6px; color: #4594dd; font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.reports-filters { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 16px; padding: 22px; border: 1px solid #dce5f0; border-radius: 14px; background: #fff; box-shadow: 0 8px 24px rgba(46, 75, 169, .07); }
+.reports-type-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.reports-type-card { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 58px; padding: 10px; border: 1px solid #dce5f0; border-radius: 8px; color: #2e4ba9; background: #fff; font: 600 .78rem/1.2 var(--on-time-font); cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease, transform .15s ease; }
+.reports-type-card img { width: 18px; height: 18px; object-fit: contain; }
+.reports-type-card:hover, .reports-type-card:focus-visible { border-color: #4594dd; background: #f1f7fe; outline: none; }
+.reports-type-card.is-selected { border-color: #2e4ba9; color: #fff; background: #2e4ba9; }
+.reports-type-card.is-selected img { filter: brightness(0) invert(1); }
+.reports-filters { display: grid; gap: 16px; padding: 18px 20px; border: 1px solid #dce5f0; border-radius: 10px; background: #fff; box-shadow: 0 4px 14px rgba(46, 75, 169, .06); }
+.reports-filters h2 { margin: 0; color: #2e4ba9; font: 600 1rem/1.4 var(--on-time-font); }
+.reports-primary-fields, .reports-advanced-fields { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 14px; }
 .reports-filters label { display: grid; gap: 7px; color: #53687b; font-size: .86rem; font-weight: 600; }
 .reports-filters input, .reports-filters select { min-height: 42px; width: 100%; border: 1px solid #b9c7d5; border-radius: 8px; padding: 0 11px; color: #26364a; background: #fff; font: inherit; }
 .reports-filters input:focus, .reports-filters select:focus { outline: 3px solid rgba(69, 148, 221, .25); border-color: #4594dd; }
-.reports-filter-actions { display: flex; align-items: end; }
+.reports-advanced-fields { padding-top: 2px; }
+.reports-filter-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
 .admin-primary-button, .admin-secondary-button { min-height: 42px; border-radius: 8px; padding: 0 18px; border: 1px solid transparent; font: inherit; font-weight: 700; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease; }
-.admin-primary-button { width: 100%; color: #fff; background: linear-gradient(135deg, #2e4ba9, #4594dd); }
-.admin-primary-button:hover, .admin-primary-button:focus-visible { box-shadow: 0 4px 12px rgba(46, 75, 169, .25); filter: brightness(1.05); }
+.admin-primary-button { width: 150px; flex: 0 0 150px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: #fff; background: linear-gradient(135deg, #2e4ba9, #4594dd); }
+.admin-primary-button:hover { background: linear-gradient(135deg, #263f91, #3d85c7); box-shadow: 0 4px 12px rgba(46, 75, 169, .2); }
+.admin-primary-button:active { filter: brightness(.94); }
+.admin-primary-button:focus-visible, .admin-secondary-button:focus-visible, .reports-more-button:focus-visible, .reports-clear-button:focus-visible { outline: 2px solid #4594dd; outline-offset: 2px; }
+.admin-primary-button img { width: 16px; height: 16px; filter: brightness(0) invert(1); }
 .admin-secondary-button { color: #2e4ba9; border-color: #b8cce8; background: #fff; }
-.admin-secondary-button:hover, .admin-secondary-button:focus-visible { border-color: #4594dd; background: #f3f8fe; }
+.admin-secondary-button:hover { border-color: #4594dd; background: #f3f8fe; }
+.admin-secondary-button img { width: 16px; height: 16px; margin-right: 6px; vertical-align: middle; }
+.reports-more-button { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 13px; border: 1px solid #b8cce8; border-radius: 8px; color: #2e4ba9; background: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.reports-more-button:hover { border-color: #4594dd; background: #f3f8fe; }
+.reports-more-button img { width: 15px; height: 15px; }
+.reports-more-button b { display: inline-grid; min-width: 18px; height: 18px; place-items: center; border-radius: 999px; color: #fff; background: #4594dd; font-size: .7rem; }
+.reports-chevron { width: 7px; height: 7px; margin-left: 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform .15s ease; }
+.reports-chevron.is-open { transform: rotate(225deg) translate(-1px, -1px); }
+.reports-clear-button { min-height: 42px; padding: 0 10px; border: 0; color: #53687b; background: transparent; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.reports-clear-button:hover { color: #2e4ba9; }
 .admin-primary-button:disabled, .admin-secondary-button:disabled, .reports-page-button:disabled { opacity: .5; cursor: not-allowed; }
 .reports-message { margin: 18px 0; color: #71849a; text-align: center; }
 .reports-error { color: #a13939; }
@@ -20,16 +40,33 @@
 .reports-results { margin-top: 24px; overflow: hidden; border: 1px solid #dce5f0; border-radius: 14px; background: #fff; box-shadow: 0 8px 24px rgba(46, 75, 169, .06); }
 .reports-results-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 22px; border-bottom: 1px solid #e6edf4; }
 .reports-results-heading h2 { margin: 0; color: #2e4ba9; font-size: 1.15rem; }
+.reports-results-heading h2 small { color: #71849a; font-size: .75rem; font-weight: 500; }
 .reports-export-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .reports-table-wrap { overflow-x: auto; }
 .reports-table { width: 100%; min-width: 920px; border-collapse: collapse; font-size: .88rem; }
 .reports-table th, .reports-table td { padding: 13px 14px; border-bottom: 1px solid #e8eef5; text-align: left; white-space: nowrap; }
 .reports-table th { color: #53687b; background: #f7faff; font-size: .76rem; letter-spacing: .02em; text-transform: uppercase; }
 .reports-table td { color: #34495e; }
+.reports-table tbody tr:hover { background: #f3f8fe; }
+.reports-empty-state { display: grid; justify-items: center; gap: 8px; padding: 52px 20px; color: #71849a; text-align: center; }
+.reports-empty-state img { width: 34px; height: 34px; opacity: .7; }
+.reports-empty-state h3 { margin: 0; color: #2e4ba9; font: 600 1rem/1.4 var(--on-time-font); }
+.reports-empty-state p { margin: 0; font-size: .85rem; }
 .reports-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 20px; color: #53687b; font-size: .86rem; }
 .reports-page-button { display: inline-grid; width: 32px; height: 32px; place-items: center; border: 1px solid #b8cce8; border-radius: 7px; color: #2e4ba9; background: #fff; font-size: 1.1rem; cursor: pointer; }
 .reports-page-button:hover, .reports-page-button:focus-visible { border-color: #4594dd; background: #f3f8fe; outline: none; }
-@media (max-width: 1050px) { .reports-filters { grid-template-columns: repeat(3, minmax(150px, 1fr)); } }
-@media (max-width: 720px) { .reports-page { padding: 24px 16px 36px; } .reports-filters { grid-template-columns: 1fr; padding: 16px; } .reports-results-heading { align-items: flex-start; flex-direction: column; padding: 16px; } .reports-export-actions { width: 100%; } .reports-export-actions button { flex: 1; } .reports-pagination { justify-content: center; } }
+@media (max-width: 1050px) { .reports-primary-fields, .reports-advanced-fields { grid-template-columns: repeat(2, minmax(150px, 1fr)); } .reports-type-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .reports-page { padding: 24px 16px 36px; } .reports-type-cards { display: flex; overflow-x: auto; justify-content: flex-start; padding-bottom: 4px; } .reports-type-card { min-width: 155px; } .reports-filters { padding: 16px; } .reports-primary-fields, .reports-advanced-fields { grid-template-columns: 1fr; } .reports-results-heading { align-items: flex-start; flex-direction: column; padding: 16px; } .reports-export-actions { width: 100%; } .reports-export-actions button { flex: 1; padding-inline: 8px; } .reports-filter-actions { flex-wrap: wrap; justify-content: flex-end; } .reports-more-button { order: 1; } .reports-clear-button { order: 2; } .reports-filter-actions .admin-primary-button { order: 3; } .reports-pagination { justify-content: center; } }
 @media (min-width: 1200px) { .reports-page { padding-inline: 40px; } }
 @media (min-width: 1600px) { .reports-page { padding-inline: 48px; } }
+
+/* These scoped states override the legacy global `button:hover` rule. */
+.reports-page .reports-clear-button { color: #2e4ba9; background: transparent; }
+.reports-page .reports-clear-button:hover:not(:disabled) { color: #2e4ba9; background: #eaf2fc; }
+.reports-page .reports-clear-button:active:not(:disabled) { color: #2e4ba9; background: #dceafb; }
+.reports-page .reports-clear-button:disabled { color: #8b9bad; background: transparent; opacity: .55; cursor: not-allowed; }
+.reports-page .reports-more-button:hover:not(:disabled), .reports-page .admin-secondary-button:hover:not(:disabled) { color: #2e4ba9; background: #eaf2fc; border-color: #4594dd; }
+.reports-page .reports-more-button:active:not(:disabled), .reports-page .admin-secondary-button:active:not(:disabled) { color: #2e4ba9; background: #dceafb; }
+.reports-page .reports-type-card:hover:not(:disabled) { color: #2e4ba9; background: #eaf2fc; }
+.reports-page .reports-type-card.is-selected:hover:not(:disabled) { color: #fff; background: #2e4ba9; }
+.reports-page .admin-primary-button:hover:not(:disabled) { color: #fff; background: linear-gradient(135deg, #263f91, #3d85c7); }
