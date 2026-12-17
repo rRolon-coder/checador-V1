@@ -47,7 +47,7 @@ export function EmployeeLayout() {
 export function EmployeeStatusPage() {
   const { session } = useAuth();
   const state = useQuery({ queryKey: ['employee-attendance', session?.user.id, session?.user.roles],
-    queryFn: () => getOwnAttendanceState(session!.user), enabled: Boolean(session), retry: false });
+    queryFn: () => getOwnAttendanceState(session!.user), enabled: Boolean(session), retry: false, staleTime: 0, gcTime: 0 });
   const day = useQuery({ queryKey: ['employee-day', session?.user.id, state.data?.employeeId, state.data?.workDate, state.dataUpdatedAt],
     queryFn: () => getOwnDayHistory(state.data!), enabled: state.isSuccess && !state.isFetching, refetchOnWindowFocus: false, retry: false });
   const current = state.isSuccess ? state.data : undefined;

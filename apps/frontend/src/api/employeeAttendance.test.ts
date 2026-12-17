@@ -1,17 +1,18 @@
-import { attendanceExamples } from '@checador/contracts';
+import { attendanceExamples, personalStateSchema } from '@checador/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 import type * as Client from './client';
 import { apiRequest, ApiClientError } from './client';
 import { findEmployeeForUser } from './employees';
-import { getOwnAttendanceState, getOwnDayHistory } from './employeeAttendance';
+import { getOwnAttendanceState, getOwnDayHistory, registerOwnMovement } from './employeeAttendance';
 vi.mock('./client', async importOriginal => ({ ...await importOriginal<typeof Client>(), apiRequest: vi.fn() }));
 vi.mock('./employees', () => ({ findEmployeeForUser: vi.fn() }));
 afterEach(() => vi.resetAllMocks());
 const state = { ...attendanceExamples.state, availableMovements: [...attendanceExamples.state.availableMovements] };
+const personalState = personalStateSchema.parse({ ...state, meal: { scheduled: false, scheduledStartAt: null, scheduledEndAt: null, startedAt: null, returnedAt: null, scheduledMinutes: 0, returnToleranceMinutes: 0, actualMinutes: null, deductibleMinutes: null, lateMinutes: null, excessMinutes: null, grossMinutes: null, permissionMinutes: null, netMinutes: null, incidents: [] }, nextStateChangeAt: null, employeeStatus: 'ACTIVE', scheduledStartAt: null, scheduledEndAt: null, serverTime: '2030-01-15T15:00:00.000Z', restriction: null });
 it('EMPLOYEE consulta sólo el estado propio sin identificador ni catálogo', async () => {
-  vi.mocked(apiRequest).mockResolvedValue(state);
-  expect(await getOwnAttendanceState({ id: 'own-user', roles: ['EMPLOYEE'] })).toEqual(state);
-  expect(apiRequest).toHaveBeenCalledWith('/api/attendance/state', { notifyAuthFailure: true });
+  vi.mocked(apiRequest).mockResolvedValue(personalState);
+  expect(await getOwnAttendanceState({ id: 'own-user', roles: ['EMPLOYEE'] })).toEqual(personalState);
+  expect(apiRequest).toHaveBeenCalledWith('/api/attendance/me/state', { notifyAuthFailure: true });
   expect(findEmployeeForUser).not.toHaveBeenCalled();
 });
 it('no trata falta de vínculo combinado como falta de asistencia', async () => {
@@ -29,4 +30,10 @@ it('consulta proyección aunque no haya jornada ordinaria y acepta sólo el 404 
 it('no oculta errores de acceso como historial vacío', async () => {
   vi.mocked(apiRequest).mockRejectedValue(new ApiClientError(403, { requestId: 'test', code: 'EMPLOYEE_ACCESS_INACTIVE', message: 'Sin acceso' }));
   await expect(getOwnDayHistory({ ...state, dayId: null })).rejects.toMatchObject({ status: 403 });
+});
+it('envía el mismo cuerpo y la misma clave de idempotencia al registrar un movimiento web', async () => {
+  vi.mocked(apiRequest).mockResolvedValue({ movement: { id: '00000000-0000-4000-8000-000000000501', type: 'CHECK_IN', effectiveAt: '2030-01-15T15:00:00.000Z', classification: null, zoneName: 'Oficina' }, operationalState: 'WORKING', availableMovements: ['CHECK_OUT'] });
+  const attempt = { idempotencyKey: '00000000-0000-4000-8000-000000000999', input: { type: 'CHECK_IN' as const, location: { latitude: 19, longitude: -103, accuracyMeters: 8 } } };
+  await registerOwnMovement(attempt, 'csrf-token');
+  expect(apiRequest).toHaveBeenCalledWith('/api/attendance/me/movements', expect.objectContaining({ method: 'POST', body: attempt.input, csrfToken: 'csrf-token', idempotencyKey: attempt.idempotencyKey }));
 });

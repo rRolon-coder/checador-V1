@@ -1,8 +1,9 @@
-import { attendanceHistoryDetailSchema, attendanceStateSchema, type PublicUser, type AttendanceState } from '@checador/contracts';
+import { attendanceHistoryDetailSchema, attendanceStateSchema, personalStateSchema, webMovementSchema, webReceiptSchema, type PublicUser, type AttendanceState, type WebMovement, type WebReceipt, type AttendanceMovementType } from '@checador/contracts';
 import { apiRequest, ApiClientError } from './client';
 import { findEmployeeForUser } from './employees';
 
 export async function getOwnAttendanceState(user: Pick<PublicUser, 'id' | 'roles'>) {
+  if (user.roles.includes('EMPLOYEE')) return getPersonalAttendanceState();
   let query = '';
   // ADMIN takes precedence in backend attendance scope. Resolve only this account's
   // link for combined roles; pure EMPLOYEE never accesses administrative catalogs.
@@ -12,6 +13,25 @@ export async function getOwnAttendanceState(user: Pick<PublicUser, 'id' | 'roles
     query = `?employeeId=${employee.id}`;
   }
   return attendanceStateSchema.parse(await apiRequest(`/api/attendance/state${query}`, { notifyAuthFailure: true }));
+}
+
+export async function getPersonalAttendanceState() {
+  return personalStateSchema.parse(await apiRequest('/api/attendance/me/state', { notifyAuthFailure: true }));
+}
+
+export function createWebMovementAttempt(type: AttendanceMovementType, location: WebMovement['location'], reason?: string): WebMovementAttempt {
+  const idempotencyKey = globalThis.crypto?.randomUUID?.();
+  if (!idempotencyKey) throw new Error('Este navegador no puede generar una clave segura para el registro de asistencia.');
+  const input = webMovementSchema.parse({ type, location, ...(reason === undefined ? {} : { reason }) });
+  return { idempotencyKey, input };
+}
+
+export type WebMovementAttempt = { idempotencyKey: string; input: WebMovement };
+
+export async function registerOwnMovement(attempt: WebMovementAttempt, csrfToken: string): Promise<WebReceipt> {
+  return webReceiptSchema.parse(await apiRequest('/api/attendance/me/movements', {
+    method: 'POST', body: webMovementSchema.parse(attempt.input), csrfToken, idempotencyKey: attempt.idempotencyKey, notifyAuthFailure: true,
+  }));
 }
 
 export async function getOwnDayHistory(state: AttendanceState) {

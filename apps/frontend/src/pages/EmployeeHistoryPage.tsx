@@ -17,8 +17,8 @@ export function EmployeeHistoryPage() {
   const [page, setPage] = useState(1);
   const range = { ...(startDate ? { from: startDate } : {}), ...(endDate ? { to: endDate } : {}) };
   const valid = attendanceHistoryQuerySchema.safeParse({ ...range, page, pageSize: 10 }).success;
-  const own = useQuery({ queryKey: ['employee-attendance', session?.user.id, session?.user.roles],
-    queryFn: () => getOwnAttendanceState(session!.user), enabled: Boolean(session), staleTime: 30_000, retry: false });
+  const own = useQuery({ queryKey: ['employee-attendance', session?.user.id],
+    queryFn: () => getOwnAttendanceState(session!.user), enabled: Boolean(session), staleTime: 0, gcTime: 0, retry: false });
   const history = useQuery({ queryKey: ['employee-history', session?.user.id, own.data?.employeeId, own.dataUpdatedAt, range, page],
     queryFn: () => getAttendanceHistory({ ...range, employeeId: own.data!.employeeId, page, pageSize: 10 }),
     enabled: own.isSuccess && !own.isFetching && valid, refetchOnWindowFocus: false, retry: false });

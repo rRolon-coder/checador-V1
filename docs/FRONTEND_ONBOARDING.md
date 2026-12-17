@@ -238,13 +238,15 @@ La fase 4 backend agrega `GET /api/attendance/state`,
 trabajador; EMPLOYEE queda restringido por el servidor a su trabajador vinculado y
 pierde este acceso al quedar INACTIVE. Un trabajador SUSPENDED conserva consulta de
 historial. La fase 10 añade `GET /api/attendance/me/state` y
-`POST /api/attendance/me/movements`: EMPLOYEE registra desde la web los cuatro
-movimientos con ubicación, CSRF e idempotencia; no se debe reutilizar el flujo
+`POST /api/attendance/me/movements`: EMPLOYEE registra desde la web los seis
+movimientos (`CHECK_IN`, `CHECK_OUT`, `TEMPORARY_EXIT`, `TEMPORARY_RETURN`,
+`MEAL_START` y `MEAL_END`) con ubicación, CSRF e idempotencia; no se debe reutilizar el flujo
 anterior de WhatsApp.
 
 Los contratos `attendance.ts` distinguen movimientos (`CHECK_IN`, `TEMPORARY_EXIT`,
-`TEMPORARY_RETURN`, `CHECK_OUT`), estado operativo (`OUTSIDE`, `WORKING`,
-`ON_PERMISSION`) y estado de jornada (`OPEN`, `COMPLETED`, `INCOMPLETE`). Ninguno
+`TEMPORARY_RETURN`, `MEAL_START`, `MEAL_END`, `CHECK_OUT`), estado operativo
+(`OUTSIDE`, `WORKING`, `ON_PERMISSION`, `ON_MEAL`) y estado de jornada (`OPEN`,
+`COMPLETED`, `INCOMPLETE`). Ninguno
 sustituye el estado laboral ni `user.enabled`. La consulta de estado devuelve
 `employeeId`, `workDate`, `dayId` nullable y movimientos disponibles; no autoriza
 agregar botones web de checado. `/days` pagina jornadas, no movimientos: admite
@@ -360,7 +362,7 @@ detalles; la hora visible es generatedAt en la zona IANA recibida. No hay actual
 push ni instantánea transaccional entre páginas y detalles.
 
 Actividad reciente sigue pendiente: ni días ni history ofrecen un listado global
-ordenado y paginado por movimiento que incluya los cuatro tipos y su procedencia.
+ordenado y paginado por movimiento que incluya los seis tipos y su procedencia.
 No se presenta la actividad de la página visible como si fuera global. Se necesita
 un endpoint agrupado con nombre/número, tipo, hora efectiva, procedencia y paginación.
 Los reportes de puntualidad sólo cubren entradas y salidas definitivas; no sustituyen
@@ -391,8 +393,8 @@ ADMIN/AUDITOR, no EMPLOYEE puro.
 | Catálogos y versiones | `/api/schedules`, `/api/zones`, `/:id/versions`, `/:id/deactivate` | Horarios integrado en Configuración provisional; gestión de zonas pendiente. |
 | Asignaciones | `POST/DELETE /api/employees/:id/schedule`, `GET /:id/schedule/history`, `POST /:id/zones`, `DELETE /:id/zones/:zoneId`, `GET /:id/zones/history` bajo `/api/employees` | Asignación y consulta histórica por trabajador. |
 | Configuración | `GET /api/settings/{current,history,programmed}`, `POST /api/settings/{initialize,workforce}` | Tolerancias, corte, límite semanal, comida y recordatorios Web Push; no incluye opciones retiradas de WhatsApp. |
-| Checado web personal | `GET /api/attendance/me/state`, `POST /api/attendance/me/movements` | Pantalla de estado y botones con ubicación, CSRF, idempotencia y errores claros. |
-| Horarios de comida | `POST /api/schedules/preview`, campos `mealStartTime`/`mealEndTime` y movimientos `MEAL_START`/`MEAL_END` | Configuración y resumen semanal integrados; estado `ON_MEAL`, historial, registro desde vista personal y avisos siguen pendientes. No inferir comida desde motivos libres. |
+| Checado web personal | `GET /api/attendance/me/state`, `POST /api/attendance/me/movements` | Servicios de estado, geolocalización, CSRF, idempotencia y errores integrados; botones y diseño de la vista siguen pendientes. |
+| Horarios de comida | `POST /api/schedules/preview`, campos `mealStartTime`/`mealEndTime` y movimientos `MEAL_START`/`MEAL_END` | Configuración, resumen semanal y tipos visuales integrados; registro desde la vista y avisos siguen pendientes. No inferir comida desde motivos libres. |
 | Web Push | `/api/push/config`, `/api/push/subscriptions`, `/api/push/subscriptions/:id/test` | Permiso, suscripción, dispositivos, revocación, service worker y recepción de recordatorios. |
 | Intervenciones administrativas | `POST /api/attendance/interventions/{justify,complete,correct,invalidate}` | Editor ADMIN, motivo, `expectedRevision` y recuperación de conflictos 409. |
 | Comparación original/efectiva | `GET /api/attendance/history/:employeeId/:workDate` | Comparación exhaustiva e historial de intervenciones; la representación efectiva ya está integrada. EMPLOYEE sólo consulta lo propio. |
@@ -605,7 +607,7 @@ una sola página o ninguna jornada. En móvil conservan áreas táctiles de 44px
 Los controles de paginación son necesarios para acceder al resultado completo;
 Figma no especifica su presentación. No se agregan exportaciones ni edición.
 
-Número y nombre usan employeeNumber/fullName; Movimiento usa los cuatro tipos del
+Número y nombre usan employeeNumber/fullName; Movimiento usa los seis tipos del
 contrato; Fecha/Hora usan effectiveAt en la zona IANA obtenida de
 `GET /api/analytics/dashboard/operational`; Motivo usa reason (guion si falta).
 Plataforma muestra la procedencia ORDINARY/ADMINISTRATIVE como Ordinaria/Administrativa,
@@ -765,16 +767,17 @@ con CSRF y manejo de progreso/error/reintento. Se conservan `/api/auth/csrf`,
 `/api/employees`: sus GET (incluido detalle) sólo autorizan ADMIN/AUDITOR; filtrar
 ese catálogo en el cliente no sería una consulta propia segura.
 
-Estado actual ya consulta `GET /api/attendance/state` con la cookie de sesión;
-para EMPLOYEE no envía employeeId ni consulta catálogos administrativos. La clave
-TanStack incluye usuario y roles. El employeeId y workDate devueltos alimentan
+Estado actual consulta `GET /api/attendance/me/state` con la cookie de sesión para
+EMPLOYEE; la consulta administrativa `GET /api/attendance/state` se conserva para
+los flujos administrativos. La clave TanStack incluye el usuario y no se persiste
+la respuesta personal. El employeeId y workDate devueltos alimentan
 `GET /api/attendance/history/:employeeId/:workDate`, que devuelve original,
 proyección efectiva e intervenciones. No se duplican `/days/:id` y `/movements`.
 Incluso sin dayId se consulta history para detectar reconocimientos exclusivamente
 administrativos; sólo ATTENDANCE_HISTORY_NOT_FOUND (404) sin jornada original se
 interpreta como ausencia de historial. Los demás errores no se convierten en vacío.
 
-WORKING/ON_PERMISSION/OUTSIDE usan la representación visual compartida. dayStatus
+WORKING/ON_PERMISSION/ON_MEAL/OUTSIDE usan la representación visual compartida. dayStatus
 OPEN/COMPLETED/INCOMPLETE se explica por separado; sin jornada no se inventa salida
 ni falta. Se muestran movimientos efectivos, motivos, justificaciones y procedencia;
 los invalidados permanecen identificados. No se reconstruye el estado operativo
@@ -812,9 +815,10 @@ verificación visual de esa guía.
 ### Historial general del trabajador — consulta propia
 
 `EmployeeHistoryPage.tsx` conserva `/employee/history`, el layout móvil y la
-adaptación desktop. Reutiliza getOwnAttendanceState para resolver exclusivamente
-el vínculo de la sesión, con el mismo tratamiento de ADMIN+EMPLOYEE de Estado
-actual. No toma employeeId desde navegación o filtros. El backend conserva la
+adaptación desktop. Reutiliza `getOwnAttendanceState` y, cuando la sesión tiene
+rol `EMPLOYEE` (incluido un rol combinado), usa el endpoint personal sin recibir
+`employeeId` desde navegación o filtros. El inicio administrativo de
+`ADMIN+EMPLOYEE` se conserva en su ruta administrativa. El backend conserva la
 restricción propia para EMPLOYEE y los errores de vínculo/acceso y sesión expirada.
 
 Reutiliza `getAttendanceHistory`: `GET /api/attendance/history` con employeeId propio,
@@ -903,16 +907,40 @@ Queda pendiente confirmar los estados hover/pressed, variantes con degradado,
 bordes y disabled contra el nodo. No se añadieron degradados ni colores nuevos por
 suposición. La corrección elimina el hover verde sin cambiar lógica ni endpoints.
 
-### Horarios de comida — integración provisional; asistencia web y Web Push pendientes
+### Asistencia web personal — servicios y geolocalización provisionales
+
+La capa de servicios separa la consulta personal, la geolocalización y el registro
+de movimientos. `getOwnAttendanceState` usa `GET /api/attendance/me/state` para
+cuentas `EMPLOYEE` y conserva `GET /api/attendance/state` para cuentas sólo
+administrativas. La respuesta personal se valida con `personalStateSchema` e
+incluye estado operativo y laboral, movimientos disponibles, comida, horario,
+hora del servidor, próximo cambio y restricciones.
+
+`registerOwnMovement` usa `POST /api/attendance/me/movements`, `webMovementSchema`,
+CSRF y el encabezado `Idempotency-Key` UUID. La razón sólo se incluye cuando el
+servicio la recibe; el contrato exige razón únicamente para `TEMPORARY_EXIT`.
+Las respuestas 201 y 200 se validan con `webReceiptSchema`. No hay reintentos
+automáticos. `createWebMovementAttempt` permite conservar exactamente la misma
+clave y cuerpo para recuperar una respuesta perdida.
+
+`getCurrentEmployeeLocation` solicita ubicación sólo al iniciar una acción, con
+`maximumAge: 0`, alta precisión y validación de precisión positiva. No reutiliza
+coordenadas, no almacena ubicación, no registra offline ni solicita ubicación en
+segundo plano. La zona autorizada, la distancia y sus reglas son responsabilidad
+exclusiva del backend.
+
+Los hooks exponen estados de carga/error y, tras un registro exitoso, invalidan el
+estado personal, el historial del día y las consultas de asistencia. Todavía no se
+añaden botones ni se modifica el diseño de la vista del trabajador.
+
+### Horarios de comida — integración provisional; Web Push pendiente
 
 El frontend integra provisionalmente la comida dentro de la configuración de
 horarios existente, usando los contratos actuales y sin alterar el diseño general.
 Con horario uniforme se capturan inicio y fin comunes; con horarios personalizados
 se capturan por día. El resumen usa exclusivamente `POST /api/schedules/preview`.
-La edición del límite semanal desde Configuración general sigue pendiente y no se
-implementa en este bloque. La pantalla personal, los botones de asistencia con
-ubicación, el estado `ON_MEAL`, el historial de comida y el service worker de
-notificaciones continúan pendientes.
+La pantalla personal y sus botones quedan para el siguiente bloque visual; los
+servicios web ya reconocen el estado `ON_MEAL` y los movimientos de comida.
 
 La comida no se deduce del motivo de una salida temporal: se registra con
 `MEAL_START` y `MEAL_END`, una vez por jornada, con ubicación y los mismos controles

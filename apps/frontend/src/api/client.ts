@@ -14,6 +14,7 @@ interface RequestOptions {
   body?: unknown;
   csrfToken?: string;
   notifyAuthFailure?: boolean;
+  idempotencyKey?: string;
 }
 
 export async function apiRequest<T>(
@@ -29,6 +30,9 @@ export async function apiRequest<T>(
       ...(options.csrfToken === undefined
         ? {}
         : { 'x-csrf-token': options.csrfToken }),
+      ...(options.idempotencyKey === undefined
+        ? {}
+        : { 'Idempotency-Key': options.idempotencyKey }),
     },
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
   });
