@@ -1,3 +1,4 @@
+import {syncReminders} from '../push/reminders.js';
 import {assertStart,calculateMeal,mealWindow} from '../attendance/meal.js';
 import { randomUUID } from 'node:crypto';
 
@@ -65,6 +66,8 @@ export class CorrectionService{
       if(starts.length)assertStart(await mealWindow(client,input.employeeId,input.workDate),Date.parse(starts[0]!.effectiveAt),starts.length>1);
       await client.query(`insert into attendance_interventions(id,event_id,employee_id,attendance_day_id,target_movement_id,action,scope,work_date,reason,operation_data,actor_user_id,recorded_at,revision)values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13)`,[interventionId,event.payload.eventId,input.employeeId,original?.id??null,targetMovementId,action,operation.scope,input.workDate,input.reason,JSON.stringify(data),actorUserId,event.payload.recordedAt,effective.revision]);
       await client.query(`insert into attendance_effective_projections(employee_id,work_date,original_day_id,latest_intervention_id,revision,projection,updated_at)values($1,$2,$3,$4,$5,$6::jsonb,$7) on conflict(employee_id,work_date)do update set original_day_id=excluded.original_day_id,latest_intervention_id=excluded.latest_intervention_id,revision=excluded.revision,projection=excluded.projection,updated_at=excluded.updated_at`,[input.employeeId,input.workDate,original?.id??null,interventionId,effective.revision,JSON.stringify(effective),event.payload.recordedAt]);
+      const openDays=await client.query<{id:string}>("select id from attendance_days where employee_id=$1 and status='OPEN'",[input.employeeId]);
+      for(const open of openDays.rows)await syncReminders(client,open.id);
       await recordActivity(client,{actorId:actorUserId,action:'ATTENDANCE_INTERVENED',targetRef:`employee:${input.employeeId}:date:${input.workDate}`,metadata:{interventionId,action,scope:operation.scope,revision:effective.revision}});
     });
     return this.detail(input.employeeId,input.workDate);

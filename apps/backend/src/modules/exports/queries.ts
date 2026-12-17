@@ -32,7 +32,7 @@ export async function page(pool:Pool,resource:keyof typeof resources,input:unkno
  return schema.parse({page,pageSize,total:result.rows[0]?.total,items:result.rows[0]?.items??[]});
 }
 
-const tables=['employee_status_versions','employee_phone_versions','employee_schedule_assignments',
+const tables=['employee_overtime_authorization_versions','employee_status_versions','employee_phone_versions','employee_schedule_assignments',
  'schedule_versions','zone_versions','employee_zone_assignment_events','settings_versions','whatsapp_settings_versions'];
 
 export async function configurations(db:PoolClient,from:string,to:string){

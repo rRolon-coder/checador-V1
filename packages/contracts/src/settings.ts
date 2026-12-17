@@ -1,3 +1,4 @@
+import {overtimeSettingsSchema} from './overtime.js';
 import { z } from 'zod';
 import { hashSchema, idSchema, localDateSchema, utcInstantSchema } from './common.js';
 
@@ -8,7 +9,7 @@ export const reminderSettingsSchema=z.object({
  mealReturnReminderMinutes:z.number().int().min(1).max(60),checkOutReminderMinutes:z.number().int().min(1).max(60)
 });
 export const reminderDefaults={mealStartReminderEnabled:true,mealReturnReminderEnabled:true,checkOutReminderEnabled:true,mealReturnReminderMinutes:5,checkOutReminderMinutes:10};
-export const workforceSettingsInputSchema = z.object({...reminderSettingsSchema.partial().shape, entryLateMinutes: minutesSchema, exitEarlyMinutes: minutesSchema, cutoffGraceMinutes: minutesSchema, weeklyOrdinaryLimitMinutes:z.number().int().min(1).max(10080).optional(),mealReturnToleranceMinutes:minutesSchema.optional() });
+export const workforceSettingsInputSchema = z.object({...overtimeSettingsSchema.partial().shape,...reminderSettingsSchema.partial().shape, entryLateMinutes: minutesSchema, exitEarlyMinutes: minutesSchema, cutoffGraceMinutes: minutesSchema, weeklyOrdinaryLimitMinutes:z.number().int().min(1).max(10080).optional(),mealReturnToleranceMinutes:minutesSchema.optional() });
 export const whatsappSettingsInputSchema = z.object({ conversationTtlSeconds: secondsSchema, receiveToleranceSeconds: secondsSchema });
 export const workforceSettingsVersionSchema = workforceSettingsInputSchema.extend({ id: idSchema, version: z.number().int().positive(), effectiveFromDate: localDateSchema, recordedAt: utcInstantSchema, actorId: idSchema.nullable(), contentHash: hashSchema });
 export const whatsappSettingsVersionSchema = whatsappSettingsInputSchema.extend({ id: idSchema, version: z.number().int().positive(), effectiveFrom: utcInstantSchema, recordedAt: utcInstantSchema, actorId: idSchema.nullable(), contentHash: hashSchema });

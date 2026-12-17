@@ -1,3 +1,4 @@
+import {overtimeBalanceSchema} from './overtime.js';
 import { z } from 'zod';
 
 import { idSchema, localDateSchema, paginationMetaSchema, paginationQuerySchema, utcInstantSchema } from './common.js';
@@ -6,7 +7,7 @@ export const attendanceMovementTypeSchema = z.enum([
   'CHECK_IN',
   'TEMPORARY_EXIT',
   'TEMPORARY_RETURN',
-  'MEAL_START','MEAL_END','CHECK_OUT',
+  'OVERTIME_START','MEAL_START','MEAL_END','CHECK_OUT',
 ]);
 export const attendanceOperationalStateSchema = z.enum(['OUTSIDE', 'WORKING', 'ON_PERMISSION','ON_MEAL']);
 export const attendanceDayStatusSchema = z.enum(['OPEN', 'COMPLETED', 'INCOMPLETE']);
@@ -112,7 +113,7 @@ export const webMovementSchema = z.strictObject({
     accuracyMeters: z.number().positive()
   })
 }).refine(v => (v.type === 'TEMPORARY_EXIT') === (v.reason !== undefined));
-export const personalStateSchema = attendanceStateSchema.extend({meal:mealSchema,nextStateChangeAt:utcInstantSchema.nullable(),
+export const personalStateSchema = attendanceStateSchema.extend({overtime:overtimeBalanceSchema,meal:mealSchema,nextStateChangeAt:utcInstantSchema.nullable(),
   employeeStatus:z.enum(['ACTIVE','SUSPENDED','INACTIVE']),
   scheduledStartAt:utcInstantSchema.nullable(), scheduledEndAt:utcInstantSchema.nullable(),
   serverTime:utcInstantSchema, restriction:z.string().nullable()

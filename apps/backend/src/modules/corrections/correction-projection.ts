@@ -82,7 +82,10 @@ export function validateProjection(projection:AttendanceEffectiveDay,timezone:st
   }
   projection.disposition='ATTENDANCE';
   let state:'OUTSIDE'|'WORKING'|'ON_PERMISSION'|'ON_MEAL'='OUTSIDE';let previous='';
+  let overtime=false;
   for(const movement of included){
+    if(overtime&&['OVERTIME_START','MEAL_START'].includes(movement.type))throw new ApiError(409,'OVERTIME_INVALID_STATE','Periodo extraordinario incompatible.');
+    if(movement.type==='OVERTIME_START')overtime=true;
     const localDate=Temporal.Instant.from(movement.effectiveAt).toZonedDateTimeISO(timezone).toPlainDate().toString();
     if(localDate!==projection.workDate)throw new ApiError(409,'ATTENDANCE_EFFECTIVE_DATE_CONFLICT','Todos los movimientos efectivos deben pertenecer al día laboral reconocido.');
     if(previous!==''&&movement.effectiveAt<=previous)throw new ApiError(409,'ATTENDANCE_EFFECTIVE_SEQUENCE_INVALID','Los movimientos efectivos deben conservar un orden temporal estricto.');

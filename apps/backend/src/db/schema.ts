@@ -84,7 +84,7 @@ export const employeeStatusEnum = pgEnum('employee_status', ['ACTIVE', 'SUSPENDE
 export const phoneBindingActionEnum = pgEnum('phone_binding_action', ['BIND', 'UNBIND']);
 export const scheduleAssignmentActionEnum = pgEnum('schedule_assignment_action', ['ASSIGN', 'UNASSIGN']);
 export const zoneAssignmentActionEnum = pgEnum('zone_assignment_action', ['GRANT', 'REVOKE']);
-export const attendanceMovementTypeEnum = pgEnum('attendance_movement_type', ['CHECK_IN', 'TEMPORARY_EXIT', 'TEMPORARY_RETURN','MEAL_START','MEAL_END', 'CHECK_OUT']);
+export const attendanceMovementTypeEnum = pgEnum('attendance_movement_type', ['CHECK_IN', 'TEMPORARY_EXIT', 'TEMPORARY_RETURN','MEAL_START','MEAL_END','OVERTIME_START', 'CHECK_OUT']);
 export const attendanceOperationalStateEnum = pgEnum('attendance_operational_state', ['OUTSIDE', 'WORKING', 'ON_PERMISSION','ON_MEAL']);
 export const attendanceDayStatusEnum = pgEnum('attendance_day_status', ['OPEN', 'COMPLETED', 'INCOMPLETE']);
 export const attendanceClassificationEnum = pgEnum('attendance_classification', ['ON_TIME', 'LATE', 'EARLY', 'AFTER_SCHEDULE']);
@@ -838,3 +838,18 @@ export const pushDeliveries=pgTable('push_deliveries',{
  attempts:integer('attempts').notNull().default(0),lastErrorCode:text('last_error_code'),acceptedAt:timestamp('accepted_at',{withTimezone:true}),
  createdAt:timestamp('created_at',{withTimezone:true}).defaultNow().notNull(),updatedAt:timestamp('updated_at',{withTimezone:true}).defaultNow().notNull()
 },t=>[uniqueIndex('push_once').on(t.subscriptionId,t.attendanceDayId,t.notificationType)]);
+
+const otVersion=()=>({id:uuid('id').primaryKey(),eventId:uuid('event_id').unique().notNull().references(()=>integrityEvents.eventId),actorId:uuid('actor_id').notNull().references(()=>users.id),recordedAt:timestamp('recorded_at',{withTimezone:true}).notNull()});
+export const overtimeAuth=pgTable('employee_overtime_authorization_versions',{
+ ...otVersion(),employeeId:uuid('employee_id').notNull().references(()=>employees.id),enabled:boolean('enabled').notNull(),effectiveFrom:timestamp('effective_from',{withTimezone:true}).notNull(),canonicalContent:text('canonical_content').notNull(),contentHash:text('content_hash').notNull()
+});
+export const overtimeRates=pgTable('overtime_rate_versions',{
+ ...otVersion(),effectiveFromDate:date('effective_from_date').unique().notNull(),cents:bigint('cents',{mode:'number'}).notNull(),nonce:text('nonce').notNull(),commitment:text('commitment').notNull()
+});
+export const overtimePeriods=pgTable('attendance_overtime_periods',{
+ id:uuid('id').primaryKey(),attendanceDayId:uuid('attendance_day_id').unique().notNull().references(()=>attendanceDays.id),
+ employeeId:uuid('employee_id').notNull().references(()=>employees.id),startMovementId:uuid('start_movement_id').unique().notNull().references(()=>attendanceMovements.id),
+ startedAt:timestamp('started_at',{withTimezone:true}).notNull(),authorizedUntil:timestamp('authorized_until',{withTimezone:true}).notNull(),ordinaryCutoff:timestamp('ordinary_cutoff',{withTimezone:true}).notNull(),
+ endedAt:timestamp('ended_at',{withTimezone:true}),status:text('status').notNull(),authorizedMinutes:integer('authorized_minutes').notNull(),recognizedMinutes:integer('recognized_minutes'),permissionMinutes:integer('permission_minutes'),
+ authorizationId:uuid('authorization_version_id').notNull().references(()=>overtimeAuth.id),settingsId:uuid('settings_version_id').notNull().references(()=>settingsVersions.id),rateId:uuid('rate_version_id').notNull().references(()=>overtimeRates.id),closingEvent:uuid('closing_event_id').references(()=>integrityEvents.eventId)
+});
