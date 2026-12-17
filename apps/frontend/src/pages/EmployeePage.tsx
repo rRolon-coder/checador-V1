@@ -14,13 +14,17 @@ import menuIcon from '../assets/icons/menu-burger.svg';
 import refreshIcon from '../assets/icons/refresh.svg';
 import '../components/admin/AdminDashboardLayout.css';
 import './EmployeePage.css';
+import { PushNotificationsSection } from '../components/employee/PushNotificationsSection';
+import { removeLocalPushSubscription } from '../api/push';
 
 export function EmployeeLayout() {
   const { session, setSession } = useAuth();
   const location = useLocation();
   const signOut = useMutation({
     mutationFn: () => logout(session!.csrfToken),
-    onSuccess: () => setSession(null),
+    onSuccess: async () => {
+      try { await removeLocalPushSubscription(); } finally { window.localStorage.removeItem('on-time:push-device-id'); setSession(null); }
+    },
   });
   return <div className="admin-dashboard employee-page">
     <header className="employee-header">
@@ -44,6 +48,7 @@ export function EmployeeLayout() {
         <NavLink to="/employee/history">Historial</NavLink>
       </nav> : null}
       <Outlet />
+      {location.pathname !== '/account/password' ? <PushNotificationsSection /> : null}
     </main>
   </div>;
 }

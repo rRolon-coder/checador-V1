@@ -1684,6 +1684,59 @@ anterior, esperar el aviso y elegir **Actualizar**; comprobar que la nueva
 versión aparece sin recarga automática. La instalación PWA no altera
 autenticación, sesiones, roles, CSRF, idempotencia ni reglas de asistencia.
 
+### Web Push — bloque 11
+
+La sección provisional **Notificaciones** se muestra dentro de la experiencia
+del trabajador y consume exclusivamente los contratos existentes:
+
+- `GET /api/push/config` para conocer `enabled` y `publicKey`.
+- `GET /api/push/subscriptions` para listar dispositivos activos propios.
+- `POST /api/push/subscriptions` para registrar `PushSubscription.toJSON()` y
+  una etiqueta opcional del dispositivo.
+- `DELETE /api/push/subscriptions/:id` para revocar un dispositivo propio.
+- `POST /api/push/subscriptions/:id/test` para encolar la prueba limitada por el
+  backend.
+
+Las mutaciones envían la sesión con cookies y `x-csrf-token`. El frontend oculta
+la activación si `PUSH_ENABLED=false`, no existe una clave pública válida, el
+navegador no soporta Web Push, no hay HTTPS o iOS aún no tiene la PWA instalada.
+El permiso sólo se solicita después de pulsar **Activar en este dispositivo**;
+nunca se solicita durante login o al cargar la aplicación.
+
+El registro reutiliza una suscripción existente cuando el navegador ya la tiene,
+valida la estructura con `pushInputSchema`, guarda sólo el identificador público
+del dispositivo en localStorage y evita duplicar la suscripción. Al cerrar
+sesión se cancela la suscripción local y el backend revoca la cookie
+`push_browser`; no se conserva una suscripción de una cuenta anterior. Los
+errores de suscripción caducada, conflicto, permiso denegado y límite de prueba
+se muestran como respuestas del backend o mensajes de compatibilidad.
+
+El service worker existente recibe `PushMessage` versión 1 y acepta únicamente
+`MEAL_START_REMINDER`, `MEAL_RETURN_REMINDER`, `CHECK_OUT_REMINDER` y `TEST`.
+Descarta mensajes caducados, muestra el título, mensaje y `tag` del backend, y
+abre o enfoca la aplicación al seleccionar el aviso. El contrato entrega
+`/attendance`, pero la ruta real del trabajador es `/employee`; el service worker
+realiza esa adaptación al navegar. No registra movimientos, no solicita
+ubicación y no ejecuta reglas de asistencia desde una notificación.
+
+Para habilitarlo, el responsable backend debe aplicar la migración de Push,
+activar `PUSH_ENABLED=true`, usar `PUSH_PROVIDER=fake` sólo en pruebas aisladas o
+`PUSH_PROVIDER=web` en producción, y configurar fuera del repositorio
+`PUSH_VAPID_PRIVATE_KEY_PATH`, `PUSH_VAPID_PUBLIC_KEY` y
+`PUSH_VAPID_SUBJECT`. La clave privada nunca se incorpora al frontend. El fake
+valida suscripciones y permite probar el scheduler sin entrega externa; la
+entrega real requiere HTTPS, el par VAPID operativo y probar un navegador/dispositivo
+compatible. Las respuestas `ACCEPTED` del proveedor no garantizan que el usuario
+haya leído o recibido el aviso.
+
+La validación pendiente en teléfono requiere HTTPS: instalar primero la PWA en
+iOS/iPadOS 16.4 o posterior, iniciar sesión, pulsar Activar, aceptar permiso,
+confirmar el dispositivo listado y enviar una prueba. Después deben probarse los
+tres recordatorios con horarios controlados por backend, cierre de sesión/cambio
+de cuenta, revocación, expiración y actualización del service worker. La
+instalación y Web Push no sustituyen la conexión necesaria para registrar
+asistencia ni introducen registros offline.
+
 ## Fase 12 · Web Push
 
 [Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

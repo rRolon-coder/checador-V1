@@ -1,0 +1,28 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { apiRequest } from './client';
+import { deletePushDevice, getPushConfig, getPushDevices, registerPushSubscription, sendPushTest } from './push';
+
+vi.mock('./client', () => ({ apiRequest: vi.fn() }));
+afterEach(() => vi.resetAllMocks());
+
+const id = '00000000-0000-4000-8000-000000000001';
+const device = { id, deviceLabel: 'Teléfono', enabled: true, createdAt: '2030-01-15T12:00:00.000Z', lastSuccessAt: null };
+
+it('consulta configuración y dispositivos propios', async () => {
+  vi.mocked(apiRequest).mockResolvedValueOnce({ enabled: true, publicKey: 'public-key' }).mockResolvedValueOnce({ items: [device] });
+  expect(await getPushConfig()).toEqual({ enabled: true, publicKey: 'public-key' });
+  expect(await getPushDevices()).toEqual([device]);
+  expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/push/config', { notifyAuthFailure: true });
+  expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/push/subscriptions', { notifyAuthFailure: true });
+});
+
+it('registra, prueba y elimina una suscripción con CSRF', async () => {
+  const input = { endpoint: 'https://fcm.googleapis.com/fcm/send/example', expirationTime: null, keys: { p256dh: 'a'.repeat(87), auth: 'b'.repeat(22) }, deviceLabel: 'Teléfono' };
+  vi.mocked(apiRequest).mockResolvedValueOnce(device).mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+  await registerPushSubscription(input, 'csrf-token');
+  await sendPushTest(id, 'csrf-token');
+  await deletePushDevice(id, 'csrf-token');
+  expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/push/subscriptions', { method: 'POST', body: input, csrfToken: 'csrf-token', notifyAuthFailure: true });
+  expect(apiRequest).toHaveBeenNthCalledWith(2, `/api/push/subscriptions/${id}/test`, { method: 'POST', csrfToken: 'csrf-token', notifyAuthFailure: true });
+  expect(apiRequest).toHaveBeenNthCalledWith(3, `/api/push/subscriptions/${id}`, { method: 'DELETE', csrfToken: 'csrf-token', notifyAuthFailure: true });
+});
