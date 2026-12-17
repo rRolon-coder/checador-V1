@@ -7,6 +7,10 @@ import { completeAttendance, correctAttendance, getAttendanceDetail, invalidateA
 import { userAttendanceQueryKey } from '../../api/userAttendance';
 import { useAuth } from '../../auth/AuthContext';
 import { movementPresentation } from '../../presentation/attendance';
+import editIcon from '../../assets/icons/Accions/boxicons_edit-alt-filled.svg';
+import entryIcon from '../../assets/icons/registered entries.svg';
+import invalidateIcon from '../../assets/icons/Accions/fluent_person-delete-20-filled-blue.svg';
+import searchIcon from '../../assets/icons/search.svg';
 import './CreateUserModal.css';
 import './EditUserModal.css';
 
@@ -79,8 +83,11 @@ export function AttendanceCorrectionModal({ employees, initialEmployeeId, initia
     if (!window.confirm('Esta operación modificará la asistencia efectiva y quedará registrada como intervención administrativa. ¿Deseas continuar?')) return;
     setFormError(''); mutation.mutate(value);
   };
-  return <dialog ref={dialog} className="create-user-modal edit-user-modal attendance-correction-modal" aria-labelledby="attendance-correction-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+  const modalClass = `create-user-modal edit-user-modal attendance-correction-modal${detail ? ' attendance-correction-modal-expanded' : ''}`;
+  return <dialog ref={dialog} className={modalClass} aria-labelledby="attendance-correction-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    <button className="attendance-correction-close" type="button" aria-label="Cerrar" disabled={busy} onClick={onClose}>×</button>
     <h2 id="attendance-correction-title">Gestionar asistencia</h2>
+    <p className="attendance-correction-description">Selecciona un colaborador y una fecha para consultar su jornada laboral</p>
     <div className="create-user-fields" aria-busy={busy}>
       <label className="create-user-field">Trabajador<select required value={employeeId} disabled={busy} onChange={event => { setEmployeeId(event.target.value); setMovementId(''); }}><option value="">Selecciona un trabajador</option>{employees.map(employee => <option key={employee.id} value={employee.id}>{employee.fullName} · {employee.employeeNumber}</option>)}</select></label>
       <label className="create-user-field">Fecha laboral<input type="date" required value={workDate} disabled={busy} onChange={event => { setWorkDate(event.target.value); setMovementId(''); }} /></label>
@@ -88,7 +95,7 @@ export function AttendanceCorrectionModal({ employees, initialEmployeeId, initia
         <p className="create-user-field-hint">{detail ? `Revisión efectiva actual: ${revision}. Los registros originales se conservan sin cambios.` : 'No hay historial para esta fecha. El backend determinará si la intervención es válida.'}</p>
         {detail ? <div className="attendance-correction-history"><section><h3>Registro original</h3>{detail.original?.movements.length ? <ul>{detail.original.movements.map(movement => <li key={movement.id}>{movementPresentation[movement.type].label} · {new Date(movement.effectiveAt).toLocaleString('es-MX')}{movement.reason ? ` · ${movement.reason}` : ''}</li>)}</ul> : <p>Sin movimientos originales.</p>}</section><section><h3>Registro efectivo</h3>{detail.effective?.movements.length ? <ul>{detail.effective.movements.map(movement => <li key={movement.id} className={!movement.includedInEffective ? 'attendance-correction-invalid' : undefined}>{movement.origin === 'ADMINISTRATIVE' ? 'Administrativo · ' : ''}{movementPresentation[movement.type].label} · {new Date(movement.effectiveAt).toLocaleString('es-MX')}{!movement.includedInEffective ? ' · Invalidado' : ''}{movement.justification ? ` · ${movement.justification}` : ''}</li>)}</ul> : <p>Sin movimientos efectivos.</p>}</section>{detail.interventions.length ? <section><h3>Intervenciones</h3><ul>{detail.interventions.map(item => <li key={item.id}>{item.action} · {item.reason} · revisión {item.revision}</li>)}</ul></section> : null}</div> : null}
         {detail?.effective?.status === 'OPEN' ? <p role="alert">La jornada está abierta y el backend no permite intervenirla todavía.</p> : null}
-        <label className="create-user-field">Intervención<select value={action} disabled={busy} onChange={event => { setAction(event.target.value as Action); setFormError(''); }}><option value="JUSTIFY">Justificar</option><option value="COMPLETE">Completar</option><option value="CORRECT">Corregir</option><option value="INVALIDATE">Invalidar</option></select></label>
+        <div className="attendance-correction-action-picker"><span className="attendance-correction-label">Intervención</span><div role="group" aria-label="Tipo de intervención">{([['JUSTIFY', 'Justificar', searchIcon], ['COMPLETE', 'Completar', entryIcon], ['CORRECT', 'Corregir', editIcon], ['INVALIDATE', 'Invalidar', invalidateIcon]] as const).map(([value, label, icon]) => <button type="button" key={value} className={action === value ? 'is-selected' : ''} disabled={busy} onClick={() => { setAction(value); setFormError(''); }}><img src={icon} alt="" />{label}</button>)}</div></div>
         {(action === 'JUSTIFY' || action === 'INVALIDATE' || action === 'COMPLETE') ? <label className="create-user-field">Alcance<select value={scope} disabled={busy} onChange={event => { setScope(event.target.value as Scope); setMovementId(''); }}><option value="DAY">Jornada</option><option value="MOVEMENT">Movimiento</option></select></label> : null}
         {requireMovement ? <label className="create-user-field">Movimiento<select required value={movementId} disabled={busy || movements.length === 0} onChange={event => setMovementId(event.target.value)}><option value="">Selecciona un movimiento</option>{movements.map(movement => <option key={movement.id} value={movement.id}>{movementPresentation[movement.type].label} · {new Date(movement.effectiveAt).toLocaleString('es-MX')}</option>)}</select>{selectedMovement && !selectedMovement.includedInEffective ? <small>Este movimiento está invalidado en la proyección efectiva.</small> : null}</label> : null}
         {action === 'COMPLETE' ? <><label className="create-user-field">Tipo de movimiento<select value={movementType} disabled={busy} onChange={event => setMovementType(event.target.value)}>{attendanceMovementTypeSchema.options.map(type => <option key={type} value={type}>{movementPresentation[type].label}</option>)}</select></label><label className="create-user-field">Fecha y hora efectiva<input type="datetime-local" required value={effectiveAt} disabled={busy} onChange={event => setEffectiveAt(event.target.value)} /></label><label className="create-user-field">Motivo del movimiento (opcional)<input maxLength={500} value={movementReason} disabled={busy} onChange={event => setMovementReason(event.target.value)} /></label></> : null}
@@ -98,7 +105,7 @@ export function AttendanceCorrectionModal({ employees, initialEmployeeId, initia
       {conflict ? <p role="alert">El historial cambió mientras se editaba. Se recargó la información actual; revisa la revisión y vuelve a confirmar la intervención.</p> : null}
       {formError || mutation.isError ? <p className="create-user-error" role="alert">{formError || errorMessage(mutation.error)}</p> : null}
     </div>
-    <div className="create-user-actions edit-user-actions"><button type="button" disabled={busy} onClick={onClose}>Cancelar</button><button type="button" disabled={busy || !employeeId || !workDate || detailQuery.isError && !isNotFound(detailQuery.error)} onClick={submit}>{busy ? 'Guardando…' : 'Confirmar intervención'}</button></div>
+    <div className="create-user-actions edit-user-actions"><button type="button" disabled={busy} onClick={onClose}>Cancelar</button><button type="button" disabled={busy || !employeeId || !workDate || detailQuery.isError && !isNotFound(detailQuery.error)} onClick={submit}>{busy ? 'Consultando…' : detail || detailQuery.isError ? 'Confirmar intervención' : 'Consultar jornada'}</button></div>
   </dialog>;
 }
 type JustifyInput = { action: 'JUSTIFY'; value: JustifyAttendanceRequest };
