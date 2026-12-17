@@ -295,3 +295,40 @@ No crear páginas o datos reales para módulos pendientes antes de acordar contr
 ## Fase 12 · Web Push
 
 [Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.
+
+
+## Fase 13
+
+[Horas extraordinarias, configuración, permisos y evidencia](HORAS_EXTRA.md). Esta ampliación sustituye la exclusión anterior de horas extra.
+
+## Etapa 14 · Analítica laboral
+
+ADMIN y AUDITOR pueden consultar GET /api/analytics/dashboard/workers?date=2026-12-17&status=ON_MEAL&page=1&pageSize=20
+con search e incidentType opcionales. La respuesta CalendarResponse incluye workerStatus
+(WORKING, ON_PERMISSION, ON_MEAL, OVERTIME_WORKING, estado de jornada cerrada
+o categoría del calendario), incidentTypes y referencias históricas.
+
+GET /api/analytics/reports/{type} y su variante /export?format=xlsx o pdf
+aceptan también MEALS, OVERTIME, WEEKLY_SUMMARY y OVERTIME_ESTIMATES.
+Ejemplo GET /api/analytics/reports/MEALS?from=2026-12-01&to=2026-12-17&mealStatus=MISSED
+Solo ADMIN puede solicitar OVERTIME_ESTIMATES. Los importes MXN son cadenas
+decimales. employeeSubtotal y grandTotal se repiten por fila para todo el filtro.
+No sumarlos de nuevo. Los periodos activos e incompletos tienen amount nulo.
+
+Calendario, estadísticas y reportes aceptan view ORIGINAL o EFFECTIVE (predeterminada),
+mealStatus PENDING, STARTED, COMPLETED, MISSED o INCOMPLETE, overtimeStatus ACTIVE,
+COMPLETED, AUTO_CLOSED o INCOMPLETE, incidentType y booleanos hasOvertime,
+hasIncidents y justified (true o false). justified indica una justificación en el día.
+Para estadísticas usar groupBy DAY, WEEK o MONTH. localDate es el inicio del grupo.
+Las semanas empiezan el lunes. partialWeek identifica menos de siete fechas seleccionadas.
+
+metrics contiene minutos scheduledMinutes, ordinaryMinutes, mealScheduledMinutes,
+mealMinutes, permissionMinutes, overtimeMinutes, totalMinutes, lateMinutes,
+earlyMinutes y availableMinutes. El saldo utiliza el contexto desde el lunes.
+Los agregados suman valores conocidos y añaden sufijos Known y Unknown para conteos.
+Los contadores dinámicos de estados ausentes equivalen a cero. Los prefijos son
+worker_, meal_ y overtime_. Las horas fuera del horario ordinario solo se reconocen
+como extraordinarias con inicio explícito. El cálculo ordinario recorta al horario
+y descuenta una sola vez la unión de permisos y comida programada.
+La superposición parcial de comida deja la duración neta indeterminada.
+Los resultados son administrativos y no calculan nómina.

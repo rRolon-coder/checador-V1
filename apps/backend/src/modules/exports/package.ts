@@ -28,11 +28,16 @@ async function readSnapshot(db:PoolClient,input:Extraction){
  if(BigInt(events.length)!==BigInt(to)-BigInt(from)+1n)throw new ApiError(409,'SEGMENT_UNAVAILABLE','No se puede obtener el segmento completo.');
  const report:ReportFilters=input.report??{from:head.first && head.first<head.today?head.first:head.today,to:head.today,view:'EFFECTIVE'};
  const service=new ReportService(db,head.at);
- const rows:ReportRow[]=[];
+ const rows:ReportRow[]=[];const meals:ReportRow[]=[];const overtime:ReportRow[]=[];
  let date=Temporal.PlainDate.from(report.from);
  while(date.toString()<=report.to){
   const end=date.add({days:365}).toString();
   rows.push(...(await service.reportRows('ATTENDANCE',{...report,from:date.toString(),to:end>report.to?report.to:end})).rows);
+  for(const view of ['ORIGINAL','EFFECTIVE'] as const){
+   const q={...report,view,from:date.toString(),to:end>report.to?report.to:end};
+   meals.push(...(await service.reportRows('MEALS',q)).rows.map(row=>({...row,view})));
+   overtime.push(...(await service.reportRows('OVERTIME',q)).rows.map(row=>({...row,view})));
+  }
   if(end>=report.to)break;
   date=date.add({days:366});
  }
@@ -45,12 +50,12 @@ async function readSnapshot(db:PoolClient,input:Extraction){
  const dependencies=signedRecordSchema.array().parse((await db.query(`
  select e.sequence::text,e.canonical_payload "canonicalPayload",e.event_hash hash,e.signature,e.key_id "keyId"
  from integrity_events e where e.sequence not between $1 and $2 and (
- e.event_type not like 'ATTENDANCE_%' and e.event_type <> 'SESSION_AUTO_CLOSED'
+ e.event_type not like 'ATTENDANCE_%' and e.event_type not in ('SESSION_AUTO_CLOSED','OVERTIME_AUTO_CLOSED')
  or (e.employee_id,coalesce((e.canonical_payload::jsonb->'data'->>'workDate')::date,(e.effective_at at time zone $3)::date)) in (
  select employee_id,work_date from attendance_days where work_date between $4 and $5 and ($6::uuid is null or employee_id=$6)
  union select employee_id,work_date from attendance_interventions where work_date between $4 and $5 and ($6::uuid is null or employee_id=$6)
  union select employee_id,coalesce((canonical_payload::jsonb->'data'->>'workDate')::date,(effective_at at time zone $3)::date)
- from integrity_events where sequence between $1 and $2 and (event_type like 'ATTENDANCE_%' or event_type='SESSION_AUTO_CLOSED')
+ from integrity_events where sequence between $1 and $2 and (event_type like 'ATTENDANCE_%' or event_type in ('SESSION_AUTO_CLOSED','OVERTIME_AUTO_CLOSED'))
  )) order by e.sequence`,[from,to,head.timezone,report.from,report.to,report.employeeId])).rows);
  const scope={
   sequenceFrom:events.at(0)?.sequence??null,sequenceTo:events.at(-1)?.sequence??null,eventCount:String(events.length),
@@ -60,7 +65,7 @@ async function readSnapshot(db:PoolClient,input:Extraction){
   warning:'Cadena global y configuraciones de toda la instalación. Puede incluir terceros aun con filtro de trabajador. Sin report se incluye todo el historial administrativo hasta hoy.',
   corrections:'Hasta el snapshot, incluidas posteriores al periodo en EFFECTIVE. ORIGINAL excluye sus efectos. Ver corrections.json.',
  };
- return {head,scope,events,dependencies,corrections,rows,
+ return {head,scope,events,dependencies,corrections,rows,meals,overtime,
   keys:publicKeyRecordSchema.array().parse((await db.query(keysSql)).rows),
   checkpoints:signedRecordSchema.array().parse((await db.query(checkpointsSql,[null,null])).rows),
   versions:await configurations(db,from,to)};
@@ -95,7 +100,7 @@ export async function generateEvidence(pool:Pool,provider:Pick<FileSigningKeyPro
   add('evidencia/public_keys.json',snapshot.keys);
   add('evidencia/checkpoints.json',snapshot.checkpoints);
   add('evidencia/corrections.json',snapshot.corrections);
-  add('reportes/attendance.json',rows);
+  add('reportes/attendance.json',rows);add('reportes/meals.json',snapshot.meals);add('reportes/overtime.json',snapshot.overtime);
   const at=head.at.toISOString();
   add('reportes/registros_asistencia.xlsx',await createExcelReport('ATTENDANCE',scope.report,rows,at));
   add('reportes/registros_asistencia.pdf',await createPdfReport('ATTENDANCE',scope.report,rows,at));
@@ -109,7 +114,7 @@ export async function generateEvidence(pool:Pool,provider:Pick<FileSigningKeyPro
    const now=new Date();
    await assertActiveSigningKey(signer,material,now);
    if(!snapshot.keys.some(k=>k.keyId===material.keyId))throw new ApiError(409,'KEY_CHANGED','Vuelve a generar el paquete.');
-   const payload={payloadType:'EVIDENCE_MANIFEST_V1',formatVersion:'1',protocolVersion:CRYPTO_PROTOCOL_VERSION,
+   const payload={payloadType:'EVIDENCE_MANIFEST_V1',formatVersion:'2',protocolVersion:CRYPTO_PROTOCOL_VERSION,
     id,installationId:head.installationId,auditorId,timezone:head.timezone,snapshotAt:at,generatedAt:now.toISOString(),
     filters,scope,files,keyId:material.keyId};
    const signature=signHash(sha256(Buffer.from(canonicalizeValidated(z.json(),payload))),material.privateKey);

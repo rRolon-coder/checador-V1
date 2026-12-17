@@ -93,6 +93,10 @@ it.skipIf(!url)('exporta historia global y segmentos con firma, permisos y corre
   const {signature,...payload}=z.object({signature:z.string(),files:z.record(z.string(),z.string())}).passthrough().parse(await read(zip,'manifest.json'));
   const canonical=canonicalizeJson(payload);
   expect(verifyHashSignature(canonical,sha256(Buffer.from(canonical)),signature,key.publicKey)).toBe(true);
+  expect(payload).toMatchObject({formatVersion:'2'});
+  for(const path of ['reportes/meals.json','reportes/overtime.json']){
+   expect(JSON.stringify(await read(zip,path))).not.toMatch(/hourlyRate|grandTotal|nonce/);
+  }
   expect(Object.keys(payload.files)).toHaveLength(Object.keys(zip.files).length-1);
   for(const [name,hash] of Object.entries(payload.files)){
    const file=await zip.file(name)!.async('nodebuffer');

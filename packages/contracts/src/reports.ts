@@ -1,3 +1,4 @@
+import {periodSchema} from './overtime.js';import {mealSchema} from './attendance.js';
 import { z } from 'zod';
 
 import {
@@ -11,7 +12,7 @@ import { idSchema, localDateSchema, paginationMetaSchema, paginationQuerySchema,
 import { employeeStatusSchema } from './employees.js';
 
 export const reportingViewSchema = z.enum(['EFFECTIVE', 'ORIGINAL']);
-export const reportTypeSchema = z.enum(['ATTENDANCE', 'PUNCTUALITY', 'TEMPORARY_EXITS', 'INCIDENTS', 'INTERVENTIONS']);
+export const reportTypeSchema = z.enum(['ATTENDANCE', 'PUNCTUALITY', 'TEMPORARY_EXITS', 'INCIDENTS', 'INTERVENTIONS','MEALS','OVERTIME','WEEKLY_SUMMARY','OVERTIME_ESTIMATES']);
 export const calendarDayCategorySchema = z.enum([
   'FUTURE', 'CURRENT_IN_PROGRESS', 'NOT_EMPLOYED', 'NOT_ACTIVE', 'NO_SCHEDULE',
   'REST_DAY', 'WORKDAY_WITH_RECORD', 'WORKDAY_NO_RECORD', 'JUSTIFIED', 'INVALIDATED',
@@ -21,7 +22,13 @@ const dateRangeFields = {
   from: localDateSchema,
   to: localDateSchema,
 };
+
+const flag=z.enum(['true','false']).optional();
+const metrics=z.record(z.string(),z.number().nullable()).optional();
+const detail={timezone:z.string().optional(),scheduleVersionId:idSchema.nullish(),scheduleAssignmentId:idSchema.nullish(),settingsVersionId:idSchema.nullish(),originalDayId:idSchema.nullish(),meal:mealSchema.optional(),mealStatus:z.string().nullish(),overtime:periodSchema.nullish(),incidentTypes:z.array(z.string()).optional(),justified:z.boolean().optional(),metrics,workerStatus:z.string().optional(),authorized:z.boolean().optional()};
+export const dashboardWorkersQuerySchema=paginationQuerySchema.extend({date:localDateSchema,status:z.string().optional(),search:z.string().optional(),incidentType:z.string().optional()});
 const reportFilterFields = {
+ mealStatus:z.enum(['PENDING','STARTED','COMPLETED','MISSED','INCOMPLETE']).optional(),overtimeStatus:periodSchema.shape.status.optional(),hasOvertime:flag,incidentType:z.string().optional(),hasIncidents:flag,justified:flag,groupBy:z.enum(["DAY","WEEK","MONTH"]).optional(),
   ...dateRangeFields,
   employeeId: idSchema.optional(),
   scheduleId: idSchema.optional(),
@@ -37,13 +44,13 @@ const validRange = <T extends {from:string;to:string}>(value:T)=>value.from<=val
 export const reportFiltersSchema = z.object(reportFilterFields).refine(validRange, {
   message: 'El intervalo de fechas no es válido.', path: ['to'],
 });
-export const calendarQuerySchema = paginationQuerySchema.extend({...dateRangeFields,employeeId:idSchema.optional(),scheduleId:idSchema.optional(),laborStatus:employeeStatusSchema.optional()}).refine(validRange,{message:'El intervalo de fechas no es válido.',path:['to']});
+export const calendarQuerySchema = paginationQuerySchema.extend(reportFilterFields).refine(validRange,{message:'El intervalo de fechas no es válido.',path:['to']});
 export const dashboardStatisticsQuerySchema = reportFiltersSchema;
 export const operationalDashboardQuerySchema = z.object({ date: localDateSchema.optional() });
 export const reportListQuerySchema = paginationQuerySchema.extend(reportFilterFields).refine(validRange,{message:'El intervalo de fechas no es válido.',path:['to']});
 export const reportExportQuerySchema = z.object({...reportFilterFields,format:z.enum(['xlsx','pdf'])}).refine(validRange,{message:'El intervalo de fechas no es válido.',path:['to']});
 
-export const calendarDaySchema = z.object({
+export const calendarDaySchema = z.object({...detail,
   employeeId: idSchema,
   employeeNumber: z.string().min(1).max(40),
   employeeName: z.string().min(1).max(160),
@@ -70,7 +77,7 @@ export const calendarResponseSchema = paginationMetaSchema.extend({
 });
 
 const countByLaborStatusSchema = z.object({ ACTIVE: z.number().int().nonnegative(), SUSPENDED: z.number().int().nonnegative(), INACTIVE: z.number().int().nonnegative() });
-export const operationalDashboardSchema = z.object({
+export const operationalDashboardSchema = z.object({metrics,
   localDate: localDateSchema,
   timezone: z.string().min(1),
   generatedAt: utcInstantSchema,
@@ -89,7 +96,7 @@ export const ratioMetricSchema = z.object({
   denominator: z.number().int().nonnegative(),
   percentage: z.number().min(0).max(100).nullable(),
 });
-export const statisticsSeriesPointSchema = z.object({
+export const statisticsSeriesPointSchema = z.object({metrics,
   localDate: localDateSchema,
   expectedWorkdays: z.number().int().nonnegative(),
   withRecord: z.number().int().nonnegative(),
@@ -99,7 +106,7 @@ export const statisticsSeriesPointSchema = z.object({
   onTimeEntries: z.number().int().nonnegative(),
   lateEntries: z.number().int().nonnegative(),
 });
-export const dashboardStatisticsSchema = z.object({
+export const dashboardStatisticsSchema = z.object({metrics,
   from: localDateSchema, to: localDateSchema, view: reportingViewSchema,
   timezone: z.string().min(1), generatedAt: utcInstantSchema,
   days: z.object({ expected: z.number().int().nonnegative(), withRecord: z.number().int().nonnegative(), withoutRecord: z.number().int().nonnegative(), completed: z.number().int().nonnegative(), incomplete: z.number().int().nonnegative(), justified: z.number().int().nonnegative() }),
@@ -114,7 +121,9 @@ export const dashboardStatisticsSchema = z.object({
   series: z.array(statisticsSeriesPointSchema),
 });
 
-export const reportRowSchema = z.object({
+export const reportRowSchema = z.object({...detail,
+ weekStart:localDateSchema.optional(),partialWeek:z.boolean().optional(),extraPermission:z.boolean().optional(),
+ hourlyRate:z.string().nullish(),amount:z.string().nullish(),employeeSubtotal:z.string().optional(),grandTotal:z.string().optional(),
   rowId: z.string().min(1), reportType: reportTypeSchema,
   employeeId: idSchema, employeeNumber: z.string(), employeeName: z.string(), workDate: localDateSchema,
   laborStatus: employeeStatusSchema.nullable(), scheduleId: idSchema.nullable(), scheduleName: z.string().nullable(),
