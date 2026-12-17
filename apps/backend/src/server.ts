@@ -1,3 +1,4 @@
+import {PushScheduler} from './modules/push/scheduler.js';
 import 'dotenv/config';
 
 import { createApp } from './app.js';
@@ -31,6 +32,7 @@ const scheduler = new CheckpointScheduler(
 );
 const reactivationScheduler = new EmployeeReactivationScheduler(pool,events,logger,environment.JOB_POLL_INTERVAL_MS);
 const attendanceCloseScheduler = new AttendanceAutoCloseScheduler(pool,events,logger,environment.JOB_POLL_INTERVAL_MS);
+const pushScheduler=new PushScheduler(pool,environment,logger);
 const app = createApp({
   pool,
   environment,
@@ -55,6 +57,7 @@ const server = app.listen(environment.PORT, environment.HOST, () => {
     'Backend iniciado',
   );
 });
+if(environment.PUSH_ENABLED)pushScheduler.start();
 if (environment.CHECKPOINT_SCHEDULER_ENABLED) scheduler.start();
 if (environment.JOB_SCHEDULER_ENABLED) { reactivationScheduler.start(); attendanceCloseScheduler.start(); }
 
@@ -65,6 +68,7 @@ function shutdown(signal: NodeJS.Signals) {
   if (stopping) return;
   stopping = true;
   logger.info({ signal }, 'Cerrando backend');
+  pushScheduler.stop();
   scheduler.stop();
   reactivationScheduler.stop();
   attendanceCloseScheduler.stop();
@@ -73,7 +77,7 @@ function shutdown(signal: NodeJS.Signals) {
 }
 
 async function drain() {
-    const workers = [scheduler, reactivationScheduler, attendanceCloseScheduler];
+    const workers = [pushScheduler,scheduler, reactivationScheduler, attendanceCloseScheduler];
     while (workers.some(worker => worker.isRunning)) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }

@@ -4,7 +4,7 @@ Para producción consultar [instalación y despliegue](docs/DEPLOYMENT.md) y [op
 
 La fase 8 agrega [extracción de evidencia para AUDITOR](docs/EVIDENCE.md).
 
-Backend implementado hasta la fase 11 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones versionadas, jornadas, movimientos, correcciones administrativas, estadísticas, reportes y checado web. El núcleo de evidencia utiliza JCS, SHA-256, Ed25519, una cadena global y checkpoints persistentes.
+Backend implementado hasta la fase 12 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones versionadas, jornadas, movimientos, correcciones administrativas, estadísticas, reportes y checado web. El núcleo de evidencia utiliza JCS, SHA-256, Ed25519, una cadena global y checkpoints persistentes.
 
 ## Requisitos
 
@@ -286,3 +286,8 @@ settings iniciales, reactivaciones, permisos append-only y acceso HTTP por rol/C
 - `checador_owner`, `checador_migrator` y `checador_runtime` son roles `NOLOGIN`. En producción se asignan a cuentas LOGIN distintas; el backend sólo ejecuta `SET ROLE checador_runtime`.
 - La clave privada nunca se almacena en PostgreSQL. En contenedores se monta desde el host o gestor de secretos como volumen de sólo lectura, por ejemplo `D:/secure/signing-private.pem:/run/secrets/signing-private.pem:ro`.
 - Estas defensas no impiden que un superusuario de PostgreSQL o un administrador comprometido del servidor altere datos, binarios o claves.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](docs/PUSH.md). Desactivado por defecto.

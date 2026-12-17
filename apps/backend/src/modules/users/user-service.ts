@@ -265,6 +265,7 @@ export class UserService {
         previous.user.roles.join(',') !== updated.user.roles.join(',');
       const enabledChanged = previous.user.enabled !== updated.user.enabled;
 
+      if(rolesChanged&&!updated.user.roles.includes('EMPLOYEE'))await client.query("update push_subscriptions set enabled=false,revoked_at=now(),updated_at=now(),revocation_reason='ROLE_REMOVED',endpoint=null,p256dh=null,auth=null where user_id=$1 and enabled",[userId]);
       if (rolesChanged || (enabledChanged && !updated.user.enabled)) {
         const revokedCount = await revokeSessions(client, userId);
         await recordActivity(client, {

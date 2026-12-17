@@ -185,3 +185,8 @@ política legal/privacidad revisada; backup y retención acordados; restauració
 probada; credenciales entregadas de forma segura; dominio/TLS, firewall, NTP, logs y
 health checks; custodia de clave y referencia pública documentadas. No afirmar
 cumplimiento legal ni GPS certificado.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

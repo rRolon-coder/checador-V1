@@ -9,3 +9,5 @@ coverage/
 *.pem
 *.tsbuildinfo
 .DS_Store
+
+*.key

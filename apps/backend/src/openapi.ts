@@ -1,3 +1,4 @@
+import {pushPaths,pushMessage} from './modules/push/openapi.js';
 import {
   apiErrorSchema,
   authenticatedSessionSchema,
@@ -77,6 +78,7 @@ export const openApiDocument = {
   ],
   paths: {
     ...phase3Paths,
+    ...pushPaths,
     ...phase4Paths,
     ...phase6Paths,
     ...phase7Paths,
@@ -301,6 +303,7 @@ export const openApiDocument = {
       UpdateUserRequest: json(updateUserRequestSchema),
       UserListResponse: json(userListResponseSchema),
       ...phase3Schemas,
+      PushMessage:pushMessage,
       ...phase4Schemas,
       ...phase6Schemas,
       ...phase7Schemas,

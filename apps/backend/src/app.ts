@@ -1,3 +1,4 @@
+import {pushRouter} from './modules/push/routes.js';
 import {
   healthResponseSchema,
   readinessResponseSchema,
@@ -69,7 +70,7 @@ export function createApp({
   const schedules = new ScheduleService(pool, events);
   const zones = new ZoneService(pool, events);
   const settings = new SettingsService(pool, events);
-  const attendance = new AttendanceService(pool, events);
+  const attendance = new AttendanceService(pool, events,environment.PUSH_ENABLED);
   const corrections = new CorrectionService(pool, events);
   const reports = new ReportService(pool);
 
@@ -164,7 +165,8 @@ export function createApp({
     response.json(openApiDocument);
   });
 
-  app.use('/api/auth', createAuthRouter(auth, users));
+  app.use('/api/auth', createAuthRouter(auth, users,pool));
+  app.use('/api/push',pushRouter(pool,users,environment));
   app.use('/api/users', createUserRouter(users));
   app.use('/api/employees', createEmployeeRouter(users, employees, schedules, zones));
   app.use('/api/schedules', createScheduleRouter(users, schedules));

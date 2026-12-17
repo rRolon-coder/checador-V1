@@ -54,6 +54,14 @@ services:
     tmpfs: ["/tmp:mode=1777,noexec,nosuid,size=256m"]
     volumes: [*key]
     environment:
+      PUSH_ENABLED: ${PUSH_ENABLED:-false}
+      PUSH_PROVIDER: web
+      PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT:-}
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+      PUSH_VAPID_PRIVATE_KEY_PATH: /run/vapid.key
+      PUSH_POLL_INTERVAL_MS: ${PUSH_POLL_INTERVAL_MS:-10000}
+      PUSH_MAX_ATTEMPTS: ${PUSH_MAX_ATTEMPTS:-5}
+      PUSH_REQUEST_TIMEOUT_MS: ${PUSH_REQUEST_TIMEOUT_MS:-10000}
       HOST: 0.0.0.0
       NODE_ENV: production
       TRUST_PROXY_HOPS: "1"

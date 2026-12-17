@@ -290,3 +290,8 @@ No crear páginas o datos reales para módulos pendientes antes de acordar contr
 
 `main` es producción, `staging` contiene cambios aprobados próximos a desplegar y
 `develop` integra ambos equipos. No existen ramas permanentes de frontend/backend.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

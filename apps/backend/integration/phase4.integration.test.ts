@@ -1,3 +1,8 @@
+import {generateVAPIDKeys} from 'web-push';
+import {randomBytes} from 'node:crypto';
+import {PushScheduler} from '../src/modules/push/scheduler.js';
+import {FakePushProvider} from '../src/modules/push/provider.js';
+import {pushDeviceSchema} from '@checador/contracts';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 
 import { Temporal } from '@js-temporal/polyfill';
@@ -51,9 +56,32 @@ integrationDescribe('fase 4 con PostgreSQL real',()=>{
 
   it('hace idempotente la concurrencia y no bifurca la jornada',async()=>{const concurrent=(await employees.create(actorId,{employeeNumber:`P4-C-${suffix}`,fullName:'Concurrente'})).id;const schedule=(await runtimePool.query<{schedule_id:string}>('select schedule_id from schedule_versions order by recorded_at limit 1')).rows[0]!.schedule_id;await schedules.assign(actorId,concurrent,schedule);const zone=(await runtimePool.query<{zone_id:string}>('select zone_id from zone_versions order by recorded_at limit 1')).rows[0]!.zone_id;await zones.assign(actorId,concurrent,zone,'GRANT');const input={employeeId:concurrent,type:'CHECK_IN' as const,effectiveAt:checkInAt,receivedAt:checkInAt,...coords,idempotencyKey:`concurrent-${suffix}`};const results=await Promise.all([attendance.registerMovement(input),attendance.registerMovement(input)]);expect(results[0].id).toBe(results[1].id);const count=await runtimePool.query<{count:string}>('select count(*)::text count from attendance_days where employee_id=$1',[concurrent]);expect(Number(count.rows[0]?.count)).toBe(1);});
 
-  it('cierra automáticamente sin fabricar movimientos y protege las consultas',async()=>{const open=(await employees.create(actorId,{employeeNumber:`P4-A-${suffix}`,fullName:'Autocierre'})).id;const schedule=(await runtimePool.query<{schedule_id:string}>('select schedule_id from schedule_versions order by recorded_at limit 1')).rows[0]!.schedule_id;await schedules.assign(actorId,open,schedule);const zone=(await runtimePool.query<{zone_id:string}>('select zone_id from zone_versions order by recorded_at limit 1')).rows[0]!.zone_id;await zones.assign(actorId,open,zone,'GRANT');await attendance.registerMovement({employeeId:open,type:'CHECK_IN',effectiveAt:checkInAt,receivedAt:checkInAt,...coords});const day=(await attendance.list({page:1,pageSize:20,employeeId:open})).items[0]!;await runtimePool.query(`update jobs set run_at=now() where logical_key=$1`,[`attendance-auto-close:${day.id}`]);expect(await new AttendanceAutoCloseScheduler(runtimePool,events,logger,60_000).runOnce()).toBe(true);const closed=await attendance.getDay(day.id);expect(closed.status).toBe('INCOMPLETE');expect(closed.movements).toHaveLength(1);const evidence=await runtimePool.query<{count:number}>(`select count(*)::int count from integrity_events where event_type='SESSION_AUTO_CLOSED' and employee_id=$1`,[open]);expect(evidence.rows[0]?.count).toBe(1);const app=createApp({pool:runtimePool,environment,logger,integrityEvents:events});await request(app).get('/api/attendance/days').expect(401);});
+  it('cierra automáticamente sin fabricar movimientos y protege las consultas',async()=>{const open=(await employees.create(actorId,{employeeNumber:`P4-A-${suffix}`,fullName:'Autocierre'})).id;const schedule=(await runtimePool.query<{schedule_id:string}>('select schedule_id from schedule_versions order by recorded_at limit 1')).rows[0]!.schedule_id;await schedules.assign(actorId,open,schedule);const zone=(await runtimePool.query<{zone_id:string}>('select zone_id from zone_versions order by recorded_at limit 1')).rows[0]!.zone_id;await zones.assign(actorId,open,zone,'GRANT');await attendance.registerMovement({employeeId:open,type:'CHECK_IN',effectiveAt:checkInAt,receivedAt:checkInAt,...coords});const day=(await attendance.list({page:1,pageSize:20,employeeId:open})).items[0]!;await runtimePool.query(`update jobs set run_at=now() where logical_key=$1`,[`attendance-auto-close:${day.id}`]);expect(await new AttendanceAutoCloseScheduler(runtimePool,events,logger,60_000).runOnce()).toBe(true);const closed=await attendance.getDay(day.id);expect(closed.status).toBe('INCOMPLETE');expect(closed.movements).toHaveLength(1);const evidence=await runtimePool.query<{count:number}>(`select count(*)::int count from integrity_events where event_type='SESSION_AUTO_CLOSED' and employee_id=$1`,[open]);expect(evidence.rows[0]?.count).toBe(1);const app=createApp({pool:runtimePool,environment:{...environment,PUSH_ENABLED:true},logger,integrityEvents:events});await request(app).get('/api/attendance/days').expect(401);});
 
-  it('restringe las consultas EMPLOYEE a sus propias jornadas',async()=>{const users=new UserService(runtimePool);const temporary=`Temporal-${randomUUID()}-Aa1`;const definitive=`Definitiva-${randomUUID()}-Aa1`;const user=await users.create(actorId,{username:`phase4_employee_${suffix}`,displayName:'Empleado fase 4',temporaryPassword:temporary,roles:['EMPLOYEE']});await employees.linkAccount(actorId,employeeId,user.id);const app=createApp({pool:runtimePool,environment,logger,integrityEvents:events});vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(checkInAt.getTime()+86400000));const agent=request.agent(app);try{let csrf=csrfResponseSchema.parse((await agent.get('/api/auth/csrf')).body).csrfToken;csrf=authenticatedSessionSchema.parse((await agent.post('/api/auth/login').set('x-csrf-token',csrf).send({username:user.username,password:temporary})).body).csrfToken;csrf=authenticatedSessionSchema.parse((await agent.post('/api/auth/change-password').set('x-csrf-token',csrf).send({currentPassword:temporary,newPassword:definitive})).body).csrfToken;
+  it('restringe las consultas EMPLOYEE a sus propias jornadas',async()=>{const users=new UserService(runtimePool);const temporary=`Temporal-${randomUUID()}-Aa1`;const definitive=`Definitiva-${randomUUID()}-Aa1`;const user=await users.create(actorId,{username:`phase4_employee_${suffix}`,displayName:'Empleado fase 4',temporaryPassword:temporary,roles:['EMPLOYEE']});await employees.linkAccount(actorId,employeeId,user.id);const app=createApp({pool:runtimePool,environment:{...environment,PUSH_ENABLED:true},logger,integrityEvents:events});vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date(checkInAt.getTime()+86400000));const agent=request.agent(app);try{let csrf=csrfResponseSchema.parse((await agent.get('/api/auth/csrf')).body).csrfToken;csrf=authenticatedSessionSchema.parse((await agent.post('/api/auth/login').set('x-csrf-token',csrf).send({username:user.username,password:temporary})).body).csrfToken;csrf=authenticatedSessionSchema.parse((await agent.post('/api/auth/change-password').set('x-csrf-token',csrf).send({currentPassword:temporary,newPassword:definitive})).body).csrfToken;
+    const base='/api/push/subscriptions';
+    const sub={endpoint:'https://fcm.googleapis.com/fcm/send/example',expirationTime:null,keys:{auth:randomBytes(16).toString('base64url'),p256dh:generateVAPIDKeys().publicKey}};
+    await agent.post(base).send(sub).expect(403);
+    const add=()=>agent.post(base).set('x-csrf-token',csrf).send(sub).expect(201);
+    const device=pushDeviceSchema.parse((await add()).body);
+    expect(pushDeviceSchema.parse((await add()).body).id).toBe(device.id);
+    const sender=new FakePushProvider();
+    const worker=new PushScheduler(runtimePool,environment,logger,sender);
+    const testPath=base+'/'+device.id+'/test';
+    await agent.post(testPath).set('x-csrf-token',csrf).expect(202);
+    await agent.post(testPath).set('x-csrf-token',csrf).expect(429);
+    const failed=new PushScheduler(runtimePool,environment,logger,{send:()=>Promise.reject(Object.assign(new Error('offline'),{statusCode:503}))});
+    await failed.runOnce();
+    expect((await runtimePool.query("select id from push_deliveries where status='RETRY'")).rowCount).toBe(1);
+    await runtimePool.query("update jobs set run_at=now() where kind='PUSH_DELIVERY'");
+    await worker.runOnce();
+    expect(sender.messages.pop()?.type).toBe('TEST');
+    const dispatch=async(type:string)=>{
+      await runtimePool.query("update jobs set run_at=now() where kind='PUSH_REMINDER' and payload->>'type'=$1",[type]);
+      await worker.runOnce();
+      await Promise.all([worker.runOnce(),worker.runOnce()]);
+      expect(sender.messages.at(-1)?.type).toBe(type);
+    };
     const path='/api/attendance/me/movements';
     await agent.post(path).send({}).expect(403);
     await agent.get('/api/attendance/me/state').expect(200);
@@ -66,17 +94,24 @@ integrationDescribe('fase 4 con PostgreSQL real',()=>{
       await send('CHECK_IN',key).expect(200);
       await send('CHECK_OUT',key).expect(409);
       await send('MEAL_START').expect(409);
-      vi.setSystemTime(Date.now()+3*3600000);
+      vi.setSystemTime(Date.now()+175*60000);
+      await dispatch('MEAL_START_REMINDER');
       await send('MEAL_START').expect(201);
       await send('TEMPORARY_EXIT').expect(409);
-      vi.setSystemTime(Date.now()+60000);
+      vi.setSystemTime(Date.now()+145*60000);
+      await dispatch('MEAL_RETURN_REMINDER');
       await send('MEAL_END').expect(201);
       await send('MEAL_START').expect(409);
       for(const type of ['TEMPORARY_EXIT','TEMPORARY_RETURN','CHECK_OUT']){
         vi.setSystemTime(Date.now()+60000);
+        if(type==='CHECK_OUT'){
+          vi.setSystemTime(new Date(checkInAt.getTime()+86400000+525*60000));
+          await dispatch('CHECK_OUT_REMINDER');
+          expect(sender.messages).toHaveLength(3);
+        }
         await send(type).expect(201);
       }
       const signed=await runtimePool.query("select event_id from integrity_events where actor_user_id=$1 and source='EMPLOYEE'",[user.id]);
       expect(signed.rows).toHaveLength(6);
-    const own=await agent.get('/api/attendance/days').expect(200);expect(attendanceDayListResponseSchema.parse(own.body).total).toBe(2);const other=(await runtimePool.query<{id:string}>('select id from attendance_days where employee_id<>$1 limit 1',[employeeId])).rows[0]!;await agent.get(`/api/attendance/days/${other.id}`).expect(403);}finally{vi.useRealTimers()}});
+    const own=await agent.get('/api/attendance/days').expect(200);expect(attendanceDayListResponseSchema.parse(own.body).total).toBe(2);const other=(await runtimePool.query<{id:string}>('select id from attendance_days where employee_id<>$1 limit 1',[employeeId])).rows[0]!;await agent.get(`/api/attendance/days/${other.id}`).expect(403);await agent.post('/api/auth/logout').set('x-csrf-token',csrf).expect(204);expect((await runtimePool.query('select id from push_subscriptions where enabled')).rowCount).toBe(0);}finally{vi.useRealTimers()}});
 });

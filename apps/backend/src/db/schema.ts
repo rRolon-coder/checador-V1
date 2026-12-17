@@ -446,7 +446,7 @@ export const jobs = pgTable(
   (table) => [
     uniqueIndex('jobs_logical_key_unique').on(table.logicalKey),
     index('jobs_due_idx').on(table.state, table.runAt),
-    check('jobs_kind_supported', sql`${table.kind} in ('DAILY_CHECKPOINT', 'EMPLOYEE_REACTIVATION', 'ATTENDANCE_AUTO_CLOSE')`),
+    check('jobs_kind_supported', sql`${table.kind} in ('DAILY_CHECKPOINT', 'EMPLOYEE_REACTIVATION', 'ATTENDANCE_AUTO_CLOSE','PUSH_REMINDER','PUSH_DELIVERY')`),
     check('jobs_attempts_nonnegative', sql`${table.attempts} >= 0`),
   ],
 );
@@ -819,3 +819,22 @@ export const auditExports = pgTable('audit_exports', {
   status: text('status').notNull(),
 }, t=>[check('export_result',sql`(${t.status}='FAILED' and ${t.packageHash} is null) or
   (${t.status}='GENERATED' and ${t.packageHash} is not null and ${t.packageHash} ~ '^[0-9a-f]{64}$' and ${t.eventCount} is not null)`)]);
+
+export const pushSubscriptions=pgTable('push_subscriptions',{
+ id:uuid('id').primaryKey().defaultRandom(),userId:uuid('user_id').notNull().references(()=>users.id),
+ employeeId:uuid('employee_id').notNull().references(()=>employees.id),
+ browserHash:text('browser_hash').notNull(),endpointHash:text('endpoint_hash').notNull().unique(),
+ endpoint:text('endpoint'),p256dh:text('p256dh'),auth:text('auth'),deviceLabel:text('device_label'),
+ enabled:boolean('enabled').notNull().default(true),expiresAt:timestamp('expires_at',{withTimezone:true}),
+ createdAt:timestamp('created_at',{withTimezone:true}).defaultNow().notNull(),
+ updatedAt:timestamp('updated_at',{withTimezone:true}).defaultNow().notNull(),
+ lastSuccessAt:timestamp('last_success_at',{withTimezone:true}),revokedAt:timestamp('revoked_at',{withTimezone:true}),revocationReason:text('revocation_reason')
+});
+export const pushDeliveries=pgTable('push_deliveries',{
+ id:uuid('id').primaryKey().defaultRandom(),subscriptionId:uuid('subscription_id').notNull().references(()=>pushSubscriptions.id),
+ attendanceDayId:uuid('attendance_day_id').references(()=>attendanceDays.id),
+ notificationType:text('notification_type').notNull(),scheduledAt:timestamp('scheduled_at',{withTimezone:true}).notNull(),
+ expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),status:text('status').notNull().default('PENDING'),
+ attempts:integer('attempts').notNull().default(0),lastErrorCode:text('last_error_code'),acceptedAt:timestamp('accepted_at',{withTimezone:true}),
+ createdAt:timestamp('created_at',{withTimezone:true}).defaultNow().notNull(),updatedAt:timestamp('updated_at',{withTimezone:true}).defaultNow().notNull()
+},t=>[uniqueIndex('push_once').on(t.subscriptionId,t.attendanceDayId,t.notificationType)]);

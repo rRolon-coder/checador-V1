@@ -314,3 +314,8 @@ Instantes timestamptz UTC; fecha laboral y horario en zona IANA de instalación.
 
 ## Exportación y operación
 Snapshot consistente de lectura para exportar segmento por secuencia, incluir eventos intermedios y dependencias históricas, referencias de borde y checkpoints disponibles. Correcciones posteriores a periodo se incluyen mediante alcance explícito hasta fecha de extracción o se declaran excluidas; no presentar un segmento como historial completo. Manifiesto firmado con hashes de archivos (excluye su propia firma), alcance, versión y fecha; hash ZIP en actividad después de generar. Sin verificador ni dictamen. Proteger descarga y temporales, eliminar temporales tras uso. PDF/Excel derivados de la misma proyección. Logs JSON con requestId, sin tokens ni ubicaciones innecesarias. Backup externo cifrado diario propuesto, restauración probada y reconciliación de head/clave antes de reabrir escrituras. No restaurar silenciosamente sobre una cadena más reciente.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

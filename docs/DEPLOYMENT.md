@@ -52,3 +52,8 @@ Guardar versión, identificadores de imágenes y copia cifrada comprobada antes 
 ## Dependencias antes de publicar
 
 La repetición de npm audit --omit=dev confirmó los [ocho avisos de fase 8](EVIDENCE.md). npm ls confirmó que llegan a producción por ExcelJS 4.4.0, última versión publicada al revisar. Dos altos por ExcelJS y unzipper 0.10.14, seis moderados por glob 7.2.3, archiver, archiver-utils, zip-stream, rimraf y uuid 8.3.2. El uso actual genera libros en memoria sin extracción de archivos aportados por usuarios, patrones de exclusión configurables ni UUID v3/v5/v6 con buffer externo. Permanecen en la imagen. No habilitar esas rutas. Los rangos de ExcelJS excluyen las versiones corregidas y el downgrade sugerido rompe compatibilidad. Antes de publicar, reevaluar fixes, sustitución o aceptación explícita del riesgo residual y probar exportaciones. No se forzaron cambios de dependencias.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

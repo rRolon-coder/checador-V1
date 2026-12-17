@@ -173,3 +173,8 @@ Los roles propietarios y migradores reciben los nuevos objetos; `checador_runtim
 puede actualizar `employees` y la proyección telefónica, pero no alterar catálogos
 históricos. Estas restricciones no protegen frente a un superusuario o administrador
 del host.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

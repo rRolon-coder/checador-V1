@@ -1,3 +1,4 @@
+import {syncReminders} from '../push/reminders.js';
 import {assertStart,calculateMeal,mealWindow} from './meal.js';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -52,7 +53,7 @@ function localDate(value:string|Date):string{return value instanceof Date?value.
 function decimal(value:number,scale:number):string{return value.toFixed(scale);}
 
 export class AttendanceService {
-  constructor(private readonly pool:Pool,private readonly integrity:IntegrityEventService){}
+  constructor(private readonly pool:Pool,private readonly integrity:IntegrityEventService,private readonly push=false){}
 
   private async status(database:DatabaseConnection,employeeId:string,at:Date):Promise<StatusRow>{
     const result=await database.query<StatusRow>(`select id,status::text,content_hash from employee_status_versions where employee_id=$1 and effective_from<=$2 order by effective_from desc,recorded_at desc,id desc limit 1`,[employeeId,at]);
@@ -169,7 +170,7 @@ export class AttendanceService {
           await client.query(`update attendance_days set operational_state=$2,status=$3,closed_at=$4,revision=revision+1,updated_at=$5 where id=$1`,[dayId,nextState,input.type==='CHECK_OUT'?'COMPLETED':'OPEN',input.type==='CHECK_OUT'?input.effectiveAt:null,event.payload.recordedAt]);
         }
         await client.query(`insert into attendance_movements(id,attendance_day_id,event_id,movement_type,effective_at,received_at,recorded_at,reason,latitude,longitude,distance_meters,zone_id,zone_version_id,zone_version_hash,zone_assignment_id,zone_assignment_hash,employee_status_version_id,employee_status_version_hash,classification,source,idempotency_key,actor_user_id,accuracy_meters,request_hash)values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,[movementId,dayId,event.payload.eventId,input.type,input.effectiveAt,input.receivedAt,event.payload.recordedAt,input.reason??null,decimal(input.latitude,8),decimal(input.longitude,8),decimal(selected.distance,3),selected.zone.zone_id,selected.zone.version_id,selected.zone.version_hash,selected.zone.assignment_id,selected.zone.assignment_hash,status.id,status.content_hash,classification,input.web?"EMPLOYEE":"SYSTEM",input.idempotencyKey??null,input.web?.userId??null,input.web?.accuracy??null,input.web?.hash??null]);
-        await client.query(`insert into attendance_event_refs(event_id,attendance_day_id,movement_id,event_kind,effective_at,recorded_at)values($1,$2,$3,'MOVEMENT',$4,$5)`,[event.payload.eventId,dayId,movementId,input.effectiveAt,event.payload.recordedAt]);return movementId;
+        await client.query(`insert into attendance_event_refs(event_id,attendance_day_id,movement_id,event_kind,effective_at,recorded_at)values($1,$2,$3,'MOVEMENT',$4,$5)`,[event.payload.eventId,dayId,movementId,input.effectiveAt,event.payload.recordedAt]);if(this.push)await syncReminders(client,dayId);return movementId;
       });
       const row=(await this.pool.query<MovementRow>('select * from attendance_movements where id=$1',[appended.result])).rows[0];if(!row)throw new Error('Attendance movement missing after commit');return this.mapMovement(row);
     }catch(error){if(!input.web&&input.idempotencyKey){const prior=await this.movementByIdempotency(input.idempotencyKey);if(prior)return prior;}if(isPgError(error,'23505'))throw new ApiError(409,'ATTENDANCE_CONFLICT','La jornada o el movimiento ya fue registrado.');throw error;}

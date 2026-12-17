@@ -1,6 +1,14 @@
 import { z } from 'zod';
 
 const environmentSchema = z.object({
+  PUSH_ENABLED:z.enum(['true','false']).transform(v=>v==='true').optional(),
+  PUSH_PROVIDER:z.enum(['fake','web']).optional(),
+  PUSH_VAPID_SUBJECT:z.string().optional(),
+  PUSH_VAPID_PUBLIC_KEY:z.string().optional(),
+  PUSH_VAPID_PRIVATE_KEY_PATH:z.string().optional(),
+  PUSH_POLL_INTERVAL_MS:z.coerce.number().int().min(1000).max(60000).optional(),
+  PUSH_MAX_ATTEMPTS:z.coerce.number().int().min(1).max(5).optional(),
+  PUSH_REQUEST_TIMEOUT_MS:z.coerce.number().int().min(1000).max(20000).optional(),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().min(1).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
@@ -46,6 +54,10 @@ const environmentSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
 }).superRefine((value, context) => {
+  if(value.PUSH_ENABLED&&(!value.JOB_SCHEDULER_ENABLED||
+    (value.NODE_ENV==='production'&&value.PUSH_PROVIDER!=='web')||
+    (value.PUSH_PROVIDER==='web'&&(!value.PUSH_VAPID_PRIVATE_KEY_PATH||!value.PUSH_VAPID_PUBLIC_KEY||!/^mailto:[^@\s]+@[^@\s]+$/.test(value.PUSH_VAPID_SUBJECT??'')))))
+    context.addIssue({code:'custom',message:'Configuración Web Push inválida'});
   if (value.NODE_ENV === 'production') {
     const db = URL.canParse(value.DATABASE_URL) ? new URL(value.DATABASE_URL) : undefined;
     if (value.DATABASE_RUNTIME_URL || value.DATABASE_RUNTIME_ROLE !== 'checador_runtime' ||

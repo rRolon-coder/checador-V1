@@ -56,3 +56,8 @@ Sustituir ARCHIVO y CONTENEDOR por los nombres registrados. Cada restauración c
 Detener el backend, respaldar y generar otro par en rutas nuevas con el procedimiento inicial. Actualizar KEY_FILE, conservar la clave anterior cifrada y ejecutar `dc run --rm tools node dist/cli/rotate-signing-key.js --private-key-path /run/signing.pem --reason "Rotación programada"`. Verificar el identificador, recrear backend y comprobar readiness. No volver a firmar eventos. Si falla, consultar el estado de la clave activa antes de continuar.
 
 Para PostgreSQL, cambiar las contraseñas interactivamente con `dc exec postgres psql -U postgres -d checador` y `\password checador_http` o `\password postgres`. Cambiar el archivo por sí solo no modifica roles existentes. Una nueva SESSION_SECRET invalida cookies anteriores. Actualizar el archivo protegido, recrear contenedores afectados, comprobar salud, retirar credenciales anteriores y renovar el respaldo de identidad.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

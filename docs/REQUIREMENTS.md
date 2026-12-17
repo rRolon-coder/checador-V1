@@ -48,3 +48,8 @@ Cadena global SHA-256, firmas Ed25519, configuraciones versionadas referenciadas
 
 ## Pendientes no bloqueantes y de salida a producción
 Validar normativa laboral y privacidad, formatos oficiales, retención y aviso de privacidad; habilitación Meta y titularidad operativa; proveedor/retención de respaldos y objetivos de recuperación; valores iniciales de tolerancias, corte y conversación; zona horaria de empresa (propuesta America/Mexico_City, confirmar); tratamiento de entrada en descanso o sin horario (propuesta: rechazar sin horario laboral y permitir reconocimiento administrativo); acceso de administrador que también es trabajador inactivo (propuesta: deshabilitar acceso trabajador, conservar rol administrativo solo si autorizado expresamente). No convertir propuestas en decisiones aprobadas sin documentarlas.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.
