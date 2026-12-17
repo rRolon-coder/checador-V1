@@ -1624,6 +1624,66 @@ programados se muestran de forma compacta con fechas `dd/mm/aaaa`, y el
 historial se conserva en un modal de sólo lectura abierto mediante **Ver
 historial**. Los botones de los formularios mantienen dimensiones compactas y
 alineación a la derecha; toda esta distribución sigue siendo provisional.
+
+### PWA — bloque 10
+
+La PWA usa la implementación nativa de Vite y el navegador; no se agregó
+`vite-plugin-pwa` ni otra dependencia. El manifest está en
+`apps/frontend/public/manifest.webmanifest`, con nombre `ON TIME`, modo
+`standalone`, `start_url` y `scope` en `/`, colores institucionales e iconos
+SVG de 192 y 512 píxeles. `index.html` publica el manifest, el color de tema y
+el favicon.
+
+`apps/frontend/public/sw.js` se registra sólo en contextos seguros y usa una
+cache versionada para el app shell, assets estáticos, iconos y manifest. Las
+peticiones que no sean `GET`, que sean cross-origin o que usen `/api/` pasan
+directamente a la red: no se cachean sesiones, cookies, credenciales, CSRF,
+datos personales, coordenadas, jornadas ni respuestas de mutaciones. No existe
+cola offline ni solicitud de ubicación desde el service worker. La navegación
+usa red primero y sólo recurre al shell cacheado sin conexión; esto no convierte
+la asistencia en offline.
+
+Las actualizaciones usan `updateViaCache: 'none'`, eliminan caches antiguas y no
+recargan automáticamente. Cuando hay una versión nueva se muestra un aviso
+provisional; la recarga ocurre únicamente cuando el usuario elige **Actualizar**.
+El punto de mensaje `SKIP_WAITING` queda preparado para Web Push futuro, sin
+incorporarlo en este bloque.
+
+`PwaInstallPrompt` usa `beforeinstallprompt` sólo cuando el navegador lo expone,
+no aparece si la aplicación ya está instalada y recuerda **Más tarde** durante
+siete días. En iOS/Safari muestra instrucciones para Compartir → Agregar a
+inicio. En navegadores sin instalación compatible no presenta un aviso y nunca
+solicita permisos de notificaciones.
+
+La interfaz muestra un aviso no invasivo cuando el navegador pierde conexión:
+registrar asistencia requiere internet y no se conserva ningún registro local.
+
+#### Prueba móvil con HTTPS
+
+La configuración local sirve Vite en `127.0.0.1:5173` y proxifica `/api` a
+`127.0.0.1:3000`; esa dirección sólo es accesible desde la computadora. Para
+probar un teléfono, usar un entorno HTTPS controlado (staging con Caddy/TLS o un
+túnel HTTPS temporal autorizado) que sirva el frontend y mantenga `/api` bajo
+el mismo origen. No exponer públicamente backend, PostgreSQL ni credenciales, ni
+desactivar `Secure`, `HttpOnly`, CSRF o validaciones de geolocalización. El proxy
+HTTPS debe conservar cookies y el mismo origen de `/api`.
+
+Checklist: abrir la URL HTTPS desde el teléfono, instalar desde el aviso o menú
+del navegador, cerrar y abrir la aplicación instalada, iniciar sesión y
+confirmar la navegación protegida; conceder ubicación sólo al navegador cuando
+la pantalla de asistencia lo solicite; observar el resultado real de
+`navigator.geolocation` y la respuesta del backend, sin considerar éxito hasta
+la confirmación del servidor. Probar en modo avión: la aplicación debe informar
+que necesita conexión y no crear una checada pendiente ni mostrar éxito falso.
+Para identificar el fallo real, registrar sólo el código/mensaje de error de
+geolocalización y el código HTTP/envelope del backend mediante DevTools remotas,
+sin coordenadas ni secretos.
+
+Para validar actualización, publicar un build posterior, abrir la versión
+anterior, esperar el aviso y elegir **Actualizar**; comprobar que la nueva
+versión aparece sin recarga automática. La instalación PWA no altera
+autenticación, sesiones, roles, CSRF, idempotencia ni reglas de asistencia.
+
 ## Fase 12 · Web Push
 
 [Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

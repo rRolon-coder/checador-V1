@@ -1,6 +1,6 @@
 import type { Role } from '@checador/contracts';
 import { useMutation } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   BrowserRouter,
   Link,
@@ -26,6 +26,8 @@ import { AdminDashboardLayout } from './components/admin/AdminDashboardLayout';
 import { ReportsPage } from './pages/ReportsPage';
 import logo from './assets/LogoPrincipal.svg';
 import './pages/StatusPages.css';
+import { PwaInstallPrompt } from './components/pwa/PwaInstallPrompt';
+import { registerServiceWorker } from './pwa/registerServiceWorker';
 
 function LoadingPage() {
   return (
@@ -166,10 +168,18 @@ function AppRoutes() {
 }
 
 export function App() {
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  useEffect(() => registerServiceWorker(() => setUpdateAvailable(true)), []);
+  const updateApplication = () => {
+    const onControllerChange = () => window.location.reload();
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange, { once: true });
+    navigator.serviceWorker.controller?.postMessage({ type: 'SKIP_WAITING' });
+  };
   return (
     <BrowserRouter>
       <AuthProvider>
         <AppRoutes />
+        <PwaInstallPrompt updateAvailable={updateAvailable} onUpdate={updateApplication} />
       </AuthProvider>
     </BrowserRouter>
   );

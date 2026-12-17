@@ -1,0 +1,24 @@
+{
+  "name": "ON TIME",
+  "short_name": "ON TIME",
+  "description": "Sistema de control de asistencia ON TIME",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7faff",
+  "theme_color": "#2e59a9",
+  "icons": [
+    {
+      "src": "/icons/on-time-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/on-time-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
