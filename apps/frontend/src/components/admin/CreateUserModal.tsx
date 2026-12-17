@@ -152,11 +152,11 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
             <p id="create-user-employee-number-hint" className="create-user-field-hint">Identificador laboral único, de 1 a 40 caracteres.</p>
           </div>
           <div className="create-user-field">
-            <label htmlFor="create-user-phone">Teléfono de WhatsApp</label>
+            <label htmlFor="create-user-phone">Teléfono de contacto (opcional)</label>
             <input id="create-user-phone" name="employeePhone" type="tel" autoComplete="tel" value={phone}
               onChange={event => setPhone(event.target.value)} maxLength={32} placeholder="+52" aria-describedby="create-user-phone-hint create-user-phone-optional" />
-            <p id="create-user-phone-hint" className="create-user-field-hint">Número que utilizará el trabajador para registrar su asistencia mediante WhatsApp</p>
-            <p id="create-user-phone-optional" className="create-user-field-hint">Opcional. Puedes cambiar el código de país. Si lo dejas vacío o sólo con +52, podrás vincularlo después en Editar usuario → Información laboral; lo necesitará para registrar asistencia mediante WhatsApp.</p>
+            <p id="create-user-phone-hint" className="create-user-field-hint">Dato de contacto opcional del trabajador.</p>
+            <p id="create-user-phone-optional" className="create-user-field-hint">Puedes cambiar el código de país. Si lo dejas vacío o sólo con +52, podrás vincularlo después en Editar usuario → Información laboral.</p>
           </div></> : null}
         </fieldset>
         <div className="create-user-feedback">

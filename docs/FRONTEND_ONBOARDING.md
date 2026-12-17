@@ -441,53 +441,17 @@ implementar otro endpoint de reportes para habilitarla.
 
 ### 4. Pruebas funcionales pendientes y nota sobre el proveedor retirado
 
-El proveedor fake de WhatsApp implementaba el webhook normalizado y conservaba mensajes salientes en
-memoria (`FakeWhatsAppProvider.getSentMessages()`); no entrega mensajes a WhatsApp
-real ni proporciona una pantalla/bandeja HTTP para inspeccionarlos. Activarlo no
-puebla automáticamente las pantallas.
+La integración fake/Meta, el webhook y los workers de WhatsApp son documentación
+histórica y ya no forman parte de la preparación frontend. No configurar
+`WHATSAPP_PROVIDER`, `WHATSAPP_WORKER_ENABLED`, Meta ni `POST /api/webhooks/whatsapp`.
+El teléfono se conserva como dato de contacto editable, junto con sus endpoints,
+validaciones e historial vigentes; no es requisito para registrar asistencia.
 
-Esta receta queda archivada como referencia histórica y no es una preparación para
-el flujo actual. Las pruebas nuevas deben usar la API web, un trabajador vinculado,
-ubicación controlada y las configuraciones de comida y Push correspondientes.
-
-Preparación histórica, no ejecutada como parte de este análisis:
-1. Usar una base local dedicada a pruebas, con migraciones compatibles, instalación
-   criptográfica/clave válida, zona IANA y settings inicializados. Generar asistencia
-   real **sí escribe** movimientos, eventos, inbox/outbox y jobs en esa base; aislarla
-   es lo que evita afectar las cuentas/datos de desarrollo habituales.
-2. Configurar `WHATSAPP_PROVIDER=fake`, secretos locales de firma/verificación y
-   `WHATSAPP_WORKER_ENABLED` para ejecución HTTP normal. No usar Meta ni exponer
-   secretos en VITE. La suite ejecuta los workers manualmente mediante runOnce.
-3. Preparar trabajador ACTIVE, teléfono E.164 vinculado, horario asignado y vigente
-   con día laboral, zona habilitada/autorizada y settings aplicables. Verificar
-   vigencias: crear una configuración no garantiza que ya aplique al instante de
-   prueba. Para abrir la web, vincular una cuenta EMPLOYEE habilitada y completar
-   el cambio de contraseña temporal. La cuenta web no es necesaria para que el
-   motor identifique el teléfono, pero sí para consultar como ese trabajador.
-4. La suite existente `npm run test:phase5` usa `TEST_PHASE5_DATABASE_URL` terminada
-   en `_test`, migra y crea sus propios datos/clave. No es un seed ni una receta
-   para apuntar a la base habitual. Ver README «Probar con el proveedor fake» y
-   `apps/backend/integration/phase5.integration.test.ts`.
-5. Para QA interactivo frontend aún hace falta preparar, con backend, un harness
-   local que reutilice el fake y permita leer las respuestas/botones de su instancia.
-   Debe enviar cuerpos Meta con firma HMAC SHA-256 sobre los bytes exactos a
-   `POST /api/webhooks/whatsapp`, IDs únicos y timestamps actuales. No inventar un
-   endpoint de simulación ni botones web de checado. Los IDs de botones pertenecen
-   a la conversación: obtenerlos de la respuesta, no hardcodearlos.
-6. Recorrer menú → CHECK_IN → ubicación válida; después TEMPORARY_EXIT → motivo →
-   ubicación; TEMPORARY_RETURN → ubicación y CHECK_OUT → ubicación. Consumir los
-   jobs y comprobar confirmación sólo tras persistencia. Los movimientos posteriores
-   deben respetar la zona fijada al iniciar la jornada.
-
-QA pendiente: verificar tarjetas/iconos/filtros/páginas en las cinco vistas ya
-integradas con datos reales de esa base; cuatro movimientos y sus procedencias;
-jornadas sin registro, abiertas, completas e incompletas; correcciones y días sólo
-administrativos; duplicados/reintentos, ubicación inválida, expiración y mensajes
-atrasados; suspensión/inactividad, cuenta sin vínculo, ADMIN+EMPLOYEE, acceso propio,
-401/403, carga/error y responsive. Comprobar zona/fecha laboral y frontera de día;
-UTC del trabajador sigue siendo limitación conocida. Firefox/Chrome deben cubrir
-login, cambio obligatorio/voluntario y gestores de contraseñas. La conexión Meta
-real continúa siendo validación operativa separada, no cubierta por el fake.
+Las verificaciones futuras del flujo ordinario deben utilizar el contrato web vigente,
+una cuenta EMPLOYEE vinculada, ubicación actual y los errores publicados por backend.
+La QA pendiente conserva carga/error, permisos, suspensión, cuenta sin vínculo,
+ADMIN+EMPLOYEE, acceso propio, responsive y fechas; no incluye mensajería ni
+confirmaciones de proveedor.
 
 Fuentes de esta revisión: `apps/backend/src/app.ts`; rutas de employees, schedules,
 zones, settings, attendance, corrections y reports; `src/phase3-openapi.ts` a
@@ -997,20 +961,24 @@ certifica una revisión visual de navegador/Figma. Vite advierte tamaño del bun
 y anotaciones de Zod, sin impedir la compilación.
 
 
-### Registro de usuario — referencia histórica del teléfono
+### Registro de usuario — teléfono de contacto
 
-El teléfono WhatsApp dejó de ser requisito y el flujo de registro telefónico quedó
-obsoleto al retirar ese canal. Este apartado conserva la descripción del flujo
-anterior sólo para interpretar datos históricos; no debe implementarse ni volver a
-mostrarse en el alta actual. La cuenta EMPLOYEE se vincula ahora para el checado web.
+Backend confirmó que el número de teléfono del trabajador se conserva como dato de
+contacto, puede almacenarse y editarse, y no depende de WhatsApp. Por ello no se
+eliminan los campos del alta y edición, los servicios de teléfonos, sus endpoints,
+sus validaciones ni el historial de teléfonos. La cuenta EMPLOYEE se vincula para
+el checado web mediante su cuenta/perfil, no mediante la existencia de un teléfono.
 
 `CreateUserModal.tsx` mantiene `roles.includes('EMPLOYEE')` para mostrar número de
-empleado y, debajo, Teléfono de WhatsApp en EMPLOYEE y ADMIN+EMPLOYEE. ADMIN/AUDITOR
+empleado y, debajo, teléfono de contacto en EMPLOYEE y ADMIN+EMPLOYEE. ADMIN/AUDITOR
 sin EMPLOYEE no muestran ni envían teléfono. Se reutilizan campos, estilos y scroll
 responsive del modal; no se agregan horarios, zonas ni un selector nuevo de países.
-El campo internacional comienza con +52 editable. Vacío o sólo +52 significa omitir
-el paso; se explica que necesita vincular teléfono para registrar asistencia y que
-puede completarlo desde Editar usuario → Información laboral.
+La etiqueta es **Teléfono de contacto** y el campo internacional comienza con +52
+editable. En el alta, vacío o sólo +52 significa omitir el dato cuando el contrato
+actual lo permite; puede completarse después desde Editar usuario → Información
+laboral. El frontend conserva la obligatoriedad u opcionalidad definida por los
+contratos actuales y no inventa una regla adicional. El teléfono no habilita,
+bloquea ni determina el mecanismo de registro de asistencia web.
 
 Flujo: POST /api/users → POST /api/employees con UUID real de cuenta → POST
 /api/employees/:id/phones con UUID real de perfil, sólo si se ingresó teléfono.
@@ -1173,13 +1141,10 @@ Consultas y mutaciones:
   esta pestaña es exclusiva ADMIN.
 - `GET /api/settings/programmed`: versiones futuras, sólo lectura, para informar
   fechas de aplicación.
-- `POST /api/settings/initialize`: sólo se muestra si workforce o whatsapp son
-  nulos. Usa CSRF y se ejecuta una sola vez; no se envían valores predeterminados
-  desde el frontend.
+- `POST /api/settings/initialize`: sólo se muestra si workforce es nulo. Usa CSRF
+  y se ejecuta una sola vez; no se envían valores predeterminados desde el frontend.
 - `POST /api/settings/workforce`: guarda `entryLateMinutes`, `exitEarlyMinutes` y
   `cutoffGraceMinutes`, todos enteros de 0 a 1,440 minutos.
-- `POST /api/settings/whatsapp`: guarda `conversationTtlSeconds` y
-  `receiveToleranceSeconds`, enteros de 60 a 2,592,000 segundos.
 
 Los formularios se guardan por separado para no ocultar un fallo parcial. Las
 mutaciones usan autenticación y CSRF, evitan envíos simultáneos, conservan la vista
@@ -1188,8 +1153,7 @@ usuarios mediante TanStack Query. No se editan identificadores, hashes, versione
 actor ni marcas de registro.
 
 Vigencia: las versiones laborales posteriores se programan para el siguiente día
-local de la instalación y la respuesta incluye `effectiveFromDate`; WhatsApp entra
-en vigor con `effectiveFrom` inmediato. La UI no permite elegir fechas ni sobrescribe
+local de la instalación y la respuesta incluye `effectiveFromDate`. La UI no permite elegir fechas ni sobrescribe
 historial, y muestra las configuraciones futuras en modo informativo. La zona IANA
 de la instalación se utiliza internamente por el backend, pero no existe un campo
 ni endpoint público para consultarla o editarla desde esta pantalla; tampoco se
@@ -1381,11 +1345,12 @@ al abrirlo mediante `GET /api/settings/history`, protegido para ADMIN y AUDITOR;
 no se realiza la consulta mientras permanece cerrado.
 
 El contrato devuelve dos colecciones sin paginación: versiones de asistencia y
-tolerancias (`workforce`) y versiones de WhatsApp (`whatsapp`). Cada versión
-incluye identificador, número, parámetros, fecha de registro, vigencia,
-`actorId` cuando está disponible y hash de contenido. La interfaz permite abrir
-cada versión para consultar sus datos, pero no editarla, eliminarla ni
-restaurarla. El estado se determina comparando las versiones con
+tolerancias (`workforce`) y una colección legacy de WhatsApp (`whatsapp`) que ya
+no se presenta ni se modifica desde el frontend. Cada versión laboral incluye
+identificador, número, parámetros, fecha de registro, vigencia, `actorId` cuando
+está disponible y hash de contenido. La interfaz permite abrir cada versión
+laboral para consultar sus datos, pero no editarla, eliminarla ni restaurarla.
+El estado se determina comparando las versiones con
 `/api/settings/current` y `/api/settings/programmed`: **Vigente**, **Anterior** o
 **Programada**.
 
@@ -1393,8 +1358,8 @@ Las mutaciones existentes invalidan la clave de configuración completa, por lo
 que el historial se actualiza después de guardar cambios o inicializar la
 instalación. El endpoint no ofrece paginación ni un nombre de responsable, sólo
 `actorId`; por ello no se muestran datos adicionales ni se inventa una
-identidad. La distribución visual es provisional, conserva los parámetros de
-WhatsApp y no incorpora horarios de comida ni cambios de la PWA.
+identidad. La distribución visual es provisional y conserva el historial laboral
+sin convertir la colección legacy en una configuración activa.
 
 ### Historial de extracciones del auditor
 
@@ -1494,7 +1459,7 @@ fuera de esta convención.
 Las tres pestañas de `SettingsPage` conservan sus rutas, consultas y mutaciones,
 pero ahora usan una navegación visual por tarjetas y una presentación responsive:
 horarios y zonas se muestran como tarjetas compactas, y la configuración general
-se agrupa en reglas laborales, WhatsApp, cambios programados e historial de sólo
+se agrupa en reglas laborales, cambios programados e historial de sólo
 lectura. Los modales de horarios y zonas reutilizan los contratos existentes,
 incluyen cierre accesible, apartados desplegables y la confirmación centralizada
 para desactivaciones. La facilidad de captura para aplicar las mismas horas a

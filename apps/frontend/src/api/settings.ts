@@ -1,8 +1,7 @@
 import {
   settingsSnapshotSchema, settingsHistoryResponseSchema,
-  workforceSettingsInputSchema, whatsappSettingsInputSchema,
-  workforceSettingsVersionSchema, whatsappSettingsVersionSchema,
-  type WorkforceSettingsInput, type WhatsappSettingsInput,
+  workforceSettingsInputSchema, workforceSettingsVersionSchema,
+  type WorkforceSettingsInput,
 } from '@checador/contracts';
 import { apiRequest } from './client';
 
@@ -27,7 +26,4 @@ export async function initializeSettings(csrfToken: string) {
 }
 export async function saveWorkforceSettings(input: WorkforceSettingsInput, csrfToken: string) {
   return workforceSettingsVersionSchema.parse(await apiRequest('/api/settings/workforce', { method: 'POST', body: workforceSettingsInputSchema.parse(input), csrfToken, notifyAuthFailure: true }));
-}
-export async function saveWhatsappSettings(input: WhatsappSettingsInput, csrfToken: string) {
-  return whatsappSettingsVersionSchema.parse(await apiRequest('/api/settings/whatsapp', { method: 'POST', body: whatsappSettingsInputSchema.parse(input), csrfToken, notifyAuthFailure: true }));
 }

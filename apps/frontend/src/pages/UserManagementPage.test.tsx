@@ -430,17 +430,17 @@ it('conserva cuentas y muestra estado desconocido si falla la consulta agrupada'
 });
 
 
-describe('Teléfono opcional en registro', () => {
+describe('Teléfono de contacto opcional en registro', () => {
   it('muestra el teléfono para ambos roles laborales y lo oculta para ADMIN/AUDITOR', async () => {
     const dialog = await openCreateForm();
     const role = within(dialog).getByRole('combobox', { name: 'Selecciona un rol' });
     for (const value of ['EMPLOYEE', 'ADMIN,EMPLOYEE']) {
       fireEvent.change(role, { target: { value } });
-      expect(within(dialog).getByLabelText('Teléfono de WhatsApp')).toHaveValue('+52');
+      expect(within(dialog).getByLabelText('Teléfono de contacto (opcional)')).toHaveValue('+52');
     }
     for (const value of ['ADMIN', 'AUDITOR']) {
       fireEvent.change(role, { target: { value } });
-      expect(within(dialog).queryByLabelText('Teléfono de WhatsApp')).not.toBeInTheDocument();
+      expect(within(dialog).queryByLabelText('Teléfono de contacto (opcional)')).not.toBeInTheDocument();
     }
   });
 
@@ -448,7 +448,7 @@ describe('Teléfono opcional en registro', () => {
     const dialog = await openCreateForm();
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'EMPLOYEE' } });
     fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
-    fireEvent.change(within(dialog).getByLabelText('Teléfono de WhatsApp'), { target: { value: '555abc' } });
+    fireEvent.change(within(dialog).getByLabelText('Teléfono de contacto (opcional)'), { target: { value: '555abc' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('teléfono internacional');
     expect(createUser).not.toHaveBeenCalled();
@@ -460,7 +460,7 @@ describe('Teléfono opcional en registro', () => {
     const dialog = await openCreateForm();
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'EMPLOYEE' } });
     fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
-    fireEvent.change(within(dialog).getByLabelText('Teléfono de WhatsApp'), { target: { value: '+52 55 1234 5678' } });
+    fireEvent.change(within(dialog).getByLabelText('Teléfono de contacto (opcional)'), { target: { value: '+52 55 1234 5678' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('La cuenta y el perfil laboral ya están creados');
     expect(setEmployeePhone).toHaveBeenCalledWith(employee.id, '+525512345678', csrf);
@@ -479,11 +479,11 @@ describe('Teléfono opcional en registro', () => {
     const dialog = await openCreateForm();
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'ADMIN,EMPLOYEE' } });
     fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
-    fireEvent.change(within(dialog).getByLabelText('Teléfono de WhatsApp'), { target: { value: '+525512345678' } });
+    fireEvent.change(within(dialog).getByLabelText('Teléfono de contacto (opcional)'), { target: { value: '+525512345678' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
     await within(dialog).findByRole('alert');
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Guardar teléfono' })).toBeEnabled());
-    fireEvent.change(within(dialog).getByLabelText('Teléfono de WhatsApp'), { target: { value: '' } });
+    fireEvent.change(within(dialog).getByLabelText('Teléfono de contacto (opcional)'), { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Finalizar sin teléfono' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(createEmployee).toHaveBeenCalledTimes(1);
