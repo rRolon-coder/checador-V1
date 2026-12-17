@@ -54,18 +54,20 @@ services:
     tmpfs: ["/tmp:mode=1777,noexec,nosuid,size=256m"]
     volumes: [*key]
     environment:
+      PUSH_ENABLED: ${PUSH_ENABLED:-false}
+      PUSH_PROVIDER: web
+      PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT:-}
+      PUSH_VAPID_PUBLIC_KEY: ${PUSH_VAPID_PUBLIC_KEY:-}
+      PUSH_VAPID_PRIVATE_KEY_PATH: /run/vapid.key
+      PUSH_POLL_INTERVAL_MS: ${PUSH_POLL_INTERVAL_MS:-10000}
+      PUSH_MAX_ATTEMPTS: ${PUSH_MAX_ATTEMPTS:-5}
+      PUSH_REQUEST_TIMEOUT_MS: ${PUSH_REQUEST_TIMEOUT_MS:-10000}
       HOST: 0.0.0.0
       NODE_ENV: production
       TRUST_PROXY_HOPS: "1"
       SESSION_SECRET: ${SESSION_SECRET:?}
       DATABASE_URL: postgresql://checador_http:${PG_HTTP_PASSWORD:?}@postgres:5432/checador
       SIGNING_PRIVATE_KEY_PATH: /run/signing.pem
-      WHATSAPP_PROVIDER: meta
-      WHATSAPP_GRAPH_API_VERSION: ${WHATSAPP_GRAPH_API_VERSION:?}
-      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:?}
-      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:?}
-      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:?}
-      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:?}
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1))"]
       interval: 15s

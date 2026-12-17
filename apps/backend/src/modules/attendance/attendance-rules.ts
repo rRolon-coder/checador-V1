@@ -3,6 +3,9 @@ import type { AttendanceClassification, AttendanceMovementType, AttendanceOperat
 import { ApiError } from '../../shared/errors.js';
 
 export function nextAttendanceState(state: AttendanceOperationalState, movement: AttendanceMovementType): AttendanceOperationalState {
+  if(state==='WORKING'&&movement==='MEAL_START')return 'ON_MEAL';
+  if(state==='ON_MEAL'&&movement==='MEAL_END')return 'WORKING';
+  if(state==='ON_MEAL'&&movement==='CHECK_OUT')return 'OUTSIDE';
   if (state === 'OUTSIDE' && movement === 'CHECK_IN') return 'WORKING';
   if (state === 'WORKING' && movement === 'TEMPORARY_EXIT') return 'ON_PERMISSION';
   if (state === 'ON_PERMISSION' && movement === 'TEMPORARY_RETURN') return 'WORKING';
@@ -11,6 +14,7 @@ export function nextAttendanceState(state: AttendanceOperationalState, movement:
 }
 
 export function availableMovements(state: AttendanceOperationalState, open: boolean): AttendanceMovementType[] {
+  if(open&&state==='ON_MEAL')return ['MEAL_END','CHECK_OUT'];
   if (!open) return [];
   if (state === 'WORKING') return ['TEMPORARY_EXIT', 'CHECK_OUT'];
   if (state === 'ON_PERMISSION') return ['TEMPORARY_RETURN', 'CHECK_OUT'];

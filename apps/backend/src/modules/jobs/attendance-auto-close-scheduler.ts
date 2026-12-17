@@ -1,3 +1,4 @@
+import {syncReminders} from '../push/reminders.js';
 import type { Logger } from 'pino';
 import type { Pool, QueryResultRow } from 'pg';
 import { z } from 'zod';
@@ -19,6 +20,7 @@ export class AttendanceAutoCloseScheduler{
     await this.integrity.append({eventType:'SESSION_AUTO_CLOSED',employeeId:day.employee_id,effectiveAt:day.cutoff_at,actor:{type:'SYSTEM',userId:null},source:'JOB',references:[{type:'SCHEDULE_ASSIGNMENT',id:day.schedule_assignment_id,hash:day.schedule_assignment_hash},{type:'SCHEDULE_VERSION',id:day.schedule_version_id,hash:day.schedule_version_hash},{type:'WORKFORCE_SETTINGS_VERSION',id:day.settings_version_id,hash:day.settings_version_hash},{type:'ZONE',id:day.zone_id,hash:null}],data:{attendanceDayId:day.id,reason:'SCHEDULE_CUTOFF'}},async(client,event)=>{
       const locked=(await client.query<DayRow>('select * from attendance_days where id=$1 for update',[day.id])).rows[0];if(!locked||locked.status!=='OPEN'||locked.cutoff_at.getTime()!==day.cutoff_at.getTime())throw new Error('ATTENDANCE_CLOSE_OBSOLETE');
       await client.query(`update attendance_days set status='INCOMPLETE',operational_state='OUTSIDE',closed_at=$2,revision=revision+1,updated_at=$3 where id=$1`,[day.id,day.cutoff_at,event.payload.recordedAt]);
+      await syncReminders(client,day.id);
       await client.query(`insert into attendance_event_refs(event_id,attendance_day_id,movement_id,event_kind,effective_at,recorded_at)values($1,$2,null,'AUTO_CLOSE',$3,$4)`,[event.payload.eventId,day.id,day.cutoff_at,event.payload.recordedAt]);
       await client.query(`update jobs set state='COMPLETED',completed_at=now(),lease_until=null,updated_at=now(),last_error=null where id=$1`,[job.id]);
     });return true;

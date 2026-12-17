@@ -1,18 +1,54 @@
+> [Fase 11 · horarios, límite semanal y comida](COMIDAS.md) amplía los movimientos de fase 10.
+
+> **Fase 10 vigente.** El registro ordinario pasa a la [API web personal](CHECADO_WEB.md).
+> Sustituye las referencias anteriores al canal de WhatsApp, sus credenciales,
+> tareas y vinculación telefónica obligatoria. Los registros firmados se conservan.
+
 # Incorporación al equipo frontend
+
+## Fecha de contratación y número de seguridad social
+
+ADMIN puede usar estos campos opcionales en POST /api/employees y
+PATCH /api/employees/{id}. Ejemplo ficticio de alta:
+
+```json
+{
+  "employeeNumber": "EMP-005",
+  "fullName": "Ana Pérez",
+  "hireDate": "2022-08-15",
+  "socialSecurityNumber": "01234567890"
+}
+```
+
+En edición, omitir conserva el dato y enviar null lo elimina. Usar una fecha
+local YYYY-MM-DD sin conversión UTC y un campo de texto para los 11 dígitos
+del NSS. El formato inválido devuelve 400 y un duplicado devuelve 409
+EMPLOYEE_NSS_CONFLICT. No se consulta al IMSS.
+
+La fecha aparece en listado y detalle, separada de createdAt. No cambia
+calendarios ni genera ausencias. El NSS se entrega sólo a ADMIN al crear,
+editar o consultar GET /api/employees/{id}. No se envía en listados ni al
+auditor. No guardarlo en logs, analítica o almacenamiento del navegador.
 
 ## Producto y alcance
 
 Checador es una instalación independiente para una empresa pequeña. Administra
 cuentas, trabajadores y configuración histórica; la asistencia ordinaria se
-registra exclusivamente por WhatsApp con ubicación autorizada. La web sirve para
+registra desde la aplicación web con ubicación autorizada. La web sirve para
 administración, consulta, reportes y extracción de evidencia según rol. No es SaaS y
-no incluye nómina, horas extra, QR/NFC, MFA ni checado web.
+no incluye nómina, horas extra, QR/NFC ni MFA. El canal ordinario anterior de
+WhatsApp quedó retirado; sus configuraciones y evidencias históricas se conservan
+para consulta y extracción, pero no se integran nuevos flujos de WhatsApp.
 
 Las fases 0, 1 y 2 y el backend de fases 3 a 8 están implementados. El frontend
-integra cuentas, alta laboral vinculada, cambios de estado y consultas administrativas
-de historial y dashboard, con las limitaciones descritas en sus secciones. Las correcciones, reportes y el resto de la gestión laboral requieren
-integración frontend. La extracción de evidencia de fase 8 ya está disponible en backend; su integración
-en el panel del auditor ya permite solicitar y descargar el ZIP.
+integra cuentas, alta laboral vinculada, cambios de estado, horarios, zonas y
+consultas administrativas de historial y dashboard, con las limitaciones descritas
+en sus secciones. Las correcciones, reportes y el resto de la gestión laboral
+requieren integración frontend. La extracción de evidencia de fase 8 ya está
+disponible en backend; su integración en el panel del auditor ya permite solicitar
+y descargar el ZIP. Las fases 10 a 12 de backend están disponibles como contratos
+y API; su integración visual se enumera como pendiente y no forma parte de este
+documento de implementación.
 Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
 
 ## Roles
@@ -20,8 +56,9 @@ Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
 - `ADMIN`: administra cuentas, trabajadores y configuración; dispone de consultas,
   correcciones y reportes en backend, con integración web parcial.
 - `EMPLOYEE`: consulta estado actual, movimientos del día e historial propio desde
-  las vistas web integradas; la presentación en zona horaria de instalación sigue
-  pendiente del contrato. No registra asistencia desde la web.
+  las vistas web integradas y registra asistencia desde la web con ubicación,
+  cuando tiene cuenta vinculada y contraseña definitiva. La presentación en zona
+  horaria de instalación sigue pendiente del contrato.
 - `AUDITOR`: dispone de consultas laborales, asistencia y reportes en backend;
   dispone además de la API exclusiva de evidencia de fase 8, conectada a su panel web mediante descarga ZIP. No modifica datos.
 
@@ -185,7 +222,10 @@ La fase 4 backend agrega `GET /api/attendance/state`,
 `GET /api/attendance/days/:id/movements`. ADMIN y AUDITOR consultan cualquier
 trabajador; EMPLOYEE queda restringido por el servidor a su trabajador vinculado y
 pierde este acceso al quedar INACTIVE. Un trabajador SUSPENDED conserva consulta de
-historial. No existe endpoint web para registrar movimientos.
+historial. La fase 10 añade `GET /api/attendance/me/state` y
+`POST /api/attendance/me/movements`: EMPLOYEE registra desde la web los cuatro
+movimientos con ubicación, CSRF e idempotencia; no se debe reutilizar el flujo
+anterior de WhatsApp.
 
 Los contratos `attendance.ts` distinguen movimientos (`CHECK_IN`, `TEMPORARY_EXIT`,
 `TEMPORARY_RETURN`, `CHECK_OUT`), estado operativo (`OUTSIDE`, `WORKING`,
@@ -195,13 +235,12 @@ sustituye el estado laboral ni `user.enabled`. La consulta de estado devuelve
 agregar botones web de checado. `/days` pagina jornadas, no movimientos: admite
 `employeeId`, `from`, `to` y `status`; el detalle devuelve los movimientos del día.
 
-La fase 5 backend implementa `GET/POST /api/webhooks/whatsapp`, conversación
-persistente, inbox/outbox y proveedor fake/Meta. El webhook verifica token/firma y
-no es una API de sesión para React. El proveedor fake permite pruebas sin llamadas
-externas; no existe endpoint público de simulación. Consultar README, sección
-«Probar con el proveedor fake», para las pruebas aisladas con base `_test`; no son
-un seed para poblar la aplicación. La conexión real con Meta requiere validación
-operativa y configuración del backend; nunca exponer sus secretos en `VITE_*`.
+La fase 5 de WhatsApp quedó retirada por backend. No se deben crear nuevas
+pantallas, llamadas al webhook, configuración de Meta ni fixtures de proveedor.
+Las conversaciones, inbox/outbox, suscripciones y credenciales se eliminan en la
+migración de retirada; la evidencia histórica y la configuración de sólo lectura
+se conservan para historial y extracción. El registro nuevo usa exclusivamente la
+API web personal.
 
 La fase 6 backend agrega `GET /api/attendance/history`,
 `GET /api/attendance/history/:employeeId/:workDate` y las mutaciones ADMIN
@@ -235,6 +274,11 @@ Una categoría `WORKDAY_NO_RECORD` no significa ausencia injustificada.
 porcentajes desconocidos llegan como `null`; el frontend no debe sustituirlos por
 cero. Las proporciones incluyen `numerator` y `denominator`. Los archivos de fase 7
 son reportes administrativos, no paquetes formales de evidencia de fase 8.
+
+La fase 10 añade el checado web personal; la fase 11 añade horarios de comida y
+límite ordinario semanal; la fase 12 añade suscripciones y recordatorios Web Push.
+El backend ya expone estos contratos, pero su integración visual continúa pendiente
+y no debe confundirse con funcionalidad frontend implementada.
 
 ## Funcionalidad web implementada
 
@@ -331,7 +375,10 @@ ADMIN/AUDITOR, no EMPLOYEE puro.
 | Historia/configuración laboral | `GET /api/employees/:id/status`, `GET /api/employees/:id/configurations` | Consulta histórica; el cambio de estado actual ya existe en el modal. |
 | Catálogos y versiones | `/api/schedules`, `/api/zones`, `/:id/versions`, `/:id/deactivate` | Horarios integrado en Configuración provisional; gestión de zonas pendiente. |
 | Asignaciones | `POST/DELETE /api/employees/:id/schedule`, `GET /:id/schedule/history`, `POST /:id/zones`, `DELETE /:id/zones/:zoneId`, `GET /:id/zones/history` bajo `/api/employees` | Asignación y consulta histórica por trabajador. |
-| Configuración | `GET /api/settings/{current,history,programmed}`, `POST /api/settings/{initialize,workforce,whatsapp}` | Tolerancias, corte y tiempos de conversación/recepción; no incluye credenciales Meta ni diagnóstico de colas. |
+| Configuración | `GET /api/settings/{current,history,programmed}`, `POST /api/settings/{initialize,workforce}` | Tolerancias, corte, límite semanal, comida y recordatorios Web Push; no incluye opciones retiradas de WhatsApp. |
+| Checado web personal | `GET /api/attendance/me/state`, `POST /api/attendance/me/movements` | Pantalla de estado y botones con ubicación, CSRF, idempotencia y errores claros. |
+| Horarios de comida | `POST /api/schedules/preview`, contratos de comida y movimientos `MEAL_START`/`MEAL_END` | Configuración, resumen semanal, estado ON_MEAL, historial y avisos; no inferir comida desde motivos libres. |
+| Web Push | `/api/push/config`, `/api/push/subscriptions`, `/api/push/subscriptions/:id/test` | Permiso, suscripción, dispositivos, revocación, service worker y recepción de recordatorios. |
 | Intervenciones administrativas | `POST /api/attendance/interventions/{justify,complete,correct,invalidate}` | Editor ADMIN, motivo, `expectedRevision` y recuperación de conflictos 409. |
 | Comparación original/efectiva | `GET /api/attendance/history/:employeeId/:workDate` | Comparación exhaustiva e historial de intervenciones; la representación efectiva ya está integrada. EMPLOYEE sólo consulta lo propio. |
 | Reportes y análisis adicionales | `GET /api/analytics/reports/:type`, `GET /api/analytics/reports/:type/export`, calendario y estadísticas | Módulo provisional `/admin/reports` para ADMIN; calendario y estadísticas siguen integrados sólo donde ya existían. No sustituir la extracción de evidencia. |
@@ -367,11 +414,12 @@ implementar otro endpoint de reportes para habilitarla.
 - **Columnas:** Plataforma representa procedencia, no dispositivo; este último no
   está expuesto. Nombres históricos tampoco se proporcionan. Cuentas sin perfil
   no tienen employeeNumber; conservar guion, sin inventar consecutivos.
-- **WhatsApp:** existen webhook y workers, pero no API administrativa de diagnóstico
-  ni simulador público. Settings sólo cubre tiempos configurables.
-- **Comida:** faltan campos y reglas de horario/duración, consulta propia de horario
-  vigente y recordatorios. Ver sección específica; no inferir comida de motivos
-  libres ni activar avisos ficticios.
+- **Canal anterior:** WhatsApp, Meta, webhook, workers y configuración de conversación
+  son obsoletos para nuevos flujos. No reintroducirlos en la interfaz; sólo tratar
+  la procedencia histórica cuando la API la devuelva.
+- **Asistencia web, comida y Push:** el backend ya dispone de rutas y contratos;
+  lo pendiente es integrar las pantallas y el service worker, validar permisos,
+  estados, ubicación, límites y errores con fixtures y pruebas coordinadas.
 
 ### 3. Pendientes de diseño o confirmación del equipo
 
@@ -391,14 +439,18 @@ implementar otro endpoint de reportes para habilitarla.
   descripción del usuario. Persisten la validación pendiente de guía `93:56` y del
   recordatorio `170:521`, sin convertir propuestas en requisitos aprobados.
 
-### 4. Pruebas funcionales pendientes y preparación del proveedor fake
+### 4. Pruebas funcionales pendientes y nota sobre el proveedor retirado
 
-El fake implementa el mismo webhook normalizado y conserva mensajes salientes en
+El proveedor fake de WhatsApp implementaba el webhook normalizado y conservaba mensajes salientes en
 memoria (`FakeWhatsAppProvider.getSentMessages()`); no entrega mensajes a WhatsApp
 real ni proporciona una pantalla/bandeja HTTP para inspeccionarlos. Activarlo no
 puebla automáticamente las pantallas.
 
-Preparación acordada con backend, sin ejecutarla como parte de este análisis:
+Esta receta queda archivada como referencia histórica y no es una preparación para
+el flujo actual. Las pruebas nuevas deben usar la API web, un trabajador vinculado,
+ubicación controlada y las configuraciones de comida y Push correspondientes.
+
+Preparación histórica, no ejecutada como parte de este análisis:
 1. Usar una base local dedicada a pruebas, con migraciones compatibles, instalación
    criptográfica/clave válida, zona IANA y settings inicializados. Generar asistencia
    real **sí escribe** movimientos, eventos, inbox/outbox y jobs en esa base; aislarla
@@ -872,54 +924,27 @@ Queda pendiente confirmar los estados hover/pressed, variantes con degradado,
 bordes y disabled contra el nodo. No se añadieron degradados ni colores nuevos por
 suposición. La corrección elimina el hover verde sin cambiar lógica ni endpoints.
 
-### Recordatorio de comida del trabajador — análisis pendiente de diseño y contrato
+### Horarios de comida, asistencia web y Web Push — integración pendiente
 
-Solicitud visual: Figma `170:521`, guía de botones `93:56`. El MCP devolvió el
-límite de llamadas del plan al intentar obtener el nuevo nodo. No se pudieron
-verificar textos, iconos, dimensiones, ubicación, interacciones ni estados de ese
-componente. No se implementó un sustituto visual supuesto ni se montó un
-recordatorio en las vistas funcionales. Para preparar el componente fiel al diseño
-se necesita acceso al nodo o una exportación del diseño con sus especificaciones.
+El backend ya define estos módulos en [Checado web](CHECADO_WEB.md),
+[Comidas](COMIDAS.md) y [Web Push](PUSH.md). El frontend todavía debe integrar la
+pantalla personal, los botones de registro con ubicación, el estado `ON_MEAL`, la
+configuración y vista previa de horarios, los resúmenes de límite semanal, el
+historial de comida y el service worker de notificaciones. Esta sección reemplaza
+el análisis anterior que describía estos contratos como inexistentes.
 
-Soporte actual comprobado:
-- `packages/contracts/src/schedules.ts`, `scheduleDaySchema`: siete días semanales,
-  indicador laboral/descanso y un intervalo startTime/endTime. Descanso significa
-  día no laboral; no hay franja ni duración de comida dentro de la jornada.
-- `packages/contracts/src/settings.ts`: tolerancias de entrada/salida, gracia de
-  corte y tiempos de conversación/recepción WhatsApp. Ninguno configura comida.
-- `apps/backend/src/modules/schedules/schedule-routes.ts` y
-  `apps/backend/src/modules/employees/employee-routes.ts`: consultas de horario y
-  asignación/configuración autorizadas a ADMIN/AUDITOR, no EMPLOYEE puro. El
-  detalle de una jornada propia permite consultar scheduledStartAt/scheduledEndAt
-  de esa jornada; no sustituye una consulta del horario vigente antes de iniciarla
-  ni aporta información de comida o zona IANA de instalación.
-- `docs/REQUIREMENTS.md`, RF-04: TEMPORARY_EXIT/TEMPORARY_RETURN son movimientos
-  genéricos; salida temporal con motivo libre obligatorio, sin límite de cantidad
-  ni duración. No hay categoría estructurada de comida. No interpretar el texto
-  del motivo para clasificarla ni equiparar todo ON_PERMISSION con comida.
-- WhatsApp dispone de conversación, inbox/outbox y mensajes de confirmación/error;
-  los jobs incluyen cierre automático y reactivación laboral. No existe un contrato
-  de recordatorios de comida, notificación web ni reglas de mostrar/ocultar este
-  aviso. La infraestructura de mensajería no implica una función aprobada de aviso.
+La comida no se deduce del motivo de una salida temporal: se registra con
+`MEAL_START` y `MEAL_END`, una vez por jornada, con ubicación y los mismos controles
+de CSRF e idempotencia del checado web. Las duraciones son informativas y no son
+nómina. El límite semanal ordinario excluye la comida y las reducciones
+incompatibles deben mostrarse con el error estable del contrato.
 
-Pendientes a coordinar con producto y backend, sin convertirlos en reglas aprobadas:
-1. Definir si comida es franja fija, duración, ambas u otra política; su asignación
-   y vigencia, incluidos días sin horario y cambios de turno.
-2. Exponer consulta propia autorizada del horario/configuración aplicable, fecha
-   laboral y zona horaria de instalación, sin recurrir a catálogos administrativos.
-3. Acordar condiciones explícitas de aparición, expiración, repetición y eventual
-   descarte; comportamiento fuera de jornada, en permiso, suspendido/inactivo y
-   con cambios administrativos. Si hay acciones visuales, definir su persistencia.
-4. Definir si existe una relación estructurada con salidas/regresos y cómo se
-   identifica, sin clasificar motivos libres ni imponer límites nuevos a RF-04.
-5. Acordar contratos públicos, permisos, errores y origen temporal para que el
-   frontend presente datos y condiciones reales, sin temporizadores de negocio
-   inventados. Confirmar si se requiere sólo aviso en pantalla o notificación por
-   otro canal; no ampliar el alcance automáticamente.
-
-El componente deberá permanecer sin activar hasta contar con diseño verificable y
-condiciones reales. No tendrá horarios de ejemplo en producción ni generará
-movimientos; el registro ordinario continuará exclusivamente mediante WhatsApp.
+Web Push está desactivado por defecto. La integración pendiente debe solicitar
+permiso sólo tras una acción del usuario, registrar y revocar suscripciones propias,
+respetar la cookie de navegador y procesar mensajes expirados mediante service
+worker. Si el navegador no es compatible o no concede permiso, la asistencia web
+debe seguir funcionando. No inventar temporizadores, avisos ni movimientos fuera
+de los contratos publicados.
 
 ### Ampliación de edición ADMIN — cuenta e información laboral
 
@@ -972,7 +997,12 @@ certifica una revisión visual de navegador/Figma. Vite advierte tamaño del bun
 y anotaciones de Zod, sin impedir la compilación.
 
 
-### Registro de usuario — teléfono WhatsApp opcional
+### Registro de usuario — referencia histórica del teléfono
+
+El teléfono WhatsApp dejó de ser requisito y el flujo de registro telefónico quedó
+obsoleto al retirar ese canal. Este apartado conserva la descripción del flujo
+anterior sólo para interpretar datos históricos; no debe implementarse ni volver a
+mostrarse en el alta actual. La cuenta EMPLOYEE se vincula ahora para el checado web.
 
 `CreateUserModal.tsx` mantiene `roles.includes('EMPLOYEE')` para mostrar número de
 empleado y, debajo, Teléfono de WhatsApp en EMPLOYEE y ADMIN+EMPLOYEE. ADMIN/AUDITOR
@@ -1217,7 +1247,7 @@ Pendiente: diseño definitivo de correcciones, edición de múltiples movimiento
 COMPLETE, soporte visual específico para todos los conflictos de negocio y una
 interfaz para navegar el historial completo de intervenciones. Esta integración
 corresponde exclusivamente al backend disponible hasta la fase 8; no implementa
-los nuevos botones PWA ni elimina el flujo de WhatsApp.
+los nuevos botones de asistencia web ni elimina el flujo de asistencia web.
 
 ### Reportes administrativos — integración provisional
 
@@ -1422,7 +1452,12 @@ Para el porcentaje de integración se cuentan únicamente capacidades del backen
 
 Persisten limitaciones del backend, como la ausencia de una consulta global de actividad reciente, la imposibilidad de volver a descargar paquetes de evidencia ya generados y la falta de zona horaria autorizada en los contratos del trabajador. No quedan conexiones adicionales que puedan completarse exclusivamente desde frontend sin un endpoint o contrato adicional. Los apartados de estadísticas adicionales, historial de zonas, historial laboral, configuración, reportes y extracciones conservan una distribución provisional pendiente de la propuesta definitiva de Figma.
 
-Quedan pendientes pruebas funcionales con datos reales: cambios de zona horaria, versiones futuras y desactivadas, historial del trabajador con jornadas y movimientos, series con varios días, errores de permisos/sesión, paginación y actualización posterior a correcciones. La PWA, el registro mediante botones, geolocalización y horario de comida constituyen una etapa independiente y no se consideran parte del cierre de fase 8. Las integraciones existentes de WhatsApp se conservan hasta que el backend defina su sustitución.
+Quedan pendientes pruebas funcionales con datos reales: cambios de zona horaria,
+versiones futuras y desactivadas, historial del trabajador con jornadas y
+movimientos, series con varios días, errores de permisos/sesión, paginación y
+actualización posterior a correcciones. También deben probarse la asistencia web,
+geolocalización, comida, límites semanales y Web Push. WhatsApp sólo se conserva
+como procedencia histórica y no como integración futura.
 
 ### Convenciones de alertas, confirmaciones y estados especiales
 
@@ -1489,3 +1524,6 @@ programados se muestran de forma compacta con fechas `dd/mm/aaaa`, y el
 historial se conserva en un modal de sólo lectura abierto mediante **Ver
 historial**. Los botones de los formularios mantienen dimensiones compactas y
 alineación a la derecha; toda esta distribución sigue siendo provisional.
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

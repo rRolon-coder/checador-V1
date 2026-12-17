@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "one_meal_action" ON "attendance_movements" USING btree ("attendance_day_id","movement_type") WHERE movement_type not in ('CHECK_IN','CHECK_OUT','TEMPORARY_EXIT','TEMPORARY_RETURN');

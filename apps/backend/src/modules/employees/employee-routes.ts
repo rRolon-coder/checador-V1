@@ -14,7 +14,7 @@ export function createEmployeeRouter(users:UserService,employees:EmployeeService
   const router=Router();router.use(requireAuthentication(users));
   router.get('/',requireRoles('ADMIN','AUDITOR'),async(req,res)=>res.json(employeeListResponseSchema.parse(await employees.list(employeeListQuerySchema.parse(req.query)))));
   router.post('/',requireRoles('ADMIN'),requireCsrf,async(req,res)=>res.status(201).json(employeeDetailSchema.parse(await employees.create(req.authUser!.id,createEmployeeRequestSchema.parse(req.body)))));
-  router.get('/:id',requireRoles('ADMIN','AUDITOR'),async(req,res)=>res.json(employeeDetailSchema.parse(await employees.get(idSchema.parse(req.params.id)))));
+  router.get('/:id',requireRoles('ADMIN','AUDITOR'),async(req,res)=>res.json(employeeDetailSchema.parse(await employees.get(idSchema.parse(req.params.id), req.authUser!.roles.includes('ADMIN')))));
   router.patch('/:id',requireRoles('ADMIN'),requireCsrf,async(req,res)=>res.json(employeeDetailSchema.parse(await employees.update(req.authUser!.id,idSchema.parse(req.params.id),updateEmployeeRequestSchema.parse(req.body)))));
   router.put('/:id/account',requireRoles('ADMIN'),requireCsrf,async(req,res)=>{const input=linkEmployeeAccountRequestSchema.parse(req.body);res.json(employeeDetailSchema.parse(await employees.linkAccount(req.authUser!.id,idSchema.parse(req.params.id),input.userId)))});
   router.get('/:id/status',requireRoles('ADMIN','AUDITOR'),async(req,res)=>res.json(employeeStatusHistoryResponseSchema.parse(await employees.getStatusHistory(idSchema.parse(req.params.id)))));

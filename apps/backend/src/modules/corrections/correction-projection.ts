@@ -81,7 +81,7 @@ export function validateProjection(projection:AttendanceEffectiveDay,timezone:st
     projection.status=null;return;
   }
   projection.disposition='ATTENDANCE';
-  let state:'OUTSIDE'|'WORKING'|'ON_PERMISSION'='OUTSIDE';let previous='';
+  let state:'OUTSIDE'|'WORKING'|'ON_PERMISSION'|'ON_MEAL'='OUTSIDE';let previous='';
   for(const movement of included){
     const localDate=Temporal.Instant.from(movement.effectiveAt).toZonedDateTimeISO(timezone).toPlainDate().toString();
     if(localDate!==projection.workDate)throw new ApiError(409,'ATTENDANCE_EFFECTIVE_DATE_CONFLICT','Todos los movimientos efectivos deben pertenecer al día laboral reconocido.');

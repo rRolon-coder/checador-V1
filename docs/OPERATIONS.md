@@ -1,3 +1,7 @@
+> **Fase 10 vigente.** El registro ordinario pasa a la [API web personal](CHECADO_WEB.md).
+> Sustituye las referencias anteriores al canal de WhatsApp, sus credenciales,
+> tareas y vinculación telefónica obligatoria. Los registros firmados se conservan.
+
 # Operación del servidor
 
 Usar la función dc de [instalación](DEPLOYMENT.md). Mantener logs con acceso restringido. Docker limita cada servicio a cinco archivos de 10 MB. No habilitar trazas de cuerpos, consultas HTTP, credenciales ni mensajes.
@@ -7,8 +11,8 @@ dc ps
 dc logs --since 30m --tail 100 backend postgres caddy
 dc exec -T backend node -e "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>r.json()).then(console.log)"
 dc exec -T postgres psql -U postgres -d checador <<'SQL'
-select state, count(*) from whatsapp_inbox group by state;
-select state, count(*) from whatsapp_outbox group by state;
+
+
 select kind,state,count(*),min(run_at) from jobs group by kind,state;
 select count(*) from checkpoints;
 select status,count(*),max(created_at) from audit_exports group by status;
@@ -16,7 +20,7 @@ select installation_id,last_sequence,last_hash from chain_head;
 SQL
 ```
 
-Usar /api/health/live para aislar problemas del proceso. Ante readiness fallida revisar PostgreSQL, permisos del PEM y clave activa. No regenerar la identidad. Revisar atrasos, leases y códigos de Meta antes de intervenir colas. Los workers recuperan pendientes de PostgreSQL. Para detener, usar dc stop backend. SIGTERM deja de admitir trabajo y espera operaciones activas hasta 45 segundos. Docker concede 55 segundos.
+Usar /api/health/live para aislar problemas del proceso. Ante readiness fallida revisar PostgreSQL, permisos del PEM y clave activa. No regenerar la identidad. Los workers recuperan pendientes de PostgreSQL. Para detener, usar dc stop backend. SIGTERM deja de admitir trabajo y espera operaciones activas hasta 45 segundos. Docker concede 55 segundos.
 
 ## Respaldo
 
@@ -51,4 +55,9 @@ Sustituir ARCHIVO y CONTENEDOR por los nombres registrados. Cada restauración c
 
 Detener el backend, respaldar y generar otro par en rutas nuevas con el procedimiento inicial. Actualizar KEY_FILE, conservar la clave anterior cifrada y ejecutar `dc run --rm tools node dist/cli/rotate-signing-key.js --private-key-path /run/signing.pem --reason "Rotación programada"`. Verificar el identificador, recrear backend y comprobar readiness. No volver a firmar eventos. Si falla, consultar el estado de la clave activa antes de continuar.
 
-Para PostgreSQL, cambiar las contraseñas interactivamente con `dc exec postgres psql -U postgres -d checador` y `\password checador_http` o `\password postgres`. Cambiar el archivo por sí solo no modifica roles existentes. Para Meta coordinar la renovación del token, secreto y challenge con su consola. Una nueva SESSION_SECRET invalida cookies anteriores. Actualizar el archivo protegido, recrear contenedores afectados, comprobar salud, retirar credenciales anteriores y renovar el respaldo de identidad.
+Para PostgreSQL, cambiar las contraseñas interactivamente con `dc exec postgres psql -U postgres -d checador` y `\password checador_http` o `\password postgres`. Cambiar el archivo por sí solo no modifica roles existentes. Una nueva SESSION_SECRET invalida cookies anteriores. Actualizar el archivo protegido, recrear contenedores afectados, comprobar salud, retirar credenciales anteriores y renovar el respaldo de identidad.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

@@ -1,3 +1,4 @@
+import {assertStart,calculateMeal,mealWindow} from '../attendance/meal.js';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -23,8 +24,8 @@ import { applyProjectionOperation, originalProjection, type ProjectionOperation 
 
 type InterventionRequest=JustifyAttendanceRequest|CompleteAttendanceRequest|CorrectAttendanceRequest|InvalidateAttendanceRequest;
 type Action='JUSTIFY'|'COMPLETE'|'CORRECT'|'INVALIDATE';
-interface DayRow extends QueryResultRow{id:string;employee_id:string;work_date:string|Date;zone_id:string;scheduled_start_at:Date;scheduled_end_at:Date;cutoff_at:Date;status:'OPEN'|'COMPLETED'|'INCOMPLETE';operational_state:'OUTSIDE'|'WORKING'|'ON_PERMISSION';opened_at:Date;closed_at:Date|null;}
-interface MovementRow extends QueryResultRow{id:string;attendance_day_id:string;movement_type:'CHECK_IN'|'TEMPORARY_EXIT'|'TEMPORARY_RETURN'|'CHECK_OUT';effective_at:Date;received_at:Date;recorded_at:Date;reason:string|null;latitude:string;longitude:string;distance_meters:string;zone_id:string;zone_version_id:string;classification:'ON_TIME'|'LATE'|'EARLY'|'AFTER_SCHEDULE'|null;}
+interface DayRow extends QueryResultRow{id:string;employee_id:string;work_date:string|Date;zone_id:string;scheduled_start_at:Date;scheduled_end_at:Date;cutoff_at:Date;status:'OPEN'|'COMPLETED'|'INCOMPLETE';operational_state:'OUTSIDE'|'WORKING'|'ON_PERMISSION'|'ON_MEAL';opened_at:Date;closed_at:Date|null;}
+interface MovementRow extends QueryResultRow{id:string;attendance_day_id:string;movement_type:'CHECK_IN'|'TEMPORARY_EXIT'|'TEMPORARY_RETURN'|'MEAL_START'|'MEAL_END'|'CHECK_OUT';effective_at:Date;received_at:Date;recorded_at:Date;reason:string|null;latitude:string;longitude:string;distance_meters:string;zone_id:string;zone_version_id:string;classification:'ON_TIME'|'LATE'|'EARLY'|'AFTER_SCHEDULE'|null;}
 interface ProjectionRow extends QueryResultRow{revision:number;projection:unknown;}
 interface InterventionRow extends QueryResultRow{id:string;event_id:string;action:Action;scope:'DAY'|'MOVEMENT';employee_id:string;work_date:string|Date;attendance_day_id:string|null;target_movement_id:string|null;reason:string;actor_user_id:string;recorded_at:Date;revision:number;operation_data:Record<string,unknown>;}
 
@@ -60,6 +61,8 @@ export class CorrectionService{
       const current=stored?attendanceEffectiveDaySchema.parse(stored.projection):originalProjection(input.employeeId,input.workDate,original);
       if(current.revision!==input.expectedRevision)throw new ApiError(409,'ATTENDANCE_INTERVENTION_REVISION_CONFLICT','El historial efectivo cambió; vuelve a cargarlo antes de intervenir.');
       const timezone=await getInstallationTimezone(client);const effective=applyProjectionOperation(current,operation,interventionId,input.reason,timezone);
+      const starts=effective.movements.filter(m=>m.includedInEffective&&m.type==='MEAL_START');
+      if(starts.length)assertStart(await mealWindow(client,input.employeeId,input.workDate),Date.parse(starts[0]!.effectiveAt),starts.length>1);
       await client.query(`insert into attendance_interventions(id,event_id,employee_id,attendance_day_id,target_movement_id,action,scope,work_date,reason,operation_data,actor_user_id,recorded_at,revision)values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13)`,[interventionId,event.payload.eventId,input.employeeId,original?.id??null,targetMovementId,action,operation.scope,input.workDate,input.reason,JSON.stringify(data),actorUserId,event.payload.recordedAt,effective.revision]);
       await client.query(`insert into attendance_effective_projections(employee_id,work_date,original_day_id,latest_intervention_id,revision,projection,updated_at)values($1,$2,$3,$4,$5,$6::jsonb,$7) on conflict(employee_id,work_date)do update set original_day_id=excluded.original_day_id,latest_intervention_id=excluded.latest_intervention_id,revision=excluded.revision,projection=excluded.projection,updated_at=excluded.updated_at`,[input.employeeId,input.workDate,original?.id??null,interventionId,effective.revision,JSON.stringify(effective),event.payload.recordedAt]);
       await recordActivity(client,{actorId:actorUserId,action:'ATTENDANCE_INTERVENED',targetRef:`employee:${input.employeeId}:date:${input.workDate}`,metadata:{interventionId,action,scope:operation.scope,revision:effective.revision}});
@@ -71,7 +74,11 @@ export class CorrectionService{
     const original=await this.original(this.pool,employeeId,workDate);const projection=(await this.pool.query<ProjectionRow>('select revision,projection from attendance_effective_projections where employee_id=$1 and work_date=$2',[employeeId,workDate])).rows[0];
     const interventions=(await this.pool.query<InterventionRow>('select * from attendance_interventions where employee_id=$1 and work_date=$2 order by revision',[employeeId,workDate])).rows.map(row=>this.mapIntervention(row));
     if(!original&&!projection&&interventions.length===0)throw new ApiError(404,'ATTENDANCE_HISTORY_NOT_FOUND','No existe historial para el trabajador y fecha.');
-    return attendanceHistoryDetailSchema.parse({original,effective:projection?attendanceEffectiveDaySchema.parse(projection.projection):originalProjection(employeeId,workDate,original),interventions});
+    const w=await mealWindow(this.pool,employeeId,workDate);
+    const effective=projection?attendanceEffectiveDaySchema.parse(projection.projection):originalProjection(employeeId,workDate,original);
+    if(original)original.meal=calculateMeal(w,original.movements,original.status!=='OPEN');
+    if(effective.status)effective.meal=calculateMeal(w,effective.movements,effective.status!=='OPEN');
+    return attendanceHistoryDetailSchema.parse({original,effective,interventions});
   }
 
   async list(query:AttendanceHistoryQuery,forcedEmployeeId?:string){
@@ -80,7 +87,7 @@ export class CorrectionService{
     const base=`with keys as(select employee_id,work_date from attendance_days union select employee_id,work_date from attendance_effective_projections) select k.employee_id,k.work_date,d.id original_day_id,d.status original_status,p.revision,p.projection from keys k left join attendance_days d using(employee_id,work_date) left join attendance_effective_projections p using(employee_id,work_date) where ${where}`;
     const count=(await this.pool.query<{total:string}>(`select count(*)::text total from(${base})q`,values)).rows[0]?.total??'0';values.push(query.pageSize,(query.page-1)*query.pageSize);
     const rows=await this.pool.query<{employee_id:string;work_date:string|Date;original_day_id:string|null;original_status:'OPEN'|'COMPLETED'|'INCOMPLETE'|null;revision:number|null;projection:unknown}>(`${base} order by k.work_date desc limit $${values.length-1} offset $${values.length}`,values);
-    const items=rows.rows.map(row=>{const effective=row.projection?attendanceEffectiveDaySchema.parse(row.projection):null;return{employeeId:row.employee_id,workDate:localDate(row.work_date),originalDayId:row.original_day_id,disposition:effective?.disposition??'ATTENDANCE',status:effective?.status??row.original_status,revision:effective?.revision??0,hasInterventions:(row.revision??0)>0};});
+    const items=await Promise.all(rows.rows.map(async row=>{const detail=await this.detail(row.employee_id,localDate(row.work_date));const effective=row.projection?attendanceEffectiveDaySchema.parse(row.projection):null;return{originalMeal:detail.original?.meal??null,effectiveMeal:detail.effective?.meal??null,employeeId:row.employee_id,workDate:localDate(row.work_date),originalDayId:row.original_day_id,disposition:effective?.disposition??'ATTENDANCE',status:effective?.status??row.original_status,revision:effective?.revision??0,hasInterventions:(row.revision??0)>0};}));
     return attendanceHistoryListResponseSchema.parse({items,page:query.page,pageSize:query.pageSize,total:Number(count)});
   }
 }

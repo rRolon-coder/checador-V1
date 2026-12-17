@@ -25,23 +25,26 @@ import type { IntegrityEventService } from '../integrity/event-service.js';
 import { formatLocalDate,getInstallationTimezone, isPgError, prepareHistoricalVersion } from '../phase3/historical.js';
 
 interface EmployeeRow extends QueryResultRow {
+  hire_date: string | null; social_security_number?: string | null;
   id: string; employee_number: string; full_name: string; user_id: string | null;
   status: EmployeeStatus; phone_e164: string | null; created_at: Date; updated_at: Date;
 }
 interface SnapshotRow extends QueryResultRow { id:string;employeeId:string;previousStatus?:EmployeeStatus|null;status?:EmployeeStatus;reason?:string|null;phoneE164?:string;action?:string;effectiveFrom?:Date;suspensionEndDate?:string|Date|null;recordedAt?:Date;actorId?:string|null;contentHash:string;scheduleId?:string|null; }
 interface AuthorizedZoneRow extends QueryResultRow { assignment_id:string;assignment_hash:string;zone_id:string;version_id:string;name:string;latitude:string;longitude:string;radius_meters:string; }
 
-const employeeSelect = `
-  select e.id, e.employee_number, e.full_name, e.user_id, e.created_at, e.updated_at,
+function employeeSelect(includeNss = false) {
+  return `
+  select e.id, to_char(e.hire_date, 'YYYY-MM-DD') as hire_date, ${includeNss ? 'e.social_security_number,' : ''} e.employee_number, e.full_name, e.user_id, e.created_at, e.updated_at,
     coalesce((select es.status::text from employee_status_versions es
       where es.employee_id=e.id and es.effective_from <= now()
       order by es.effective_from desc, es.recorded_at desc, es.id desc limit 1), 'ACTIVE') as status,
     (select ap.phone_e164 from active_phone_bindings ap where ap.employee_id=e.id) as phone_e164
   from employees e`;
+}
 
 function mapEmployee(row: EmployeeRow): EmployeeSummary {
   return employeeSummarySchema.parse({
-    id: row.id, employeeNumber: row.employee_number, fullName: row.full_name,
+    id: row.id, hireDate: row.hire_date, employeeNumber: row.employee_number, fullName: row.full_name,
     userId: row.user_id, status: row.status, phoneE164: row.phone_e164,
     createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(),
   });
@@ -57,9 +60,19 @@ export function normalizeEmployeePhone(rawPhone:string):string{
   return parsed.number;
 }
 
-async function findEmployee(database: Pool | PoolClient, employeeId: string, lock = false): Promise<EmployeeRow | null> {
-  const result = await database.query<EmployeeRow>(`${employeeSelect} where e.id=$1 ${lock ? 'for update of e' : ''}`, [employeeId]);
+async function findEmployee(database: Pool | PoolClient, employeeId: string, lock = false, includeNss = false): Promise<EmployeeRow | null> {
+  const result = await database.query<EmployeeRow>(`${employeeSelect(includeNss)} where e.id=$1 ${lock ? 'for update of e' : ''}`, [employeeId]);
   return result.rows[0] ?? null;
+}
+
+function employeeWriteError(error: unknown) {
+  if (isPgError(error, '23505')) {
+    if (error instanceof Error && 'constraint' in error && error.constraint === 'employees_nss_unique') {
+      return new ApiError(409, 'EMPLOYEE_NSS_CONFLICT', 'El NSS ya está registrado.');
+    }
+    return new ApiError(409, 'EMPLOYEE_CONFLICT', 'El número de trabajador o la cuenta ya están vinculados.');
+  }
+  return error;
 }
 
 export class EmployeeService {
@@ -79,12 +92,12 @@ export class EmployeeService {
     const where = conditions.length === 0 ? '' : `where ${conditions.join(' and ')}`;
     const count = await this.pool.query<{ total: string }>(`select count(*)::text total from employees e ${where}`, values);
     values.push(query.pageSize, (query.page - 1) * query.pageSize);
-    const rows = await this.pool.query<EmployeeRow>(`${employeeSelect} ${where} order by e.employee_number limit $${values.length - 1} offset $${values.length}`, values);
+    const rows = await this.pool.query<EmployeeRow>(`${employeeSelect()} ${where} order by e.employee_number limit $${values.length - 1} offset $${values.length}`, values);
     return { items: rows.rows.map(mapEmployee), page: query.page, pageSize: query.pageSize, total: Number(count.rows[0]?.total ?? 0) };
   }
 
-  async get(employeeId: string): Promise<EmployeeDetail> {
-    const row = await findEmployee(this.pool, employeeId);
+  async get(employeeId: string, includeNss = false): Promise<EmployeeDetail> {
+    const row = await findEmployee(this.pool, employeeId, false, includeNss);
     if (!row) throw new ApiError(404, 'EMPLOYEE_NOT_FOUND', 'El trabajador no existe.');
     const schedule = await this.pool.query<{ schedule_id: string; version_id: string; name: string }>(`
       with assignment as (
@@ -94,7 +107,7 @@ export class EmployeeService {
       join lateral (select * from schedule_versions where schedule_id=a.schedule_id and enabled and effective_from_date <= (now() at time zone (select timezone from installation limit 1))::date order by effective_from_date desc, version desc limit 1) sv on true
       where a.action='ASSIGN'`, [employeeId]);
     const zones = await this.getAuthorizedZones(employeeId, new Date());
-    return employeeDetailSchema.parse({ ...mapEmployee(row), currentSchedule: schedule.rows[0] ? { scheduleId: schedule.rows[0].schedule_id, versionId: schedule.rows[0].version_id, name: schedule.rows[0].name } : null, authorizedZones: zones.map((zone) => ({ zoneId: zone.zoneId, versionId: zone.versionId, name: zone.name })) });
+    return employeeDetailSchema.parse({ ...mapEmployee(row), ...(includeNss ? { socialSecurityNumber: row.social_security_number } : {}), currentSchedule: schedule.rows[0] ? { scheduleId: schedule.rows[0].schedule_id, versionId: schedule.rows[0].version_id, name: schedule.rows[0].name } : null, authorizedZones: zones.map((zone) => ({ zoneId: zone.zoneId, versionId: zone.versionId, name: zone.name })) });
   }
 
   async create(actorId: string, input: CreateEmployeeRequest): Promise<EmployeeDetail> {
@@ -111,27 +124,32 @@ export class EmployeeService {
         data: { employeeNumber: input.employeeNumber },
       }, async (client, event) => {
         if (input.userId) await this.assertLinkableAccount(client, input.userId);
-        await client.query(`insert into employees (id,user_id,employee_number,full_name) values ($1,$2,$3,$4)`, [employeeId, input.userId ?? null, input.employeeNumber, input.fullName]);
+        await client.query(`insert into employees (id,user_id,employee_number,full_name,hire_date,social_security_number) values ($1,$2,$3,$4,$5,$6)`,
+          [employeeId, input.userId ?? null, input.employeeNumber, input.fullName, input.hireDate ?? null, input.socialSecurityNumber ?? null]);
         await client.query(`insert into employee_status_versions
           (id,employee_id,previous_status,status,reason,effective_from,suspension_end_date,recorded_at,actor_id,content,canonical_content,content_hash,event_id)
           values ($1,$2,null,'ACTIVE',null,$3,null,$4,$5,$6::jsonb,$7,$8,$9)`,
           [statusId, employeeId, effectiveFrom, event.payload.recordedAt, actorId, JSON.stringify(version.content), version.canonicalContent, version.contentHash, event.payload.eventId]);
         await recordActivity(client, { actorId, action: 'EMPLOYEE_CREATED', targetRef: employeeId, metadata: { employeeNumber: input.employeeNumber } });
       });
-      return await this.get(employeeId);
+      return await this.get(employeeId, true);
     } catch (error) {
-      if (isPgError(error, '23505')) throw new ApiError(409, 'EMPLOYEE_CONFLICT', 'El número de trabajador o la cuenta ya están vinculados.');
-      throw error;
+      throw employeeWriteError(error);
     }
   }
 
   async update(actorId: string, employeeId: string, input: UpdateEmployeeRequest): Promise<EmployeeDetail> {
     await this.integrity.append({ eventType: 'EMPLOYEE_UPDATED', employeeId, actor: { type: 'USER', userId: actorId }, source: 'ADMIN', references: [{ type: 'EMPLOYEE', id: employeeId, hash: null }], data: { fields: Object.keys(input) } }, async (client) => {
       if (!(await findEmployee(client, employeeId, true))) throw new ApiError(404, 'EMPLOYEE_NOT_FOUND', 'El trabajador no existe.');
-      await client.query(`update employees set employee_number=coalesce($2,employee_number), full_name=coalesce($3,full_name), updated_at=now() where id=$1`, [employeeId, input.employeeNumber ?? null, input.fullName ?? null]);
+      await client.query(`update employees set employee_number=coalesce($2,employee_number), full_name=coalesce($3,full_name),
+        hire_date=case when $4 then $5::date else hire_date end,
+        social_security_number=case when $6 then $7::varchar else social_security_number end,
+        updated_at=now() where id=$1`, [employeeId, input.employeeNumber ?? null, input.fullName ?? null,
+        input.hireDate !== undefined, input.hireDate ?? null,
+        input.socialSecurityNumber !== undefined, input.socialSecurityNumber ?? null]);
       await recordActivity(client, { actorId, action: 'EMPLOYEE_UPDATED', targetRef: employeeId, metadata: { fields: Object.keys(input) } });
-    });
-    return this.get(employeeId);
+    }).catch((error: unknown) => { throw employeeWriteError(error); });
+    return this.get(employeeId, true);
   }
 
   private async assertLinkableAccount(client: PoolClient, userId: string): Promise<void> {

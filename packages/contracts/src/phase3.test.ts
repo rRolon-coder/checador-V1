@@ -1,4 +1,16 @@
 import { describe,expect,it } from 'vitest';
+import { createEmployeeRequestSchema, updateEmployeeRequestSchema } from './employees.js';
+
+it('acepta altas anteriores y valida fecha de contratación y NSS como texto', () => {
+  expect(createEmployeeRequestSchema.safeParse({employeeNumber:'1',fullName:'Ana'}).success).toBe(true);
+  expect(updateEmployeeRequestSchema.safeParse({hireDate:'2024-02-29',socialSecurityNumber:'01234567890'}).success).toBe(true);
+  for (const hireDate of ['0000-01-01','2025-02-29','12/04/2020']) {
+    expect(updateEmployeeRequestSchema.safeParse({hireDate}).success).toBe(false);
+  }
+  for (const socialSecurityNumber of [12345678901,'123','012345678901','0123456789A']) {
+    expect(updateEmployeeRequestSchema.safeParse({socialSecurityNumber}).success).toBe(false);
+  }
+});
 import { changeEmployeeStatusRequestSchema,createScheduleRequestSchema,createZoneRequestSchema,settingsExamples,workforceSettingsInputSchema,type ScheduleDay } from './index.js';
 
 const days:ScheduleDay[]=[

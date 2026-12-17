@@ -1,3 +1,4 @@
+import {pushRouter} from './modules/push/routes.js';
 import {
   healthResponseSchema,
   readinessResponseSchema,
@@ -28,10 +29,6 @@ import { createUserRouter } from './modules/users/user-routes.js';
 import { UserService } from './modules/users/user-service.js';
 import { createZoneRouter } from './modules/zones/zone-routes.js';
 import { ZoneService } from './modules/zones/zone-service.js';
-import { createWhatsAppProvider } from './modules/whatsapp/provider-factory.js';
-import type { WhatsAppProvider } from './modules/whatsapp/whatsapp-provider.js';
-import { createWhatsAppWebhookRouter } from './modules/whatsapp/whatsapp-webhook-routes.js';
-import { WhatsAppWebhookService } from './modules/whatsapp/webhook-service.js';
 import { openApiDocument } from './openapi.js';
 import { ApiError, errorHandler } from './shared/errors.js';
 import { requestContext } from './shared/request-context.js';
@@ -52,7 +49,6 @@ interface AppDependencies {
   environment: Environment;
   logger: Logger;
   integrityEvents?: IntegrityEventService;
-  whatsappProvider?: WhatsAppProvider;
 }
 
 export function createApp({
@@ -62,7 +58,6 @@ export function createApp({
   environment,
   logger,
   integrityEvents,
-  whatsappProvider,
 }: AppDependencies) {
   const app = express();
   const users = new UserService(pool);
@@ -75,11 +70,9 @@ export function createApp({
   const schedules = new ScheduleService(pool, events);
   const zones = new ZoneService(pool, events);
   const settings = new SettingsService(pool, events);
-  const attendance = new AttendanceService(pool, events);
+  const attendance = new AttendanceService(pool, events,environment.PUSH_ENABLED);
   const corrections = new CorrectionService(pool, events);
   const reports = new ReportService(pool);
-  const provider = whatsappProvider ?? createWhatsAppProvider(environment);
-  const webhooks = new WhatsAppWebhookService(pool);
 
   app.disable('x-powered-by');
   if (environment.TRUST_PROXY_HOPS > 0) {
@@ -93,7 +86,6 @@ export function createApp({
       next();
     });
   }
-  app.use('/api/webhooks/whatsapp', createWhatsAppWebhookRouter(environment, provider, webhooks));
   if (environment.NODE_ENV === 'production') {
     const requests = new Map<string, number>();
     let minute = 0;
@@ -112,6 +104,7 @@ export function createApp({
     });
   }
   app.use(createSessionMiddleware(pool, environment));
+  app.use((_req,res,next)=>{res.set("Permissions-Policy","geolocation=(self)");next()});
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/api/health/live', (_request, response) => {
@@ -172,7 +165,8 @@ export function createApp({
     response.json(openApiDocument);
   });
 
-  app.use('/api/auth', createAuthRouter(auth, users));
+  app.use('/api/auth', createAuthRouter(auth, users,pool));
+  app.use('/api/push',pushRouter(pool,users,environment));
   app.use('/api/users', createUserRouter(users));
   app.use('/api/employees', createEmployeeRouter(users, employees, schedules, zones));
   app.use('/api/schedules', createScheduleRouter(users, schedules));

@@ -1,3 +1,9 @@
+> [Fase 11 · horarios, límite semanal y comida](COMIDAS.md) amplía los movimientos de fase 10.
+
+> **Fase 10 vigente.** El registro ordinario pasa a la [API web personal](CHECADO_WEB.md).
+> Sustituye las referencias anteriores al canal de WhatsApp, sus credenciales,
+> tareas y vinculación telefónica obligatoria. Los registros firmados se conservan.
+
 # Arquitectura técnica
 
 Propuesta de implementación pragmática basada en REQUIREMENTS.md. Monorepo npm workspaces: apps/backend, apps/frontend, packages/contracts, docs, infrastructure/caddy. Node 24 LTS, TypeScript strict, Express 5, React/Vite, PostgreSQL 18, Drizzle/pg, Zod, OpenAPI, React Router, TanStack Query, React Hook Form, Tailwind/shadcn, express-session/connect-pg-simple, Argon2id, Pino, ExcelJS, PDFKit, Vitest/Supertest. Confirmar compatibilidad al instalar, fijar lockfile. No añadir servicios innecesarios.
@@ -308,3 +314,8 @@ Instantes timestamptz UTC; fecha laboral y horario en zona IANA de instalación.
 
 ## Exportación y operación
 Snapshot consistente de lectura para exportar segmento por secuencia, incluir eventos intermedios y dependencias históricas, referencias de borde y checkpoints disponibles. Correcciones posteriores a periodo se incluyen mediante alcance explícito hasta fecha de extracción o se declaran excluidas; no presentar un segmento como historial completo. Manifiesto firmado con hashes de archivos (excluye su propia firma), alcance, versión y fecha; hash ZIP en actividad después de generar. Sin verificador ni dictamen. Proteger descarga y temporales, eliminar temporales tras uso. PDF/Excel derivados de la misma proyección. Logs JSON con requestId, sin tokens ni ubicaciones innecesarias. Backup externo cifrado diario propuesto, restauración probada y reconciliación de head/clave antes de reabrir escrituras. No restaurar silenciosamente sobre una cadena más reciente.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.

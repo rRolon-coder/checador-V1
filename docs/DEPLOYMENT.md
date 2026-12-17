@@ -1,3 +1,7 @@
+> **Fase 10 vigente.** El registro ordinario pasa a la [API web personal](CHECADO_WEB.md).
+> Sustituye las referencias anteriores al canal de WhatsApp, sus credenciales,
+> tareas y vinculación telefónica obligatoria. Los registros firmados se conservan.
+
 # Instalación de producción · fase 9A
 
 Preparación para un único servidor Linux con Docker Engine, Compose v2, Node 24 para operaciones, OpenSSL y almacenamiento persistente. Ejecutar desde la raíz en Bash con acceso restringido a Docker. No reutilizar volúmenes, dominios, claves ni proyectos de desarrollo. El acceso al daemon permite leer las variables de contenedor. Reservarlo a operadores de confianza. No publicar salidas de inspect, config ni archivos de entorno.
@@ -5,12 +9,12 @@ Preparación para un único servidor Linux con Docker Engine, Compose v2, Node 2
 ## Instalación nueva
 
 1. Resolver el dominio hacia el servidor y permitir sólo 80/443 para Caddy además del canal administrativo restringido. No poner otro proxy delante. PostgreSQL 18 sólo comparte la red interna de datos. Backend y Caddy comparten otra red privada y tienen salidas independientes. El backend necesita HTTPS saliente para Meta.
-2. Crear /etc/checador protegido, con un subdirectorio keys vacío escribible por UID 1000 para la generación. Copiar infrastructure/production/.env.example a /etc/checador/production.env con permisos 0600. Usar rutas absolutas y definir KEY_FILE=/etc/checador/keys/signing.pem y DOMAIN con el nombre DNS sin esquema ni ruta. Generar por separado PG_ADMIN_PASSWORD, PG_HTTP_PASSWORD, SESSION_SECRET y WHATSAPP_WEBHOOK_VERIFY_TOKEN con 32 bytes aleatorios cada uno. Por ejemplo, en un terminal privado sin trazas, para crear el archivo una sola vez:
+2. Crear /etc/checador protegido, con un subdirectorio keys vacío escribible por UID 1000 para la generación. Copiar infrastructure/production/.env.example a /etc/checador/production.env con permisos 0600. Usar rutas absolutas y definir KEY_FILE=/etc/checador/keys/signing.pem y DOMAIN con el nombre DNS sin esquema ni ruta. Generar por separado PG_ADMIN_PASSWORD, PG_HTTP_PASSWORD, SESSION_SECRET con 32 bytes aleatorios cada uno. Por ejemplo, en un terminal privado sin trazas, para crear el archivo una sola vez:
 
 ```bash
 umask 077
 set -C
-awk -F= '/^(PG_ADMIN_PASSWORD|PG_HTTP_PASSWORD|SESSION_SECRET|WHATSAPP_WEBHOOK_VERIFY_TOKEN)=/ {
+awk -F= '/^(PG_ADMIN_PASSWORD|PG_HTTP_PASSWORD|SESSION_SECRET)=/ {
   "openssl rand -hex 32" | getline secret
   close("openssl rand -hex 32")
   print $1 "=" secret
@@ -18,7 +22,7 @@ awk -F= '/^(PG_ADMIN_PASSWORD|PG_HTTP_PASSWORD|SESSION_SECRET|WHATSAPP_WEBHOOK_V
 } { print }' infrastructure/production/.env.example > /etc/checador/production.env
 ```
 
-Completar el archivo con un editor privado. Revisar que el shell no exporte variables homónimas que prevalezcan sobre el archivo. Obtener WHATSAPP_PHONE_NUMBER_ID del número definitivo, WHATSAPP_ACCESS_TOKEN de un usuario del sistema autorizado para mensajería y WHATSAPP_APP_SECRET de la aplicación. Confirmar WHATSAPP_GRAPH_API_VERSION admitida al desplegar. No usar tokens de ejemplo ni el proveedor fake.
+Completar el archivo con un editor privado. Revisar que el shell no exporte variables homónimas que prevalezcan sobre el archivo.
 
 3. Construir ambas imágenes. Sólo para una **instalación nueva**, generar el par y registrar la pública tras migrar. La CLI de generación falla si ya existe el archivo. El propietario del PEM debe ser UID 1000 con modo 0600. Retirar escritura sobre el directorio tras la generación.
 
@@ -39,7 +43,7 @@ Sustituir la zona IANA por la de la instalación antes de inicializar. Usar la c
 
 4. Revisar [operación y respaldo](OPERATIONS.md), avisos de dependencias, DNS y credenciales. **Sólo durante el despliegue público autorizado** ejecutar `dc up -d --wait caddy`. Caddy gestiona certificados y renovación en volúmenes persistentes. Sirve /api/* y bloquea diagnóstico y OpenAPI. El resto devuelve 404 hasta incorporar archivos estáticos bajo el mismo origen. Mantener sin CORS abierto. Las cookies son Secure, HttpOnly y SameSite=Lax. Conservar CSRF en mutaciones web. Hay un límite local de 300 solicitudes por IP y minuto, además de los bloqueos de login. Los webhooks usan su propia validación sobre cuerpo binario de hasta 1 MB. El resto de JSON admite 100 KB.
 
-5. En Meta registrar después el número de producción, configurar https://DOMINIO/api/webhooks/whatsapp y el mismo verify token, suscribir la aplicación a la cuenta de WhatsApp Business y al campo messages. Comprobar challenge, firma X-Hub-Signature-256 y recepción/respuesta con un contacto autorizado. Revisar inbox, outbox y reintentos. No reproducir pendientes a ciegas. No se garantiza entrega única externa.
+
 
 ## Actualizaciones
 
@@ -48,3 +52,8 @@ Guardar versión, identificadores de imágenes y copia cifrada comprobada antes 
 ## Dependencias antes de publicar
 
 La repetición de npm audit --omit=dev confirmó los [ocho avisos de fase 8](EVIDENCE.md). npm ls confirmó que llegan a producción por ExcelJS 4.4.0, última versión publicada al revisar. Dos altos por ExcelJS y unzipper 0.10.14, seis moderados por glob 7.2.3, archiver, archiver-utils, zip-stream, rimraf y uuid 8.3.2. El uso actual genera libros en memoria sin extracción de archivos aportados por usuarios, patrones de exclusión configurables ni UUID v3/v5/v6 con buffer externo. Permanecen en la imagen. No habilitar esas rutas. Los rangos de ExcelJS excluyen las versiones corregidas y el downgrade sugerido rompe compatibilidad. Antes de publicar, reevaluar fixes, sustitución o aceptación explícita del riesgo residual y probar exportaciones. No se forzaron cambios de dependencias.
+
+
+## Fase 12 · Web Push
+
+[Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.
