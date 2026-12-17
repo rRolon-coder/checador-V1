@@ -25,7 +25,22 @@ local YYYY-MM-DD sin conversión UTC y un campo de texto para los 11 dígitos
 del NSS. El formato inválido devuelve 400 y un duplicado devuelve 409
 EMPLOYEE_NSS_CONFLICT. No se consulta al IMSS.
 
-La fecha aparece en listado y detalle, separada de createdAt. No cambia
+El alta frontend conserva la separación `POST /api/users` → `POST /api/employees`
+y sólo incluye estos campos cuando fueron capturados. La edición laboral usa
+`PATCH /api/employees/:id`: mantiene fuera del cuerpo los campos no modificados y
+envía `null` cuando el administrador borra explícitamente la fecha o el NSS. El
+mensaje `EMPLOYEE_NSS_CONFLICT` se presenta dentro del formulario sin descartar
+los demás datos.
+
+El NSS se presenta oculto por defecto como contraseña en alta, edición y detalle
+autorizado. El control reutilizable usa el icono de visibilidad existente, ofrece
+las etiquetas accesibles **Mostrar NSS**/**Ocultar NSS**, no envía el formulario y
+restablece el estado oculto al cambiar de trabajador o montar nuevamente el
+formulario. Usa `type="password"`, `inputMode="numeric"` y `autoComplete="off"`;
+el valor sigue siendo un string de 11 dígitos y no se persiste en el navegador.
+
+El contrato entrega la fecha en listado y detalle, separada de createdAt; la
+interfaz administrativa la muestra en alta, edición y detalle laboral. No cambia
 calendarios ni genera ausencias. El NSS se entrega sólo a ADMIN al crear,
 editar o consultar GET /api/employees/{id}. No se envía en listados ni al
 auditor. No guardarlo en logs, analítica o almacenamiento del navegador.
@@ -928,8 +943,11 @@ propio y cierre tras éxito; cambios laborales no guardan borradores de cuenta.
 
 Integración: GET paginado /api/employees y GET /api/employees/:id; POST del perfil
 con userId para cuentas sin vínculo; PUT /api/employees/:id/account para perfiles
-sin cuenta; PATCH de employeeNumber/fullName (contrato 1–40/1–160). displayName
+sin cuenta; PATCH de employeeNumber/fullName, hireDate y socialSecurityNumber
+(contratos 1–40/1–160, fecha local y NSS string de 11 dígitos). displayName
 continúa independiente. Estado laboral se presenta informativo, sin mutación.
+La fecha de contratación se muestra en alta, edición y detalle; el NSS sólo se
+renderiza cuando el detalle autorizado lo incluye, que es la respuesta de ADMIN.
 Se comprueba de nuevo el vínculo antes de crear y la elegibilidad antes de vincular;
 no se vuelve a crear la cuenta. Se recargan consultas incluso tras error de escritura
 para reconocer una confirmación cuya respuesta se hubiera perdido.

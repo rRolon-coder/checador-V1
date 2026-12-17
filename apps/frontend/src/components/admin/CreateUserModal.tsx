@@ -6,7 +6,14 @@ import { createUser } from '../../api/users';
 import { createEmployee, findEmployeeForUser } from '../../api/employees';
 import { getEmployee, setEmployeePhone } from '../../api/employeeManagement';
 import { useAuth } from '../../auth/AuthContext';
+import { SensitiveNssField } from './SensitiveNssField';
 import './CreateUserModal.css';
+
+function employeeWriteError(error: unknown) {
+  return error instanceof ApiClientError && error.response.code === 'EMPLOYEE_NSS_CONFLICT'
+    ? 'El NSS ya está registrado para otro trabajador. Ingresa un NSS distinto.'
+    : error instanceof ApiClientError ? error.message : 'Revisa la conexión y reintenta.';
+}
 
 export function CreateUserModal({ onClose, existingUser }: { onClose: () => void; existingUser?: PublicUser | undefined }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -19,6 +26,8 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
   const [temporaryPassword, setTemporaryPassword] = useState('');
   const [roles, setRoles] = useState<Role[]>(existingUser?.roles ?? []);
   const [employeeNumber, setEmployeeNumber] = useState('');
+  const [hireDate, setHireDate] = useState('');
+  const [socialSecurityNumber, setSocialSecurityNumber] = useState('');
   const [phone, setPhone] = useState('+52');
   const [createdEmployee, setCreatedEmployee] = useState<EmployeeSummary | null>(null);
   const [step, setStep] = useState<'account' | 'employee' | 'phone'>('account');
@@ -49,7 +58,11 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
         let employee: EmployeeSummary | null = createdEmployee;
         if (!employee) {
           employee = await findEmployeeForUser(account.id)
-            ?? await createEmployee({ employeeNumber: employeeNumber.trim(), fullName: account.displayName, userId: account.id }, session!.csrfToken);
+            ?? await createEmployee({
+              employeeNumber: employeeNumber.trim(), fullName: account.displayName, userId: account.id,
+              ...(hireDate ? { hireDate } : {}),
+              ...(socialSecurityNumber ? { socialSecurityNumber } : {}),
+            }, session!.csrfToken);
           setCreatedEmployee(employee);
           setEmployeeNumber(employee.employeeNumber);
         }
@@ -90,6 +103,14 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
       setValidationError('Revisa el nombre y el número de empleado (entre 1 y 40 caracteres, sin contar espacios al inicio o al final).');
       return;
     }
+    if (needsEmployee && !createdEmployee && !createEmployeeRequestSchema.safeParse({
+      employeeNumber, fullName: displayName,
+      ...(hireDate ? { hireDate } : {}),
+      ...(socialSecurityNumber ? { socialSecurityNumber } : {}),
+    }).success) {
+      setValidationError('Revisa la fecha de contratación y el NSS: la fecha debe ser válida y el NSS debe tener exactamente 11 dígitos.');
+      return;
+    }
     if (needsEmployee && optionalPhone && !employeePhoneVersionSchema.shape.phoneE164.safeParse(optionalPhone).success) {
       setValidationError('Ingresa un teléfono internacional válido: +, código de país y número (entre 8 y 15 dígitos), o déjalo vacío para completarlo después.');
       return;
@@ -98,7 +119,7 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
     mutation.mutate();
   };
   const error = validationError ?? (mutation.isError
-    ? step === 'phone' ? `La cuenta y el perfil laboral ya están creados. No se pudo confirmar el teléfono. ${mutation.error instanceof ApiClientError ? mutation.error.message : 'Revisa la conexión y reintenta.'} Puedes corregirlo y reintentar sólo este paso o completarlo después desde Editar usuario → Información laboral.` : mutation.error instanceof ApiClientError ? mutation.error.message : createdUser
+    ? step === 'phone' ? `La cuenta y el perfil laboral ya están creados. No se pudo confirmar el teléfono. ${employeeWriteError(mutation.error)} Puedes corregirlo y reintentar sólo este paso o completarlo después desde Editar usuario → Información laboral.` : mutation.error instanceof ApiClientError ? employeeWriteError(mutation.error) : createdUser
       ? 'No fue posible completar el perfil laboral. Reintenta para comprobar la vinculación y completar el registro.'
       : 'No fue posible crear la cuenta. Intenta nuevamente.'
     : null);
@@ -151,6 +172,13 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
               aria-describedby="create-user-employee-number-hint" required />
             <p id="create-user-employee-number-hint" className="create-user-field-hint">Identificador laboral único, de 1 a 40 caracteres.</p>
           </div>
+          <div className="create-user-field">
+            <label htmlFor="create-user-hire-date">Fecha de contratación (opcional)</label>
+            <input id="create-user-hire-date" type="date" value={hireDate} onChange={event => setHireDate(event.target.value)} />
+            <p className="create-user-field-hint">Fecha local en formato YYYY-MM-DD.</p>
+          </div>
+          <SensitiveNssField id="create-user-social-security-number" label="Número de seguridad social (NSS, opcional)" value={socialSecurityNumber}
+            onChange={setSocialSecurityNumber} hint="Exactamente 11 dígitos. Conserva los ceros iniciales." resetKey={existingUser?.id ?? 'new-employee'} />
           <div className="create-user-field">
             <label htmlFor="create-user-phone">Teléfono de contacto (opcional)</label>
             <input id="create-user-phone" name="employeePhone" type="tel" autoComplete="tel" value={phone}

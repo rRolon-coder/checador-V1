@@ -199,7 +199,7 @@ describe('Creación de cuentas en modal', () => {
 
 // Contract-validated worker fixture; its identity deliberately differs from the account.
 const employee = employeeSummarySchema.parse({ id: '00000000-0000-4000-8000-000000000101',
-  employeeNumber: 'EMP-001', fullName: account.displayName, userId: account.id,
+  employeeNumber: 'EMP-001', fullName: account.displayName, hireDate: '2024-02-01', userId: account.id,
   status: 'SUSPENDED', phoneE164: null, createdAt: account.createdAt, updatedAt: account.updatedAt });
 
 it('valida suspensión, evita duplicados y conserva el modal ante errores', async () => {

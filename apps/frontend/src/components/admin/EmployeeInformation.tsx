@@ -6,14 +6,26 @@ import { ApiClientError } from '../../api/client';
 import { createEmployee, listEmployees } from '../../api/employees';
 import { getEmployee, updateEmployee, linkEmployee, setEmployeePhone, listSchedules, listZones, getScheduleAssignments, getEmployeeStatusHistory, getEmployeePhoneHistory, getEmployeeConfigurationSnapshot, getEmployeeZoneHistory, setEmployeeSchedule, setEmployeeZone } from '../../api/employeeManagement';
 import { useAuth } from '../../auth/AuthContext';
+import { SensitiveNssField } from './SensitiveNssField';
 
 const laborStatusLabels = { ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' } as const;
+
+function employeeErrorMessage(error: unknown) {
+  if (error instanceof ApiClientError && error.response.code === 'EMPLOYEE_NSS_CONFLICT') {
+    return 'El NSS ya está registrado para otro trabajador. Ingresa un NSS distinto.';
+  }
+  if (error instanceof ApiClientError) return error.message;
+  if (error instanceof ZodError) return 'Revisa la fecha de contratación y el NSS antes de guardar.';
+  return 'No se pudo confirmar la operación. Revisa los datos actualizados antes de reintentar.';
+}
 
 export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy: (busy: boolean) => void }) {
   const { session } = useAuth();
   const client = useQueryClient();
   const [number, setNumber] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
+  const [hireDate, setHireDate] = useState<string | undefined>();
+  const [socialSecurityNumber, setSocialSecurityNumber] = useState<string | undefined>();
   const [phone, setPhone] = useState('');
   const [selected, setSelected] = useState('');
   const [schedule, setSchedule] = useState('');
@@ -74,18 +86,25 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
     <p className="create-user-field-hint">Cada sección se guarda por separado. Los cambios laborales no guardan los datos de cuenta.</p>
     {mutation.isPending ? <p role="status">Guardando y actualizando información…</p> : null}
     {feedback ? <p role="status">{feedback}</p> : null}
-    {mutation.isError ? <p role="alert" className="create-user-error">{mutation.error instanceof ApiClientError ? mutation.error.message : mutation.error instanceof ZodError ? 'Revisa los campos y sus límites antes de guardar.' : 'No se pudo confirmar la operación. Revisa los datos actualizados antes de reintentar.'} Los cambios anteriores se conservan.</p> : null}
+    {mutation.isError ? <p role="alert" className="create-user-error">{employeeErrorMessage(mutation.error)} Los cambios anteriores se conservan.</p> : null}
     {!linked ? <>
       <p>Esta cuenta no tiene un perfil laboral vinculado.</p>
       {form('Crear perfil laboral', <>
         {input('Número de empleado', number ?? '', setNumber, 40, 'Ej. EMP001')}
         <p className="create-user-field-hint">Identificador laboral único, de 1 a 40 caracteres.</p>
         {input('Nombre completo', name ?? '', setName, 160)}
+        <label className="create-user-field">Fecha de contratación (opcional)<input type="date" value={hireDate ?? ''} onChange={event => setHireDate(event.target.value)} /><span className="create-user-field-hint">Fecha local en formato YYYY-MM-DD.</span></label>
+        <SensitiveNssField id="create-employee-social-security-number" label="Número de seguridad social (NSS, opcional)" value={socialSecurityNumber ?? ''}
+          onChange={setSocialSecurityNumber} hint="Exactamente 11 dígitos. Conserva los ceros iniciales." resetKey={`${user.id}-new-employee`} />
       </>, async () => {
-        const input = createEmployeeRequestSchema.parse({ employeeNumber: number, fullName: name, userId: user.id });
+        const input = createEmployeeRequestSchema.parse({
+          employeeNumber: number, fullName: name, userId: user.id,
+          ...(hireDate ? { hireDate } : {}),
+          ...(socialSecurityNumber ? { socialSecurityNumber } : {}),
+        });
         const existing = (await listEmployees()).find(item => item.userId === user.id);
         if (existing) { setNumber(null); setName(null); return 'La cuenta ya tiene un perfil vinculado. Se actualizó la información.'; }
-        await createEmployee(input, csrf); setNumber(null); setName(null); return 'Perfil laboral creado y vinculado. Puedes configurar las demás secciones.';
+        await createEmployee(input, csrf); setNumber(null); setName(null); setHireDate(undefined); setSocialSecurityNumber(undefined); return 'Perfil laboral creado y vinculado. Puedes configurar las demás secciones.';
       }, 'Crear perfil')}
       {form('Vincular perfil existente', <label className="create-user-roles">Perfil sin cuenta
         <select required value={selected} onChange={event => setSelected(event.target.value)}>
@@ -106,10 +125,19 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
         <p>Número actual: {employee.employeeNumber}<br />Nombre completo: {employee.fullName}</p>
         {input('Número de empleado', number ?? employee.employeeNumber, setNumber, 40)}
         {input('Nombre completo', name ?? employee.fullName, setName, 160)}
+        <label className="create-user-field">Fecha de contratación (opcional)<input type="date" value={hireDate ?? employee.hireDate ?? ''} onChange={event => setHireDate(event.target.value)} /><span className="create-user-field-hint">Fecha local en formato YYYY-MM-DD. Déjala vacía para eliminarla al guardar.</span></label>
+        {employee.socialSecurityNumber !== undefined ? <SensitiveNssField id="edit-employee-social-security-number" label="Número de seguridad social (NSS)" value={socialSecurityNumber ?? employee.socialSecurityNumber ?? ''}
+          onChange={setSocialSecurityNumber} hint="Exactamente 11 dígitos. Déjalo vacío para eliminarlo al guardar." resetKey={`${user.id}-${employee.id}`} /> : null}
         <p className="create-user-field-hint">El nombre laboral es independiente del nombre de la cuenta.</p>
       </>, async () => {
-        await updateEmployee(employee.id, updateEmployeeRequestSchema.parse({ employeeNumber: number ?? employee.employeeNumber, fullName: name ?? employee.fullName }), csrf);
-        setNumber(null); setName(null); return 'Identificación laboral guardada.';
+        const changes = {
+          employeeNumber: number ?? employee.employeeNumber,
+          fullName: name ?? employee.fullName,
+          ...(hireDate !== undefined ? { hireDate: hireDate || null } : {}),
+          ...(socialSecurityNumber !== undefined ? { socialSecurityNumber: socialSecurityNumber || null } : {}),
+        };
+        await updateEmployee(employee.id, updateEmployeeRequestSchema.parse(changes), csrf);
+        setNumber(null); setName(null); setHireDate(undefined); setSocialSecurityNumber(undefined); return 'Identificación laboral guardada.';
       }, 'Guardar identificación')}
       {form('Teléfono', <>
         <p>Vigente: {employee.phoneE164 ?? 'Sin teléfono vinculado'}</p>
