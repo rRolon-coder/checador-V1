@@ -60,6 +60,87 @@
   .settings-general-grid { grid-template-columns: 1fr; }
 }
 
+/* Configuración general: distribución de dos columnas y controles compactos. */
+.settings-page section[aria-labelledby="settings-general-title"] > .settings-toolbar { display: none; }
+.settings-page .settings-general-grid { width: 100%; }
+.settings-page .settings-config-card { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-page .settings-config-card > fieldset { width: 100%; }
+.settings-page .settings-config-card .create-user-fields { width: 100%; }
+.settings-page .settings-config-card .settings-number-field { width: min(100%, 260px); gap: 10px; }
+.settings-page .settings-config-card input[type="number"] {
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  background: #fff;
+  border: 1px solid #d1def4;
+  border-radius: 1px;
+  color: #4f5f70;
+  appearance: textfield;
+}
+.settings-page .settings-config-card input[type="number"]::-webkit-outer-spin-button,
+.settings-page .settings-config-card input[type="number"]::-webkit-inner-spin-button { margin: 0; appearance: none; }
+.settings-page .settings-config-card .settings-number-field small { color: #71849a; }
+.settings-page .settings-config-card .settings-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+  color: #365a9d;
+}
+.settings-page .settings-config-card .settings-toggle input[type="checkbox"] {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  min-height: 17px;
+  margin: 0;
+  padding: 0;
+  border-radius: 2px;
+  accent-color: #4797e3;
+}
+.settings-page .settings-config-card .settings-toggle input[type="checkbox"]:focus-visible {
+  outline: 2px solid #8bb9e8;
+  outline-offset: 2px;
+}
+.settings-page .settings-config-card .create-user-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  margin-top: 68px;
+  gap: 42px;
+}
+.settings-page .settings-config-card .create-user-actions button {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 0;
+  padding: 17px 17px;
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.settings-page .settings-config-card .create-user-actions button:first-child {
+  color: #4797e3;
+  background: #fff;
+  box-shadow: 0 2px 1px #00000017;
+}
+.settings-page .settings-config-card .create-user-actions button:last-child {
+  color: #fff;
+  background: #4797e3;
+  box-shadow: none;
+}
+.settings-page .settings-config-card .create-user-actions button:first-child:hover:not(:disabled),
+.settings-page .settings-config-card .create-user-actions button:first-child:focus-visible { color: #4797e3; background: #fff; }
+.settings-page .settings-config-card .create-user-actions button:last-child:hover:not(:disabled),
+.settings-page .settings-config-card .create-user-actions button:last-child:focus-visible { color: #fff; background: #4797e3; }
+.settings-page .settings-installation-note { padding: 0; border: 0; background: transparent; }
+.settings-page .settings-scheduled-card, .settings-page .settings-history-card { box-shadow: none; }
+@media (max-width: 767px) {
+  .settings-page .settings-config-card { grid-template-columns: 1fr; }
+  .settings-page .settings-config-card .create-user-actions { grid-template-columns: 1fr; gap: 12px; margin-top: 40px; }
+  .settings-page .settings-config-card .settings-number-field { width: min(100%, 260px); }
+}
+
 /* Configuración provisional: radios discretos y la misma jerarquía visual que
    Dashboard/Reportes. Se mantienen los radios existentes (4–6px), sin pills. */
 .settings-page { width: 100%; max-width: 1440px; margin: 0 auto; padding: 18px 24px 48px; }
@@ -227,3 +308,253 @@
 }
 @media (min-width: 1200px) { .settings-page { padding-inline: 40px; } }
 @media (min-width: 1600px) { .settings-page { padding-inline: 48px; } }
+
+/* Ajuste visual bloque 12.2 — configuración y zonas según las capturas entregadas. */
+.settings-page { max-width: none; padding: 12px 10px 36px; }
+.settings-page > h1 { margin: 0 4px 8px; font-size: 16px; line-height: 22px; font-weight: 500; }
+.settings-page-description { display: none; }
+.settings-tabs { display: flex; justify-content: flex-end; gap: 0; margin: 0; padding-right: 0; }
+.admin-dashboard .settings-page .settings-tabs button { min-width: 96px; min-height: 34px; padding: 8px 16px; border: 0; border-radius: 4px 4px 0 0; color: #8995a4; background: transparent; font-size: 9px; font-weight: 400; }
+.settings-tabs button img { display: none; }
+.admin-dashboard .settings-page .settings-tabs button:hover:not(:disabled), .admin-dashboard .settings-page .settings-tabs button:focus-visible { border-color: transparent; color: #2e59a9; background: #fff; }
+.admin-dashboard .settings-page .settings-tabs button[aria-selected="true"] { border-color: transparent; color: #2e59a9; background: #fff; }
+.settings-page > [role="tabpanel"] { min-height: 288px; padding: 30px 28px 24px; background: #fff; }
+.settings-page .settings-toolbar { margin: 0 0 20px; }
+.settings-page .settings-toolbar h2 { font-size: 13px; line-height: 18px; font-weight: 500; }
+.settings-page .settings-toolbar .settings-primary { min-width: 114px; min-height: 30px; padding: 7px 12px; font-size: 9px; }
+.settings-page .settings-config-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 34px; padding: 0; border: 0; box-shadow: none; }
+.settings-page .settings-config-heading { grid-column: span 1; }
+.settings-page .settings-config-card > .create-user-field-hint { display: none; }
+.settings-page .settings-config-card > fieldset { min-width: 0; padding: 0; border: 0; }
+.settings-page .settings-config-card { grid-template-rows: auto auto auto auto auto; }
+.settings-page .settings-config-card > .settings-config-heading:nth-child(1) { grid-column: 1; grid-row: 1; }
+.settings-page .settings-config-card > fieldset:nth-child(3) { grid-column: 1; grid-row: 2; }
+.settings-page .settings-config-card > .settings-config-heading:nth-child(4) { grid-column: 1; grid-row: 3; }
+.settings-page .settings-config-card > fieldset:nth-child(6) { grid-column: 1; grid-row: 4; }
+.settings-page .settings-config-card > .settings-config-heading:nth-child(7) { grid-column: 2; grid-row: 1; }
+.settings-page .settings-config-card > fieldset:nth-child(9) { grid-column: 2; grid-row: 2 / span 3; }
+.settings-page .settings-config-card > .create-user-actions:nth-child(10) { grid-column: 1 / -1; grid-row: 5; }
+.settings-page .settings-config-card .create-user-field { gap: 6px; color: #365a9d; font-size: 9px; line-height: 14px; }
+.settings-page .settings-config-card input[type="number"] { min-height: 28px; padding: 6px 8px; border: 1px solid #dce5f0; border-radius: 0; color: #5b6c7f; font-size: 10px; }
+.settings-page .settings-config-card .settings-number-field small { font-size: 9px; }
+.settings-page .settings-config-heading h3 { color: #2e59a9; font-size: 11px; font-weight: 500; }
+.settings-page .settings-config-heading > span { border: 0; padding: 0; color: #4594dd; background: transparent; font-size: 9px; }
+.settings-page .settings-config-card .create-user-actions { justify-content: center; margin-top: 12px; }
+.settings-page .settings-config-card .create-user-actions button { min-width: 158px; min-height: 30px; border: 0; border-radius: 0; font-size: 9px; }
+.settings-page .settings-config-card .create-user-actions button:last-child { min-width: 158px; }
+.settings-page .settings-config-card .settings-toggle { font-size: 9px; }
+.settings-page .settings-installation-note, .settings-page .settings-scheduled-card, .settings-page .settings-history-card { margin-top: 20px; }
+.settings-zones-table-wrap { overflow-x: auto; }
+.settings-zones-table { width: 100%; min-width: 650px; border-collapse: separate; border-spacing: 0 7px; color: #688096; font-size: 9px; }
+.settings-zones-table th { padding: 0 10px 6px; color: #688096; font-size: 9px; font-weight: 500; text-align: left; }
+.settings-zones-table td { height: 30px; padding: 5px 10px; background: #fff; box-shadow: 0 3px 6px #17233114; white-space: nowrap; }
+.settings-zones-table td:first-child { color: #365a9d; font-weight: 500; }
+.settings-zones-table .settings-status { min-height: 18px; padding: 2px 7px; font-size: 8px; }
+.settings-zone-edit { display: grid; width: 24px; height: 24px; min-height: 24px !important; place-items: center; padding: 3px !important; border: 0 !important; background: transparent !important; }
+.settings-zone-edit img { width: 14px; height: 14px; }
+.settings-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.settings-page .zone-modal { width: min(713px, calc(100% - 24px)) !important; min-height: 313px; padding: 28px 64px 30px; border-radius: 0; }
+.settings-page .zone-modal h2 { margin: 0 0 22px !important; color: #2e59a9; font-size: 13px; font-weight: 500; }
+.settings-page .zone-modal .settings-modal-description { display: none; }
+.settings-page .zone-modal .create-user-fields { gap: 14px; }
+.settings-page .zone-modal .create-user-field { color: #365a9d; font-size: 8px; line-height: 12px; }
+.settings-page .zone-modal .create-user-field input, .settings-page .zone-modal .create-user-field textarea { min-height: 35px; padding: 7px 9px; border: 1px solid #d7e2f1; border-radius: 2px; font-size: 10px; }
+.settings-page .zone-modal .create-user-field textarea { min-height: 70px; }
+.settings-page .zone-modal .zone-coordinates { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.settings-page .zone-create-modal .create-user-field-hint, .settings-page .zone-create-modal .settings-modal-close { display: none; }
+.settings-page .zone-modal .create-user-actions { margin-top: 20px; gap: 20px; }
+.settings-page .zone-modal .create-user-actions button { min-width: 156px; min-height: 46px; border-radius: 2px; font-size: 8px; }
+.settings-page .zone-modal .create-user-actions button:last-child { background: #4594dd; }
+
+/* Ajustes puntuales según las referencias de Configuración → Zonas autorizadas. */
+.settings-page .settings-toolbar .settings-primary { min-height: 27px; padding: 5px 16px; border-radius: 1px; background: #4797e3; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.settings-page .settings-toolbar .settings-primary:hover:not(:disabled), .settings-page .settings-toolbar .settings-primary:focus-visible { background: #4797e3; }
+.settings-zones-table th:nth-child(5), .settings-zones-table th:nth-child(6), .settings-zones-table td:nth-child(5), .settings-zones-table td:nth-child(6) { text-align: center; }
+.settings-zones-table td:nth-child(5) .settings-status, .settings-zones-table td:nth-child(6) .settings-status { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 0; color: inherit; background: transparent; font: inherit; }
+.settings-zones-table td:nth-child(5), .settings-zones-table td:nth-child(6) { color: #78909d; }
+.settings-page .settings-tabs button[aria-selected="true"] { color: #4797e3; background: #fff; border-radius: 4px 4px 0 0; box-shadow: none; }
+.settings-page .settings-tabs button:not([aria-selected="true"]) { color: #8995a4; background: transparent; border-radius: 0; }
+.settings-page .settings-tabs button:not([aria-selected="true"]):hover, .settings-page .settings-tabs button:not([aria-selected="true"]):focus-visible { color: #8995a4; background: transparent; outline: none; }
+@media (max-width: 767px) {
+  .settings-page > [role="tabpanel"] { padding: 22px 16px; }
+  .settings-page .settings-tabs { justify-content: stretch; overflow-x: auto; }
+  .settings-page .settings-tabs button { flex: 1 0 112px; }
+  .settings-page .settings-config-card { grid-template-columns: 1fr; }
+  .settings-page .settings-config-card > .settings-config-heading, .settings-page .settings-config-card > fieldset, .settings-page .settings-config-card > .create-user-actions { grid-column: auto; grid-row: auto; }
+  .settings-page .settings-config-card .create-user-actions { flex-direction: column; }
+  .settings-page .settings-config-card .create-user-actions button, .settings-page .settings-config-card .create-user-actions button:last-child { width: 100%; }
+  .settings-page .zone-modal { padding-inline: 20px; }
+  .settings-page .zone-modal .create-user-actions { flex-direction: row; gap: 10px; }
+  .settings-page .zone-modal .create-user-actions button { min-width: 0; flex: 1; }
+}
+
+/* Modal Nueva zona: proporciones de la referencia de configuración. */
+.settings-page .zone-create-modal {
+  width: min(712px, calc(100% - 24px)) !important;
+  max-height: calc(100svh - 24px);
+  padding: 44px 64px 60px;
+  overflow-y: auto;
+}
+.settings-page .zone-create-modal h2 { margin: 0 0 50px !important; padding: 0; }
+.settings-page .zone-create-modal .create-user-fields { width: 100%; gap: 36px; }
+.settings-page .zone-create-modal .create-user-field input,
+.settings-page .zone-create-modal .create-user-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 35px;
+  height: 35px;
+  padding: 7px 9px;
+  border: 1px solid #cbdcf3;
+  border-radius: 1px;
+  background: #fff !important;
+  box-shadow: none;
+  color: #30579f;
+  font: 400 11px/18px var(--on-time-font);
+}
+.settings-page .zone-create-modal .create-user-field textarea {
+  height: 70px;
+  resize: vertical;
+}
+.settings-page .zone-create-modal .zone-coordinates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.settings-page .zone-create-modal .create-user-field input:focus-visible,
+.settings-page .zone-create-modal .create-user-field textarea:focus-visible {
+  outline: 2px solid #8bb9e8;
+  outline-offset: 1px;
+  border-color: #4797e3;
+}
+.settings-page .zone-create-modal .create-user-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  margin-top: 68px;
+  gap: 42px;
+}
+.settings-page .zone-create-modal .create-user-actions button {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 0;
+  padding: 17px 17px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+}
+.settings-page .zone-create-modal .create-user-actions button:first-child {
+  color: #4797e3;
+  background: #fff;
+  box-shadow: 0 2px 1px #00000017;
+}
+.settings-page .zone-create-modal .create-user-actions button:last-child {
+  color: #fff;
+  background: #4797e3;
+  box-shadow: none;
+}
+.settings-page .zone-create-modal .create-user-actions button:first-child:hover:not(:disabled),
+.settings-page .zone-create-modal .create-user-actions button:first-child:focus-visible {
+  color: #4797e3;
+  background: #fff;
+}
+.settings-page .zone-create-modal .create-user-actions button:last-child:hover:not(:disabled),
+.settings-page .zone-create-modal .create-user-actions button:last-child:focus-visible {
+  color: #fff;
+  background: #4797e3;
+}
+@media (max-width: 767px) {
+  .settings-page .zone-create-modal { padding: 32px 20px 36px; }
+  .settings-page .zone-create-modal h2 { margin-bottom: 34px !important; }
+  .settings-page .zone-create-modal .create-user-fields { gap: 24px; }
+  .settings-page .zone-create-modal .zone-coordinates { grid-template-columns: 1fr; gap: 24px; }
+  .settings-page .zone-create-modal .create-user-actions { margin-top: 40px; gap: 12px; }
+}
+
+/* Overrides finales de Configuración general. */
+.settings-page section[aria-labelledby="settings-general-title"] > .settings-toolbar { display: none; }
+.settings-page > [role="tabpanel"],
+.settings-page section[aria-labelledby="settings-general-title"],
+.settings-page .settings-general-grid,
+.settings-page .settings-config-card { width: 100%; min-width: 0; }
+.settings-page .settings-general-grid { grid-template-columns: minmax(0, 1fr); }
+.settings-page .settings-config-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-page .settings-config-card > fieldset, .settings-page .settings-config-card .create-user-fields { width: 100%; }
+.settings-page .settings-config-card .settings-number-field { width: min(100%, 260px); gap: 10px; }
+.settings-page .settings-config-card input[type="number"] { width: 100%; height: 36px; min-height: 36px; background: #fff; border: 1px solid #d1def4; border-radius: 1px; color: #4f5f70; appearance: textfield; }
+.settings-page .settings-config-card input[type="number"]::-webkit-outer-spin-button, .settings-page .settings-config-card input[type="number"]::-webkit-inner-spin-button { margin: 0; appearance: none; }
+.settings-page .settings-config-card .settings-number-field small { color: #71849a; }
+.settings-page .settings-config-card .settings-toggle { display: flex; align-items: center; gap: 10px; min-height: 22px; color: #365a9d; }
+.settings-page .settings-config-card .settings-toggle input[type="checkbox"] { flex: 0 0 17px; width: 17px; height: 17px; min-height: 17px; margin: 0; padding: 0; border-radius: 2px; accent-color: #4797e3; }
+.settings-page .settings-config-card .settings-toggle input[type="checkbox"]:focus-visible { outline: 2px solid #8bb9e8; outline-offset: 2px; }
+.settings-page .settings-config-card .create-user-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; margin-top: 68px; gap: 42px; }
+.settings-page .settings-config-card .create-user-actions button { width: 100%; min-width: 0; max-width: none; min-height: 0; padding: 17px 17px; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+.settings-page .settings-config-card .create-user-actions button:first-child { color: #4797e3; background: #fff; box-shadow: 0 2px 1px #00000017; }
+.settings-page .settings-config-card .create-user-actions button:last-child { color: #fff; background: #4797e3; box-shadow: none; }
+.settings-page .settings-config-card .create-user-actions button:first-child:hover:not(:disabled), .settings-page .settings-config-card .create-user-actions button:first-child:focus-visible { color: #4797e3; background: #fff; }
+.settings-page .settings-config-card .create-user-actions button:last-child:hover:not(:disabled), .settings-page .settings-config-card .create-user-actions button:last-child:focus-visible { color: #fff; background: #4797e3; }
+.settings-page .settings-installation-note { padding: 0; border: 0; background: transparent; }
+.settings-page .settings-scheduled-card, .settings-page .settings-history-card { box-shadow: none; }
+@media (max-width: 767px) {
+  .settings-page .settings-config-card { grid-template-columns: 1fr; }
+  .settings-page .settings-config-card .create-user-actions { grid-template-columns: 1fr; gap: 12px; margin-top: 40px; }
+}
+
+/* Ajuste final de agrupación de Configuración general. */
+.settings-page section[aria-labelledby="settings-general-title"] > .settings-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 18px;
+}
+.settings-page section[aria-labelledby="settings-general-title"] > .settings-toolbar h2 { display: none; }
+.settings-page .settings-history-top-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 0;
+  border: 0;
+  color: #4797e3;
+  background: transparent;
+  box-shadow: none;
+  font-size: 10px;
+}
+.settings-page .settings-history-top-action:hover:not(:disabled),
+.settings-page .settings-history-top-action:focus-visible { color: #4797e3; background: transparent; border: 0; }
+.settings-page .settings-config-card { column-gap: 48px; }
+.settings-page .settings-config-card > .settings-config-heading { width: min(100%, 460px); }
+.settings-page .settings-config-card > fieldset:nth-child(3),
+.settings-page .settings-config-card > fieldset:nth-child(6),
+.settings-page .settings-config-card > fieldset:nth-child(9) { width: min(100%, 460px); gap: 28px; }
+.settings-page .settings-config-card > fieldset.settings-weekly-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+}
+.settings-page .settings-config-card > fieldset:nth-child(9) {
+  row-gap: 16px;
+}
+.settings-page .settings-config-card > fieldset:nth-child(9) > .create-user-field {
+  width: min(100%, 260px);
+  margin-left: 27px;
+}
+.settings-page .settings-config-card > fieldset:nth-child(9) > .settings-toggle { width: 100%; }
+.settings-page .settings-config-card .create-user-actions {
+  width: min(100%, 650px);
+  justify-self: center;
+  margin-top: 36px;
+}
+.settings-page .settings-installation-note {
+  margin: 24px 0 0;
+  font-size: 10px;
+}
+@media (max-width: 767px) {
+  .settings-page .settings-config-card { column-gap: 0; }
+  .settings-page .settings-config-card > .settings-config-heading,
+  .settings-page .settings-config-card > fieldset:nth-child(3),
+  .settings-page .settings-config-card > fieldset:nth-child(6),
+  .settings-page .settings-config-card > fieldset:nth-child(9) { width: 100%; }
+  .settings-page .settings-config-card > fieldset:nth-child(9) > .create-user-field { margin-left: 27px; }
+  .settings-page .settings-history-top-action { align-self: flex-end; }
+}

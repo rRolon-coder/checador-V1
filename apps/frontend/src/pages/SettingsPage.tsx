@@ -8,9 +8,9 @@ import './UserManagementPage.css';
 import './SettingsPage.css';
 
 const tabs = [
+  { label: 'Configuración general', icon: configurationIcon },
   { label: 'Horarios laborales', icon: calendarIcon },
   { label: 'Zonas autorizadas', icon: configurationIcon },
-  { label: 'Configuración general', icon: configurationIcon },
 ];
 export function SettingsPage() {
   const [tab, setTab] = useState(0);
@@ -28,7 +28,7 @@ export function SettingsPage() {
       }}><img src={icon} alt="" aria-hidden="true" />{label}</button>)}
     </div>
     <div id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${tab}`}>
-      {tab === 0 ? <SchedulesTab /> : tab === 1 ? <ZonesTab /> : <GeneralSettingsTab />}
+      {tab === 0 ? <GeneralSettingsTab /> : tab === 1 ? <SchedulesTab /> : <ZonesTab />}
     </div>
   </div>;
 }

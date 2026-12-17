@@ -49,16 +49,17 @@ function mount() {
 }
 it('muestra vacío y deja las otras pestañas sin consultas ni datos ficticios', async () => {
   mount();
-  expect(await screen.findByText('No hay horarios registrados en esta página.')).toBeInTheDocument();
+  expect(await screen.findByText(/todavía no tiene configuración inicial/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Zonas autorizadas' }));
   expect(await screen.findByText('No hay zonas registradas en esta página.')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: 'Configuración general' }));
-  expect(await screen.findByText(/todavía no tiene configuración inicial/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Horarios laborales' }));
+  expect(await screen.findByText('No hay horarios registrados en esta página.')).toBeInTheDocument();
   expect(getSchedulesPage).toHaveBeenCalledTimes(1);
 });
 it('crea un horario e invalida el catálogo compartido de usuarios', async () => {
   vi.mocked(saveSchedule).mockResolvedValue(version);
   const client = mount();
+  fireEvent.click(screen.getByRole('tab', { name: 'Horarios laborales' }));
   await screen.findByText('No hay horarios registrados en esta página.');
   fireEvent.click(screen.getByRole('button', { name: 'Nuevo horario' }));
   fireEvent.change(screen.getByLabelText('Nombre del horario'), { target: { value: 'Oficina' } });
@@ -78,6 +79,7 @@ it('consulta versiones programadas y conserva el modal ante conflicto', async ()
   vi.mocked(deactivateSchedule).mockRejectedValue(new Error('conflict'));
   vi.mocked(saveSchedule).mockRejectedValue(new Error('conflict'));
   mount();
+  fireEvent.click(screen.getByRole('tab', { name: 'Horarios laborales' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Editar horario: Oficina' }));
   expect(await screen.findByLabelText('Nombre del horario')).toHaveValue('Programado');
   fireEvent.click(screen.getByRole('switch', { name: 'Horario habilitado' }));
@@ -90,6 +92,7 @@ it('consulta versiones programadas y conserva el modal ante conflicto', async ()
 it('pagina en servidor sin descargar todo el catálogo', async () => {
   vi.mocked(getSchedulesPage).mockResolvedValue({ items: [{ id: version.scheduleId, createdAt: version.recordedAt, currentVersion: version }], page: 1, pageSize: 10, total: 11 });
   mount();
+  fireEvent.click(screen.getByRole('tab', { name: 'Horarios laborales' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Página siguiente' }));
   await waitFor(() => expect(getSchedulesPage).toHaveBeenCalledWith(2));
 });

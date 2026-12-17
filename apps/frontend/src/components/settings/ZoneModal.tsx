@@ -26,7 +26,7 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
   const pending = busy || save.isPending || deactivate.isPending;
   useEffect(() => { if (current && id) setDraft(zoneDraft(current)); }, [current, id]);
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close(); }, []);
-  return <dialog ref={dialog} className="create-user-modal edit-user-modal zone-modal settings-modal" aria-labelledby="zone-title" aria-describedby="zone-description" onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
+  return <dialog ref={dialog} className={`create-user-modal edit-user-modal zone-modal settings-modal${id ? '' : ' zone-create-modal'}`} aria-labelledby="zone-title" aria-describedby="zone-description" onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
     <button className="settings-modal-close" type="button" aria-label="Cerrar" disabled={pending} onClick={onClose}>×</button>
     <h2 id="zone-title">{id ? 'Editar zona' : 'Nueva zona'}</h2>
     <p id="zone-description" className="settings-modal-description">{id ? 'Consulta la versión vigente y conserva el historial de la zona.' : 'Define el área donde se validará la asistencia de tus colaboradores.'}</p>
@@ -41,10 +41,9 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
     }} aria-busy={pending}>
       <fieldset className="create-user-fields" disabled={pending}>
         <legend className="create-user-sr-only">Datos de la zona</legend>
-        <label className="create-user-field">Nombre de la zona<input autoFocus required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-        <label className="create-user-field">Descripción (opcional)<textarea maxLength={500} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
-        <div className="zone-coordinates"><label className="create-user-field">Latitud<input required inputMode="decimal" value={draft.latitude} onChange={event => setDraft({ ...draft, latitude: event.target.value })} /></label><label className="create-user-field">Longitud<input required inputMode="decimal" value={draft.longitude} onChange={event => setDraft({ ...draft, longitude: event.target.value })} /></label></div>
-        <label className="create-user-field">Radio permitido (metros)<input required inputMode="decimal" value={draft.radiusMeters} onChange={event => setDraft({ ...draft, radiusMeters: event.target.value })} /></label>
+        <label className="create-user-field">Nombre de la nueva zona<input autoFocus required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
+        <label className="create-user-field">Descripción<textarea aria-label="Descripción (opcional)" maxLength={500} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
+        <div className="zone-coordinates"><label className="create-user-field">Latitud<input required inputMode="decimal" value={draft.latitude} onChange={event => setDraft({ ...draft, latitude: event.target.value })} /></label><label className="create-user-field">Longitud<input required inputMode="decimal" value={draft.longitude} onChange={event => setDraft({ ...draft, longitude: event.target.value })} /></label><label className="create-user-field">Radio permitido en metros<input required inputMode="decimal" value={draft.radiusMeters} onChange={event => setDraft({ ...draft, radiusMeters: event.target.value })} /></label></div>
         {id ? <label className="edit-user-switch"><input role="switch" type="checkbox" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.target.checked })} /><span className="edit-user-switch-track" aria-hidden="true" /><span>Zona habilitada</span></label> : null}
       </fieldset>
       <p className="create-user-field-hint">Las coordenadas y el radio se aplican a una zona circular. Guardar una edición crea una nueva versión y conserva el historial.</p>
@@ -56,7 +55,7 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
         </article>)}
       </details> : null}
       {error || save.isError || deactivate.isError ? <p className="create-user-error" role="alert">{error ?? zoneError(save.error ?? deactivate.error)}</p> : null}
-      <div className="create-user-actions edit-user-actions"><button type="button" disabled={pending} onClick={onClose}>Cancelar</button><button type="submit" disabled={pending}>{pending ? 'Guardando…' : id ? 'Guardar cambios' : 'Crear zona'}</button></div>
+      <div className="create-user-actions edit-user-actions"><button type="button" disabled={pending} onClick={onClose}>Cancelar</button><button type="submit" disabled={pending}>{pending ? 'Guardando…' : id ? 'Guardar cambios' : 'Agregar zona'}</button></div>
     </form>}
     <ConfirmationModal open={confirmDeactivate} title="Desactivar zona" message="La zona dejará de estar disponible para nuevas validaciones y se conservará su historial." confirmLabel="Desactivar zona" busy={deactivate.isPending} onCancel={() => setConfirmDeactivate(false)} onConfirm={() => { setConfirmDeactivate(false); setBusy(true); deactivate.mutate(undefined, { onSuccess: onSaved, onError: errorValue => setError(zoneError(errorValue)), onSettled: () => setBusy(false) }); }} />
   </dialog>;
