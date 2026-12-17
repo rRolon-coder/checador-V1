@@ -11,6 +11,7 @@ import rangeSeparator from '../assets/icons/date-range-separator.svg';
 import chevronIcon from '../assets/icons/chevron-down.svg';
 import './AttendanceHistoryPage.css';
 import { AttendanceCorrectionModal } from '../components/admin/AttendanceCorrectionModal';
+import { MealSummary } from '../components/attendance/MealSummary';
 
 export function AttendanceHistoryPage() {
   const [startDate, setStartDate] = useState('');
@@ -108,6 +109,17 @@ export function AttendanceHistoryPage() {
           </tr>) : null}</tbody>
         </table>
       </div>
+      {ready && !failed ? <div className="attendance-history-day-details">
+        {history.data.details.map((detail, index) => {
+          const summary = history.data!.items[index];
+          const meal = detail.effective?.meal ?? detail.original?.meal;
+          if (!summary || !meal) return null;
+          return <section key={`${summary.employeeId}-${summary.workDate}`} className="attendance-history-day-detail">
+            <h2>{people.get(summary.employeeId)?.fullName ?? 'Trabajador'} · {summary.workDate.split('-').reverse().join('/')}</h2>
+            <MealSummary meal={meal} timeZone={timezone.data!} />
+          </section>;
+        })}
+      </div> : null}
       <p id="attendance-history-availability" className="attendance-history-empty" role="status">
         {busy ? 'Cargando historial de asistencia…' : failed ? 'No fue posible cargar el historial completo. Vuelve a aplicar los filtros para reintentar.' : ready && rows.length === 0
           ? 'No se encontraron registros de asistencia' : ''}

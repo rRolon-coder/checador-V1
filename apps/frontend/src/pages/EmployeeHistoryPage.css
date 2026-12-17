@@ -15,3 +15,12 @@
 .employee-history-connected button:focus-visible { outline: 2px solid #2e4ba9; outline-offset: 3px; }
 .employee-history-arrow { width: 12px; height: 12px; background: currentColor; mask: url('../assets/icons/chevron-right.svg') center / contain no-repeat; }
 .employee-history-arrow-left { transform: rotate(180deg); }
+.meal-summary { margin-top: 14px; padding: 12px; border: 1px solid #d1def4; border-radius: 4px; background: #f8fbff; }
+.meal-summary h3 { margin: 0 0 8px; color: var(--admin-heading); font-size: 13px; }
+.meal-summary dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.meal-summary dl div { display: flex; justify-content: space-between; gap: 10px; }
+.meal-summary dt { color: var(--admin-muted); }
+.meal-summary dd { margin: 0; color: var(--admin-heading); font-weight: 500; text-align: right; }
+.meal-summary-incidents { margin-top: 10px; color: var(--admin-muted); }
+.meal-summary-incidents ul { margin: 4px 0 0; padding-left: 18px; }
+@media (max-width: 520px) { .meal-summary dl { grid-template-columns: 1fr; } .meal-summary dl div { justify-content: flex-start; } .meal-summary dd { text-align: left; } }

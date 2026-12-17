@@ -1,4 +1,6 @@
+import { mealSchema } from '@checador/contracts';
 import type { AttendanceMovementType, AttendanceOperationalState } from '@checador/contracts';
+import { z } from 'zod';
 import workingIcon from '../assets/icons/States/mdi_briefcase-clock-green.svg';
 import permissionIcon from '../assets/icons/States/material-symbols_briefcase-meal-yellow.svg';
 import outsideIcon from '../assets/icons/States/mdi_briefcase-off-red.svg';
@@ -7,6 +9,22 @@ import movementPermissionIcon from '../assets/icons/States/material-symbols_brie
 import movementOutsideIcon from '../assets/icons/States/mdi_briefcase-off-blue.png';
 
 type AttendancePresentation = { label: string; icon: string; color: string };
+export type MealPresentation = z.infer<typeof mealSchema>;
+
+export const mealIncidentPresentation: Record<MealPresentation['incidents'][number], string> = {
+  MEAL_NOT_TAKEN: 'Comida no tomada',
+  MEAL_RETURN_LATE: 'Regreso de comida tardío',
+  MEAL_RETURN_MISSING: 'Regreso de comida no registrado',
+  MEAL_PARTIAL_OVERLAP: 'Traslape parcial con la jornada',
+};
+
+export function unknownOrMinutes(value: number | null | undefined): string {
+  return value == null ? 'Desconocido' : `${value} min`;
+}
+
+export function mealIncidentLabel(value: MealPresentation['incidents'][number]): string {
+  return mealIncidentPresentation[value];
+}
 
 export const operationalStatePresentation: Record<AttendanceOperationalState, AttendancePresentation> = {
   WORKING: { label: 'En jornada', icon: workingIcon, color: '#75A7A8' },

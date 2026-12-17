@@ -6,6 +6,7 @@ import { getOwnAttendanceState } from '../api/employeeAttendance';
 import { getAttendanceHistory } from '../api/attendanceHistory';
 import { ApiClientError } from '../api/client';
 import { movementPresentation } from '../presentation/attendance';
+import { MealSummary } from '../components/attendance/MealSummary';
 import refreshIcon from '../assets/icons/refresh.svg';
 import calendarIcon from '../assets/icons/calendar-days.svg';
 import './EmployeeHistoryPage.css';
@@ -65,6 +66,7 @@ export function EmployeeHistoryPage() {
           return <section className="employee-history-day" key={`${summary.employeeId}-${summary.workDate}`} aria-label={`Movimientos del ${dateLabel(summary.workDate)}`}>
             <h2>{dateLabel(summary.workDate)}</h2>
             {effective?.justification ? <p>Justificación administrativa: {effective.justification}</p> : null}
+            <MealSummary meal={effective?.meal} timeZone="UTC" />
             {movements.length ? <ol className="employee-day-movements">{movements.map(movement => {
               const visual = movementPresentation[movement.type];
               return <li key={movement.id}>

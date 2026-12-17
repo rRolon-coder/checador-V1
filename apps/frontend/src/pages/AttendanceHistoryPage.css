@@ -98,6 +98,10 @@
 .admin-dashboard .attendance-history-pagination button:disabled { background: #f3f4f6; color: #2e4ba9; border-color: #4594dd; opacity: .4; cursor: not-allowed; }
 .attendance-history-page-arrow { width: 12px; height: 12px; background: currentColor; mask: url('../assets/icons/chevron-right.svg') center / contain no-repeat; }
 .attendance-history-page-arrow-left { transform: rotate(180deg); }
+.attendance-history-day-details { display: grid; gap: 12px; margin-top: 12px; }
+.attendance-history-day-detail { padding: 12px 16px; border-radius: 4px; background: white; box-shadow: 0 3px 3px -2px #0002; }
+.attendance-history-day-detail h2 { margin: 0; color: var(--admin-heading); font-size: 13px; font-weight: 600; }
+.attendance-history-day-detail .meal-summary { margin-top: 10px; border: 0; padding: 0; background: transparent; }
 @media (max-width: 767px) {
   .attendance-history-pagination { gap: 8px; flex-wrap: wrap; }
   .admin-dashboard .attendance-history-pagination button { width: 44px; height: 44px; }

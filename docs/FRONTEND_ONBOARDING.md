@@ -66,6 +66,16 @@ y API; su integración visual se enumera como pendiente y no forma parte de este
 documento de implementación.
 Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
 
+## Pendientes arrastrados del bloque 6
+
+- **Validación operativa de geolocalización:** en una prueba local el navegador
+  solicitó permiso de ubicación, pero el registro de asistencia no llegó a
+  completarse en un dispositivo compatible. Falta repetir y validar este flujo
+  operativamente; el bloque 7 no modifica su implementación.
+- **Ajuste visual del botón de checado:** queda pendiente comparar el botón con
+  el nodo `200:352` de Figma cuando el MCP permita consultarlo. El bloque 7
+  conserva el diseño existente y no intenta resolver este ajuste.
+
 ## Roles
 
 - `ADMIN`: administra cuentas, trabajadores y configuración; dispone de consultas,
