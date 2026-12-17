@@ -42,6 +42,9 @@
 .settings-number-field { display: flex; align-items: center; gap: 8px; }
 .settings-number-field input { min-width: 0; flex: 1; }
 .settings-number-field small { color: #6d8792; white-space: nowrap; }
+.settings-toggle { display: flex; align-items: center; gap: 8px; color: #263f56; }
+.settings-toggle input { width: auto; accent-color: #2e4ba9; }
+.settings-weekly-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .settings-installation-card { border-left: 3px solid #d1def4; }
 @media (max-width: 767px) {
   .settings-page .users-table { min-width: 0; }

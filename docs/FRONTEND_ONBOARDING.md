@@ -1169,8 +1169,13 @@ Consultas y mutaciones:
   fechas de aplicación.
 - `POST /api/settings/initialize`: sólo se muestra si workforce es nulo. Usa CSRF
   y se ejecuta una sola vez; no se envían valores predeterminados desde el frontend.
-- `POST /api/settings/workforce`: guarda `entryLateMinutes`, `exitEarlyMinutes` y
-  `cutoffGraceMinutes`, todos enteros de 0 a 1,440 minutos.
+- `POST /api/settings/workforce`: guarda las tolerancias laborales, el límite
+  opcional `weeklyOrdinaryLimitMinutes` (1 a 10,080), `mealReturnToleranceMinutes`
+  (0 a 1,440) y los recordatorios publicados por el contrato:
+  `mealStartReminderEnabled`, `mealReturnReminderEnabled`,
+  `checkOutReminderEnabled`, `mealReturnReminderMinutes` y
+  `checkOutReminderMinutes` (anticipaciones de 1 a 60 minutos). El límite se
+  captura en horas y minutos y se convierte a minutos antes del envío.
 
 Los formularios se guardan por separado para no ocultar un fallo parcial. Las
 mutaciones usan autenticación y CSRF, evitan envíos simultáneos, conservan la vista
@@ -1182,8 +1187,18 @@ Vigencia: las versiones laborales posteriores se programan para el siguiente dí
 local de la instalación y la respuesta incluye `effectiveFromDate`. La UI no permite elegir fechas ni sobrescribe
 historial, y muestra las configuraciones futuras en modo informativo. La zona IANA
 de la instalación se utiliza internamente por el backend, pero no existe un campo
-ni endpoint público para consultarla o editarla desde esta pantalla; tampoco se
-inventan tolerancias, cierre automático independiente ni parámetros adicionales.
+ni endpoint público para consultarla o editarla desde esta pantalla. La UI no
+inventa reglas fuera de los nombres y rangos publicados por el contrato.
+
+La edición del límite semanal presenta los valores en horas y minutos. Si el
+backend responde `409 WEEKLY_ORDINARY_LIMIT_EXCEEDED`, la UI muestra los nombres
+de los horarios incompatibles cuando vienen en `details` y no modifica esos
+horarios automáticamente. Las mutaciones invalidan también las consultas de
+horarios para refrescar sus resúmenes oficiales.
+
+Las reglas de recordatorio sólo configuran la política administrativa; esta
+pantalla no crea suscripciones, no solicita permisos del navegador y no implementa
+Web Push ni service worker.
 
 Pendientes: confirmar con diseño la distribución final y coordinar con backend si se
 requiere administrar la zona horaria o nuevos parámetros. La pantalla no integra
@@ -1380,9 +1395,9 @@ El estado se determina comparando las versiones con
 `/api/settings/current` y `/api/settings/programmed`: **Vigente**, **Anterior** o
 **Programada**.
 
-Las mutaciones existentes invalidan la clave de configuración completa, por lo
-que el historial se actualiza después de guardar cambios o inicializar la
-instalación. El endpoint no ofrece paginación ni un nombre de responsable, sólo
+Las mutaciones existentes invalidan la clave de configuración completa y las
+consultas de horarios, por lo que el historial se actualiza después de guardar
+cambios o inicializar la instalación. El endpoint no ofrece paginación ni un nombre de responsable, sólo
 `actorId`; por ello no se muestran datos adicionales ni se inventa una
 identidad. La distribución visual es provisional y conserva el historial laboral
 sin convertir la colección legacy en una configuración activa.
