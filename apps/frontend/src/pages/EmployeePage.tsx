@@ -1,4 +1,8 @@
 import { getOwnAttendanceState, getOwnDayHistory } from '../api/employeeAttendance';
+import type { AttendanceMovementType } from '@checador/contracts';
+import { EmployeeAttendanceActions } from '../components/employee/EmployeeAttendanceActions';
+import { useRegisterEmployeeMovement } from '../components/employee/useEmployeeAttendance';
+import { useEffect } from 'react';
 import { operationalStatePresentation, movementPresentation } from '../presentation/attendance';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -50,7 +54,9 @@ export function EmployeeStatusPage() {
     queryFn: () => getOwnAttendanceState(session!.user), enabled: Boolean(session), retry: false, staleTime: 0, gcTime: 0 });
   const day = useQuery({ queryKey: ['employee-day', session?.user.id, state.data?.employeeId, state.data?.workDate, state.dataUpdatedAt],
     queryFn: () => getOwnDayHistory(state.data!), enabled: state.isSuccess && !state.isFetching, refetchOnWindowFocus: false, retry: false });
+  const movement = useRegisterEmployeeMovement();
   const current = state.isSuccess ? state.data : undefined;
+  const personal = current && 'meal' in current ? current : undefined;
   const visual = current ? operationalStatePresentation[current.operationalState] : undefined;
   const busy = state.isFetching || day.isFetching;
   const history = current && day.isSuccess ? day.data : undefined;
@@ -62,6 +68,14 @@ export function EmployeeStatusPage() {
   }).format(new Date(instant)) + ' UTC';
   const stateError = state.error instanceof ApiClientError ? state.error.message : 'No fue posible consultar tu estado. Intenta actualizar.';
   const dayError = day.error instanceof ApiClientError ? day.error.message : 'No fue posible consultar los movimientos. Intenta actualizar.';
+  useEffect(() => {
+    if (!personal?.nextStateChangeAt) return;
+    const delay = Math.max(0, Date.parse(personal.nextStateChangeAt) - Date.parse(personal.serverTime)) + 50;
+    const timer = window.setTimeout(() => { void state.refetch(); }, delay);
+    return () => window.clearTimeout(timer);
+  }, [personal?.nextStateChangeAt, personal?.serverTime, state.refetch]);
+  const formatScheduledTime = (instant: string | null | undefined) => instant ? time(instant) : 'No configurado';
+  const registerMovement = (type: AttendanceMovementType, reason?: string) => movement.mutate({ type, ...(reason === undefined ? {} : { reason }) });
   return <section className="employee-status" aria-labelledby="employee-status-title" aria-busy={busy}>
     <div className="employee-current">
       <h1 id="employee-status-title">Tu estado actual es</h1>
@@ -76,6 +90,10 @@ export function EmployeeStatusPage() {
       <p id="employee-state-availability" className="employee-availability" role={state.isError ? 'alert' : 'status'}>
         {state.isError ? stateError : current ? `Fecha laboral: ${current.workDate}. ${current.dayStatus === 'COMPLETED' ? 'Jornada finalizada.' : current.dayStatus === 'INCOMPLETE' ? 'Jornada cerrada incompleta; no implica una salida registrada.' : current.dayStatus === 'OPEN' ? 'Jornada abierta.' : 'Sin jornada ordinaria registrada.'}` : 'Consultando tu jornada…'}
       </p>
+      {current ? <>
+        <div className="employee-schedule-summary" aria-label="Información de la jornada"><p><span>Horario laboral</span><strong>{formatScheduledTime(personal?.scheduledStartAt)} – {formatScheduledTime(personal?.scheduledEndAt)}</strong></p><p><span>Horario de comida</span><strong>{personal?.meal.scheduled ? `${formatScheduledTime(personal.meal.scheduledStartAt)} – ${formatScheduledTime(personal.meal.scheduledEndAt)}` : 'No programado'}</strong></p>{personal?.nextStateChangeAt ? <p><span>Próximo cambio</span><strong>{formatScheduledTime(personal.nextStateChangeAt)}</strong></p> : null}{personal?.restriction ? <p className="employee-error"><span>Restricción</span><strong>{personal.restriction}</strong></p> : null}</div>
+        <EmployeeAttendanceActions availableMovements={current.availableMovements} isPending={movement.isPending} error={movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} />
+      </> : null}
     </div>
     <section className="employee-day" aria-labelledby="employee-day-title">
       <h2 id="employee-day-title">Historial del día</h2>

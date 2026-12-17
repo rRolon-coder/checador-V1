@@ -393,7 +393,7 @@ ADMIN/AUDITOR, no EMPLOYEE puro.
 | Catálogos y versiones | `/api/schedules`, `/api/zones`, `/:id/versions`, `/:id/deactivate` | Horarios integrado en Configuración provisional; gestión de zonas pendiente. |
 | Asignaciones | `POST/DELETE /api/employees/:id/schedule`, `GET /:id/schedule/history`, `POST /:id/zones`, `DELETE /:id/zones/:zoneId`, `GET /:id/zones/history` bajo `/api/employees` | Asignación y consulta histórica por trabajador. |
 | Configuración | `GET /api/settings/{current,history,programmed}`, `POST /api/settings/{initialize,workforce}` | Tolerancias, corte, límite semanal, comida y recordatorios Web Push; no incluye opciones retiradas de WhatsApp. |
-| Checado web personal | `GET /api/attendance/me/state`, `POST /api/attendance/me/movements` | Servicios de estado, geolocalización, CSRF, idempotencia y errores integrados; botones y diseño de la vista siguen pendientes. |
+| Checado web personal | `GET /api/attendance/me/state`, `POST /api/attendance/me/movements` | Servicios y botones provisionales integrados; el diseño definitivo depende de la propuesta Figma pendiente de lectura por límite MCP. |
 | Horarios de comida | `POST /api/schedules/preview`, campos `mealStartTime`/`mealEndTime` y movimientos `MEAL_START`/`MEAL_END` | Configuración, resumen semanal y tipos visuales integrados; registro desde la vista y avisos siguen pendientes. No inferir comida desde motivos libres. |
 | Web Push | `/api/push/config`, `/api/push/subscriptions`, `/api/push/subscriptions/:id/test` | Permiso, suscripción, dispositivos, revocación, service worker y recepción de recordatorios. |
 | Intervenciones administrativas | `POST /api/attendance/interventions/{justify,complete,correct,invalidate}` | Editor ADMIN, motivo, `expectedRevision` y recuperación de conflictos 409. |
@@ -931,7 +931,15 @@ exclusiva del backend.
 
 Los hooks exponen estados de carga/error y, tras un registro exitoso, invalidan el
 estado personal, el historial del día y las consultas de asistencia. Todavía no se
-añaden botones ni se modifica el diseño de la vista del trabajador.
+implementa PWA, service worker ni Web Push. La vista incluye botones provisionales
+para todas las acciones autorizadas por `availableMovements`, un modal de motivo
+para `TEMPORARY_EXIT`, confirmación únicamente después del `WebReceipt` y un
+resumen de horario, comida, restricciones y próximo cambio. La consulta se
+programa usando la diferencia entre `nextStateChangeAt` y `serverTime`.
+
+La lectura solicitada del nodo Figma `200:352` no pudo realizarse porque el MCP
+alcanzó el límite del plan Starter; por ello los estilos del botón reutilizan la
+identidad visual existente y quedan pendientes de ajuste contra esa referencia.
 
 ### Horarios de comida — integración provisional; Web Push pendiente
 

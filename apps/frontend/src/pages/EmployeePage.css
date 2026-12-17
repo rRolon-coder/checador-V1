@@ -28,6 +28,10 @@
 .employee-current .employee-last-update { margin-top: 14px; color: var(--admin-muted); font-size: 10px; }
 .employee-page .employee-availability { color: var(--admin-muted); font-size: 12px; line-height: 1.6; }
 .employee-current .employee-availability { margin-top: 16px; }
+.employee-schedule-summary { display: grid; gap: 8px; margin-top: 20px; padding: 14px; border-radius: var(--admin-radius); background: #f7faff; text-align: left; }
+.employee-schedule-summary p { display: flex; justify-content: space-between; gap: 12px; margin: 0; color: var(--admin-muted); font-size: 11px; }
+.employee-schedule-summary strong { color: var(--admin-heading); font-weight: 500; text-align: right; }
+.employee-schedule-summary .employee-error strong { color: #9c2e25; }
 .employee-day { margin-top: 48px; }
 .employee-day .employee-availability { padding-block: 24px; }
 .employee-page .employee-error { color: #9c2e25; padding-bottom: 16px; }
@@ -62,6 +66,7 @@
   .employee-unknown { min-height: 240px; }
   .employee-current .employee-refresh { max-width: 320px; margin-inline: auto; }
   .employee-current .employee-last-update { font-size: 12px; }
+  .employee-schedule-summary p { font-size: 12px; }
   .employee-page .employee-availability { font-size: 14px; }
   .employee-day { margin-top: 0; }
   .employee-day .employee-availability { max-width: 60ch; padding-bottom: 8px; }
