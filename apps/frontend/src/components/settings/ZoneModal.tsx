@@ -26,8 +26,10 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
   const pending = busy || save.isPending || deactivate.isPending;
   useEffect(() => { if (current && id) setDraft(zoneDraft(current)); }, [current, id]);
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close(); }, []);
-  return <dialog ref={dialog} className="create-user-modal edit-user-modal zone-modal" aria-labelledby="zone-title" onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
+  return <dialog ref={dialog} className="create-user-modal edit-user-modal zone-modal settings-modal" aria-labelledby="zone-title" aria-describedby="zone-description" onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
+    <button className="settings-modal-close" type="button" aria-label="Cerrar" disabled={pending} onClick={onClose}>×</button>
     <h2 id="zone-title">{id ? 'Editar zona' : 'Nueva zona'}</h2>
+    <p id="zone-description" className="settings-modal-description">{id ? 'Consulta la versión vigente y conserva el historial de la zona.' : 'Define el área donde se validará la asistencia de tus colaboradores.'}</p>
     {id && (details.detail.isPending || details.versions.isPending) ? <p role="status">Cargando datos de la zona…</p> : id && (details.detail.isError || details.versions.isError) ? <div role="alert"><p>{zoneError(details.detail.error ?? details.versions.error)}</p><button type="button" onClick={() => { void details.detail.refetch(); void details.versions.refetch(); }}>Reintentar</button></div> : <form onSubmit={event => {
       event.preventDefault(); if (pending) return;
       const parsed = validateZone(draft); if (!parsed.success) { setError('Revisa el nombre, las coordenadas y el radio. La latitud debe estar entre -90 y 90, la longitud entre -180 y 180 y el radio debe ser mayor que cero.'); return; }
@@ -54,7 +56,7 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
         </article>)}
       </details> : null}
       {error || save.isError || deactivate.isError ? <p className="create-user-error" role="alert">{error ?? zoneError(save.error ?? deactivate.error)}</p> : null}
-      <div className="create-user-actions edit-user-actions"><button type="button" disabled={pending} onClick={onClose}>Cancelar</button><button type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar zona'}</button></div>
+      <div className="create-user-actions edit-user-actions"><button type="button" disabled={pending} onClick={onClose}>Cancelar</button><button type="submit" disabled={pending}>{pending ? 'Guardando…' : id ? 'Guardar cambios' : 'Crear zona'}</button></div>
     </form>}
     <ConfirmationModal open={confirmDeactivate} title="Desactivar zona" message="La zona dejará de estar disponible para nuevas validaciones y se conservará su historial." confirmLabel="Desactivar zona" busy={deactivate.isPending} onCancel={() => setConfirmDeactivate(false)} onConfirm={() => { setConfirmDeactivate(false); setBusy(true); deactivate.mutate(undefined, { onSuccess: onSaved, onError: errorValue => setError(zoneError(errorValue)), onSettled: () => setBusy(false) }); }} />
   </dialog>;

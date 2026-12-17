@@ -1453,3 +1453,39 @@ La auditoría actual no encuentra llamadas a `alert()`, `confirm()` o `prompt()`
 en `apps/frontend/src`. Los diálogos de selección de archivos, permisos de
 ubicación y otros controles gestionados directamente por el navegador quedan
 fuera de esta convención.
+
+### Configuración ADMIN — rediseño provisional
+
+Las tres pestañas de `SettingsPage` conservan sus rutas, consultas y mutaciones,
+pero ahora usan una navegación visual por tarjetas y una presentación responsive:
+horarios y zonas se muestran como tarjetas compactas, y la configuración general
+se agrupa en reglas laborales, WhatsApp, cambios programados e historial de sólo
+lectura. Los modales de horarios y zonas reutilizan los contratos existentes,
+incluyen cierre accesible, apartados desplegables y la confirmación centralizada
+para desactivaciones. La facilidad de captura para aplicar las mismas horas a
+varios días sólo transforma el formulario al arreglo `days` del contrato; no
+añade reglas al backend. La representación del radio de una zona es esquemática,
+no un mapa geográfico.
+
+Se usan radios discretos de 4px para tarjetas, controles y modales, y 4–6px en
+campos existentes; no se introducen píldoras ni sombras pronunciadas. La
+distribución y estos valores son provisionales y deberán revisarse cuando el
+diseño definitivo de Figma esté disponible. No se modificaron endpoints,
+vigencias, versionado, asignaciones, CSRF ni permisos.
+
+El formulario provisional de horarios utiliza una selección compacta de días y
+una casilla de 16px para aplicar las mismas horas. En modalidad uniforme sólo
+se muestran las horas de entrada y salida una vez; en modalidad personalizada
+se muestran únicamente los días seleccionados en una cuadrícula de tres
+columnas. La modalidad uniforme se transforma al arreglo semanal que exige el
+contrato y conserva los valores personalizados mientras se alterna el control.
+El modal se limita a 540px en escritorio y usa desplazamiento interno cuando
+el contenido lo requiere; estos criterios visuales aplican tanto a **Nuevo
+horario** como a **Editar horario** y son provisionales.
+
+En **Configuración general**, la zona horaria se comunica mediante una nota
+informativa sin exponer un valor que el contrato no proporciona. Los cambios
+programados se muestran de forma compacta con fechas `dd/mm/aaaa`, y el
+historial se conserva en un modal de sólo lectura abierto mediante **Ver
+historial**. Los botones de los formularios mantienen dimensiones compactas y
+alineación a la derecha; toda esta distribución sigue siendo provisional.
