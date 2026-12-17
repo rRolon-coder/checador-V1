@@ -33,9 +33,10 @@ export function AdminDashboardPage() {
   const items = attendance.isSuccess ? attendance.data.items : [];
   const operational = attendance.isSuccess ? attendance.data.operational : undefined;
   const matches = (item: typeof items[number], label: string | null) => label === 'Activos' ? item.laborStatus === 'ACTIVE'
-    : label === 'En jornada' ? item.operationalState === 'WORKING' : label === 'Salida temporal' ? item.operationalState === 'ON_PERMISSION'
+    : label === 'En jornada' ? item.operationalState === 'WORKING' : label === 'Salida temporal' ? item.operationalState === 'ON_PERMISSION' || item.operationalState === 'ON_MEAL'
       : label === 'Fuera de jornada' ? item.operationalState === 'OUTSIDE' : true;
   const filtered = items.filter(item => matches(item, selected));
+  const temporaryExitCount = operational ? operational.onPermission + (operational.onMeal ?? 0) : undefined;
   const pages = Math.max(1, Math.ceil(filtered.length / 6));
   const page = Math.min(requestedPage, pages);
   const visible = filtered.slice((page - 1) * 6, page * 6);
@@ -67,7 +68,7 @@ export function AdminDashboardPage() {
         <div className="admin-dashboard-personnel">
           <div className="admin-dashboard-filters" role="group" aria-label="Filtrar estado del personal" aria-describedby="dashboard-availability">
             {filters.map((filter) => <StatusFilterCard key={filter.label} {...filter}
-              count={attendance.isSuccess ? items.filter(item => matches(item, filter.label)).length : undefined}
+              count={attendance.isSuccess ? filter.label === 'Salida temporal' && temporaryExitCount !== undefined ? temporaryExitCount : items.filter(item => matches(item, filter.label)).length : undefined}
               selected={selected === filter.label}
               onSelect={() => { setSelected(selected === filter.label ? null : filter.label); setPage(1); }} />)}
           </div>

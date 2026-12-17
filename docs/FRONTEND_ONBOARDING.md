@@ -1330,6 +1330,15 @@ estados de carga, error, ausencia de resultados y descarga en curso permanecen
 separados; una exportación no se habilita sin una consulta exitosa y no se
 duplican solicitudes mientras está pendiente.
 
+Las etiquetas de movimiento, estado laboral, estado de jornada, categoría y
+procedencia se presentan en español usando la presentación compartida; por ello
+`MEAL_START` y `MEAL_END` quedan reconocibles si una fila compatible los entrega.
+El backend actual no incluye esos movimientos en todos los tipos de reporte ni
+expone incidencias de comida, tiempos de comida, límites semanales u horas netas
+en `reportRowSchema`, así que no se agregan columnas ni filas sintéticas. La
+exportación mantiene exactamente los filtros efectivos de la consulta JSON y
+continúa delegando el contenido y estructura del PDF/XLSX al servidor.
+
 Limitaciones actuales: el backend construye los cinco reportes desde su dataset y
 sus filtros, pero no existe todavía una especificación visual definitiva ni un
 resumen global de actividad reciente independiente de estos reportes. La pantalla
@@ -1484,6 +1493,15 @@ registro, completas, incompletas y justificadas; puntualidad; salidas
 temporales; duraciones conocidas e intervenciones por acción. Los valores nulos
 (por ejemplo, porcentajes sin denominador) se muestran como desconocidos y no
 como cero. Las duraciones se muestran en minutos, tal como define el contrato.
+
+El dashboard operativo también entrega `working`, `onPermission` y `onMeal`; los
+dos últimos se muestran en el resumen y `ON_MEAL` tiene filtro propio en la lista
+de colaboradores. El calendario se consulta completo, página por página, antes
+de aplicar filtros locales, por lo que una página aislada no se usa para contar
+indicadores globales. El contrato actual no expone agregados de tiempo de comida,
+permisos, horas netas, límites semanales ni incidencias específicas de comida en
+`dashboardStatistics`; la interfaz no los reconstruye ni los presenta como si
+existieran.
 
 El calendario sigue siendo la fuente de la lista de colaboradores y no se usa
 para fabricar una actividad reciente global. Esa sección permanece pendiente

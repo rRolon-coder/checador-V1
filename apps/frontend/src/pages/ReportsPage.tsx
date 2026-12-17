@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { reportListQuerySchema } from '@checador/contracts';
+import { reportListQuerySchema, type ReportRow } from '@checador/contracts';
 import { useMemo, useState } from 'react';
 import { listEmployees } from '../api/employees';
 import { listSchedules, listZones } from '../api/employeeManagement';
@@ -11,9 +11,10 @@ import departuresIcon from '../assets/icons/departures.svg';
 import searchIcon from '../assets/icons/search.svg';
 import filterIcon from '../assets/icons/clarity_filter-solid.svg';
 import downloadIcon from '../assets/icons/file-download.svg';
+import { movementPresentation } from '../presentation/attendance';
 import './ReportsPage.css';
 
-type ReportType = 'ATTENDANCE' | 'PUNCTUALITY' | 'TEMPORARY_EXITS' | 'INCIDENTS' | 'INTERVENTIONS';
+type ReportType = ReportRow['reportType'];
 type Draft = { from: string; to: string; employeeId: string; scheduleId: string; zoneId: string; laborStatus: string; dayStatus: string; classification: string; interventionAction: string; view: 'EFFECTIVE' | 'ORIGINAL' };
 const reportTypes: Array<[ReportType, string]> = [['ATTENDANCE', 'Asistencia'], ['PUNCTUALITY', 'Puntualidad'], ['TEMPORARY_EXITS', 'Salidas temporales'], ['INCIDENTS', 'Incidencias'], ['INTERVENTIONS', 'Intervenciones administrativas']];
 const reportIcons: Record<ReportType, string> = { ATTENDANCE: entriesIcon, PUNCTUALITY: searchIcon, TEMPORARY_EXITS: departuresIcon, INCIDENTS: filterIcon, INTERVENTIONS: downloadIcon };
@@ -27,11 +28,27 @@ const columns: Record<ReportType, string[]> = {
 };
 const initialDraft: Draft = { from: '', to: '', employeeId: '', scheduleId: '', zoneId: '', laborStatus: '', dayStatus: '', classification: '', interventionAction: '', view: 'EFFECTIVE' };
 
-function displayValue(key: string, value: unknown, timezone?: string) {
-  if (value === null || value === undefined || value === '') return '—';
+const enumLabels: Record<string, string> = {
+  ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo',
+  OPEN: 'Abierta', COMPLETED: 'Completada', INCOMPLETE: 'Incompleta',
+  ON_TIME: 'A tiempo', LATE: 'Retardo', EARLY: 'Salida anticipada', AFTER_SCHEDULE: 'Después del horario',
+  ORDINARY: 'Ordinario', ADMINISTRATIVE: 'Administrativo',
+  ATTENDANCE: 'Asistencia', JUSTIFIED_ABSENCE: 'Ausencia justificada', INVALIDATED: 'Invalidada',
+  WORKDAY_WITH_RECORD: 'Jornada con registro', WORKDAY_NO_RECORD: 'Jornada sin registro', JUSTIFIED: 'Justificada',
+  NOT_EMPLOYED: 'No contratado', NOT_ACTIVE: 'No activo', NO_SCHEDULE: 'Sin horario', REST_DAY: 'Descanso',
+  FUTURE: 'Futura', CURRENT_IN_PROGRESS: 'En curso',
+};
+
+function displayValue(key: string, value: unknown, timezone?: string, row?: ReportRow) {
+  if (value === null || value === undefined || value === '') {
+    if (['durationMinutes', 'temporaryDurationMinutes', 'durationWithoutTemporaryMinutes'].includes(key) && row?.durationKnown === false) return 'Desconocida';
+    return '—';
+  }
   if ((key === 'effectiveAt' || key === 'endAt') && typeof value === 'string') {
     return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone }).format(new Date(value));
   }
+  if (key === 'movementType' && typeof value === 'string' && value in movementPresentation) return movementPresentation[value as keyof typeof movementPresentation].label;
+  if (typeof value === 'string' && value in enumLabels) return enumLabels[value];
   if (key === 'hasInterventions' && typeof value === 'boolean') return value ? 'Sí' : 'No';
   if (typeof value === 'object') return JSON.stringify(value);
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return `${value}`;
@@ -96,7 +113,7 @@ export function ReportsPage() {
       {report.isError ? <p className="reports-message reports-error" role="alert">{report.error instanceof ApiClientError ? report.error.message : 'No fue posible consultar el reporte.'}</p> : null}
       {!applied ? <div className="reports-empty-state"><img src={searchIcon} alt="" /><h3>Consulta tu primer reporte</h3><p>Selecciona un periodo y pulsa Consultar para visualizar los resultados</p></div> : null}
       {report.data && report.data.items.length === 0 ? <p className="reports-message">No se encontraron registros para los filtros seleccionados.</p> : null}
-      {report.data && report.data.items.length > 0 ? <div className="reports-table-wrap"><table className="reports-table"><thead><tr>{columns[type].map((column) => <th key={column}>{labels[column] ?? column}</th>)}</tr></thead><tbody>{report.data.items.map((row) => <tr key={row.rowId}>{columns[type].map((column) => <td key={column}>{displayValue(column, row[column as keyof typeof row], report.data?.timezone)}</td>)}</tr>)}</tbody></table></div> : null}
+      {report.data && report.data.items.length > 0 ? <div className="reports-table-wrap"><table className="reports-table"><thead><tr>{columns[type].map((column) => <th key={column}>{labels[column] ?? column}</th>)}</tr></thead><tbody>{report.data.items.map((row) => <tr key={row.rowId}>{columns[type].map((column) => <td key={column}>{displayValue(column, row[column as keyof typeof row], report.data?.timezone, row)}</td>)}</tr>)}</tbody></table></div> : null}
       {report.data && report.data.total > report.data.pageSize ? <div className="reports-pagination"><button className="reports-page-button" type="button" disabled={page <= 1 || report.isFetching} onClick={() => setPage((current) => current - 1)} aria-label="Página anterior">←</button><span>Página {report.data.page} de {totalPages}</span><button className="reports-page-button" type="button" disabled={page >= totalPages || report.isFetching} onClick={() => setPage((current) => current + 1)} aria-label="Página siguiente">→</button></div> : null}
     </div>
   </section>;

@@ -54,6 +54,17 @@ describe('Dashboard ADMIN', () => {
     expect(fetchMock.mock.calls.every(([path]) => path === '/api/auth/me')).toBe(true);
   });
 
+  it('agrupa comida y permiso en el contador oficial de salida temporal', async () => {
+    vi.mocked(getUserAttendance).mockResolvedValueOnce({
+      items: [calendarDaySchema.parse(reportExamples.calendar)],
+      operational: { ...reportExamples.operational, onPermission: 1, onMeal: 2 },
+      localDate: '2030-01-15', timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:00:00.000Z',
+    });
+    renderSession(['ADMIN']);
+    expect(await screen.findByRole('button', { name: 'Salida temporal: 3' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /En comida/ })).not.toBeInTheDocument();
+  });
+
   it.each<Role>(['EMPLOYEE'])('redirige %s a su vista propia', async (role) => {
     renderSession([role]);
     expect(await screen.findByRole('heading', { name: 'Tu estado actual es' })).toBeInTheDocument();
