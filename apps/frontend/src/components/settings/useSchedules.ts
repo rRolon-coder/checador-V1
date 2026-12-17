@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type CreateScheduleVersionRequest } from '@checador/contracts';
+import { type CreateScheduleRequest, type CreateScheduleVersionRequest } from '@checador/contracts';
 import { useAuth } from '../../auth/AuthContext';
 import { ApiClientError } from '../../api/client';
-import { getSchedulesPage, getSchedule, getScheduleVersions, getScheduleAssignedEmployees, saveSchedule, deactivateSchedule, scheduleKeys } from '../../api/schedules';
+import { getSchedulesPage, getSchedule, getScheduleVersions, getScheduleAssignedEmployees, saveSchedule, previewSchedule, deactivateSchedule, scheduleKeys } from '../../api/schedules';
 
 export function scheduleError(error: unknown) {
+  if (error instanceof ApiClientError && error.response.code === 'WEEKLY_ORDINARY_LIMIT_EXCEEDED') return 'El horario excede el límite semanal vigente. Revisa el resumen antes de guardar.';
   return error instanceof ApiClientError ? error.message : 'No fue posible confirmar la operación. Revisa la conexión y actualiza la consulta antes de reintentar.';
 }
 export function useSchedules(page: number) {
@@ -29,6 +30,14 @@ export function useSaveSchedule(id: string | null) {
         client.invalidateQueries({ queryKey: ['users', 'attendance'] }),
       ]);
     },
+  });
+}
+
+export function usePreviewSchedule(id: string | null) {
+  const { session } = useAuth();
+  return useMutation({
+    mutationFn: (input: CreateScheduleRequest) => previewSchedule(input, session!.csrfToken, id !== null),
+    retry: false,
   });
 }
 

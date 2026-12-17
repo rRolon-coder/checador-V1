@@ -7,7 +7,7 @@ import { weekdayNames } from './scheduleForm';
 function dayGroups(version: ScheduleVersion) {
   const groups = new Map<string, string[]>();
   version.days.filter((day): day is typeof day & { startTime: string; endTime: string } => Boolean(day.isWorkday && day.startTime && day.endTime)).forEach(day => {
-    const key = `${day.startTime ?? ''}–${day.endTime ?? ''}`;
+    const key = `${day.startTime ?? ''}–${day.endTime ?? ''} · ${day.mealStartTime && day.mealEndTime ? `comida ${day.mealStartTime}–${day.mealEndTime}` : 'sin comida'}`;
     groups.set(key, [...(groups.get(key) ?? []), weekdayNames[day.weekday - 1] ?? '']);
   });
   return [...groups.entries()];
@@ -31,7 +31,7 @@ export function SchedulesTab() {
         const version = schedule.currentVersion;
         return <article className="settings-resource-card" key={schedule.id}>
           <div className="settings-resource-card-heading"><div><h3>{version?.name ?? 'Sin versión vigente'}</h3><span className={`settings-status ${version?.enabled ? 'is-enabled' : 'is-disabled'}`}>{version ? version.enabled ? 'Vigente' : 'Deshabilitado' : 'Sin versión'}</span></div><span className="settings-version">{version ? `Versión ${version.version}` : '—'}</span></div>
-          {version ? <><div className="schedule-day-indicators" aria-label="Días laborales">{version.days.map(day => <span className={day.isWorkday ? 'is-workday' : ''} key={day.weekday} title={day.isWorkday ? `${weekdayNames[day.weekday - 1]} ${day.startTime}–${day.endTime}` : `${weekdayNames[day.weekday - 1]} no laboral`}>{(weekdayNames[day.weekday - 1] ?? '').slice(0, 2)}</span>)}</div><div className="schedule-card-times">{dayGroups(version).length ? dayGroups(version).map(([hours, days]) => <p key={hours}><strong>{hours}</strong><span>{days.join(', ')}</span></p>) : <p>Sin días laborales configurados</p>}</div><dl className="settings-resource-meta"><div><dt>Vigente desde</dt><dd>{version.effectiveFromDate}</dd></div></dl></> : <p className="settings-empty-hint">No hay una versión vigente para mostrar.</p>}
+          {version ? <><div className="schedule-day-indicators" aria-label="Días laborales">{version.days.map(day => <span className={day.isWorkday ? 'is-workday' : ''} key={day.weekday} title={day.isWorkday ? `${weekdayNames[day.weekday - 1]} ${day.startTime}–${day.endTime}${day.mealStartTime && day.mealEndTime ? ` · comida ${day.mealStartTime}–${day.mealEndTime}` : ''}` : `${weekdayNames[day.weekday - 1]} no laboral`}>{(weekdayNames[day.weekday - 1] ?? '').slice(0, 2)}</span>)}</div><div className="schedule-card-times">{dayGroups(version).length ? dayGroups(version).map(([hours, days]) => <p key={hours}><strong>{hours}</strong><span>{days.join(', ')}</span></p>) : <p>Sin días laborales configurados</p>}</div><dl className="settings-resource-meta"><div><dt>Vigente desde</dt><dd>{version.effectiveFromDate}</dd></div></dl></> : <p className="settings-empty-hint">No hay una versión vigente para mostrar.</p>}
           <button type="button" className="settings-card-action" aria-label={`Editar horario: ${version?.name ?? 'Sin versión vigente'}`} onClick={event => { trigger.current = event.currentTarget; setNotice(''); setEditor({ id: schedule.id }); }}>Editar horario</button>
         </article>;
       })}</div>}

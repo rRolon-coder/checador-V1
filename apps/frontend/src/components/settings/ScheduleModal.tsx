@@ -1,14 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ScheduleVersion } from '@checador/contracts';
+import { weeklySummarySchema, type ScheduleVersion } from '@checador/contracts';
 import { scheduleDraft, validateSchedule, weekdayNames } from './scheduleForm';
-import { useSaveSchedule, useDeactivateSchedule, useScheduleDetails, scheduleError } from './useSchedules';
+import { useSaveSchedule, usePreviewSchedule, useDeactivateSchedule, useScheduleDetails, scheduleError } from './useSchedules';
 import '../admin/CreateUserModal.css';
 import '../admin/EditUserModal.css';
 import { ConfirmationModal } from '../feedback/ConfirmationModal';
 
 function hasUniformHours(days: ReturnType<typeof scheduleDraft>) {
   const workdays = days.filter(day => day.isWorkday);
-  return workdays.length > 0 && workdays.every(day => day.startTime === workdays[0]?.startTime && day.endTime === workdays[0]?.endTime);
+  return workdays.length > 0 && workdays.every(day => day.startTime === workdays[0]?.startTime && day.endTime === workdays[0]?.endTime
+    && day.mealStartTime === workdays[0]?.mealStartTime && day.mealEndTime === workdays[0]?.mealEndTime);
+}
+
+type WeeklySummary = ReturnType<typeof weeklySummarySchema.parse>;
+
+function duration(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const remaining = minutes % 60;
+  return `${hours} h ${String(remaining).padStart(2, '0')} min`;
+}
+
+function WeeklySummary({ summary, days }: { summary: WeeklySummary; days: ReturnType<typeof scheduleDraft> }) {
+  const rest = new Set(summary.restWeekdays);
+  const workdayNames = days.filter(day => !rest.has(day.weekday)).map(day => weekdayNames[day.weekday - 1]);
+  const restdayNames = summary.restWeekdays.map(day => weekdayNames[day - 1]);
+  return <section className="schedule-weekly-summary" aria-labelledby="schedule-weekly-summary-title">
+    <h3 id="schedule-weekly-summary-title">Resumen semanal</h3>
+    <p><strong>Días laborables:</strong> {workdayNames.join(', ') || 'Ninguno'}</p>
+    <p><strong>Días de descanso:</strong> {restdayNames.join(', ') || 'Ninguno'}</p>
+    <dl>
+      <div><dt>Horas brutas</dt><dd>{duration(summary.weeklyGrossMinutes)}</dd></div>
+      <div><dt>Tiempo de comida</dt><dd>{duration(summary.weeklyMealMinutes)}</dd></div>
+      <div><dt>Horas ordinarias</dt><dd>{duration(summary.weeklyOrdinaryMinutes)}</dd></div>
+      <div><dt>Límite semanal vigente</dt><dd>{duration(summary.weeklyLimitMinutes)}</dd></div>
+    </dl>
+    <p className={summary.exceedsWeeklyLimit ? 'schedule-weekly-warning' : 'schedule-weekly-ok'} role={summary.exceedsWeeklyLimit ? 'alert' : 'status'}>
+      {summary.exceedsWeeklyLimit ? 'El horario excede el límite semanal vigente.' : 'El horario está dentro del límite semanal vigente.'}
+    </p>
+  </section>;
 }
 
 function ScheduleForm({ id, initial, onSaved, onBusy, onClose }: {
@@ -21,21 +50,38 @@ function ScheduleForm({ id, initial, onSaved, onBusy, onClose }: {
   const [sameHours, setSameHours] = useState(() => hasUniformHours(scheduleDraft(initial)));
   const [uniformStart, setUniformStart] = useState(() => scheduleDraft(initial).find(day => day.isWorkday)?.startTime ?? '');
   const [uniformEnd, setUniformEnd] = useState(() => scheduleDraft(initial).find(day => day.isWorkday)?.endTime ?? '');
+  const [uniformMealStart, setUniformMealStart] = useState(() => scheduleDraft(initial).find(day => day.isWorkday)?.mealStartTime ?? '');
+  const [uniformMealEnd, setUniformMealEnd] = useState(() => scheduleDraft(initial).find(day => day.isWorkday)?.mealEndTime ?? '');
   const [error, setError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<WeeklySummary | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const inFlight = useRef(false);
   const save = useSaveSchedule(id);
+  const preview = usePreviewSchedule(id);
   const deactivate = useDeactivateSchedule(id ?? '');
-  const pending = save.isPending || deactivate.isPending;
+  const pending = save.isPending || preview.isPending || deactivate.isPending;
+  const daysForSubmit = () => sameHours
+    ? days.map(day => day.isWorkday ? { ...day, startTime: uniformStart, endTime: uniformEnd, mealStartTime: uniformMealStart, mealEndTime: uniformMealEnd } : day)
+    : days;
+  const requestPreview = () => {
+    const parsed = validateSchedule(name, enabled, daysForSubmit());
+    if (!parsed.success) {
+      setError('Revisa el nombre y las horas: ambas horas de comida deben estar completas y dentro de la jornada laboral.');
+      return;
+    }
+    setError(null); onBusy(true);
+    preview.mutate({ name: parsed.data.name, days: parsed.data.days }, {
+      onSuccess: setSummary,
+      onError: errorValue => setError(scheduleError(errorValue)),
+      onSettled: () => onBusy(false),
+    });
+  };
   return <><form onSubmit={event => {
     event.preventDefault();
     if (inFlight.current) return;
-    const daysForSubmit = sameHours
-      ? days.map(day => day.isWorkday ? { ...day, startTime: uniformStart, endTime: uniformEnd } : day)
-      : days;
-    const parsed = validateSchedule(name, enabled, daysForSubmit);
+    const parsed = validateSchedule(name, enabled, daysForSubmit());
     if (!parsed.success) {
-      setError('Revisa el nombre (1 a 120 caracteres) y las horas: cada día laboral requiere entrada y salida, con salida posterior a la entrada.'); return;
+      setError('Revisa el nombre y las horas: ambas horas de comida deben estar completas y dentro de la jornada laboral.'); return;
     }
     setError(null); inFlight.current = true; onBusy(true);
     if (id && initial?.enabled && !enabled) {
@@ -50,17 +96,23 @@ function ScheduleForm({ id, initial, onSaved, onBusy, onClose }: {
       <legend className="create-user-sr-only">Datos del horario</legend>
       <label className="create-user-field">Nombre del horario<input autoFocus value={name} required maxLength={120} onChange={event => setName(event.target.value)} /></label>
       {id ? <label className="edit-user-switch"><input role="switch" type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} /><span className="edit-user-switch-track" aria-hidden="true" /><span>Horario habilitado</span></label> : null}
-      <p className="create-user-field-hint">Marca los días laborales e indica sus horas. Los días no laborales se envían sin horas. No se admiten intervalos que crucen medianoche.</p>
-      <label className="settings-check-option"><input type="checkbox" checked={sameHours} onChange={event => { const enabledSame = event.target.checked; setSameHours(enabledSame); if (enabledSame) { const source = days.find(day => day.isWorkday); setUniformStart(source?.startTime ?? ''); setUniformEnd(source?.endTime ?? ''); } }} /><span>Aplicar las mismas horas a todos los días seleccionados</span></label>
+      <p className="create-user-field-hint">Marca los días laborales e indica sus horas. Los días no laborales se envían sin horas. La comida, si se configura, debe quedar dentro de la jornada.</p>
+      <label className="settings-check-option"><input type="checkbox" checked={sameHours} onChange={event => { const enabledSame = event.target.checked; if (enabledSame) { const source = days.find(day => day.isWorkday); setUniformStart(source?.startTime ?? ''); setUniformEnd(source?.endTime ?? ''); setUniformMealStart(source?.mealStartTime ?? ''); setUniformMealEnd(source?.mealEndTime ?? ''); } else { setDays(current => current.map(day => day.isWorkday ? { ...day, startTime: uniformStart, endTime: uniformEnd, mealStartTime: uniformMealStart, mealEndTime: uniformMealEnd } : day)); } setSameHours(enabledSame); }} /><span>Aplicar las mismas horas a todos los días seleccionados</span></label>
       <div className="schedule-day-picker" role="group" aria-label="Días laborales">
         {days.map((day, index) => { const weekdayName = weekdayNames[index] ?? `Día ${day.weekday}`; return <button type="button" className={day.isWorkday ? 'is-selected' : ''} aria-pressed={day.isWorkday} aria-label={weekdayName} key={day.weekday} onClick={() => setDays(days.map((value, i) => i === index ? { ...value, isWorkday: !value.isWorkday } : value))}>{weekdayName.slice(0, 3)}</button>; })}
       </div>
-      {sameHours ? <div className="schedule-uniform-fields"><label className="create-user-field">Hora de entrada<input aria-label="Hora de entrada" type="time" required value={uniformStart} onChange={event => setUniformStart(event.target.value)} /></label><label className="create-user-field">Hora de salida<input aria-label="Hora de salida" type="time" required value={uniformEnd} onChange={event => setUniformEnd(event.target.value)} /></label></div> : <div className="schedule-custom-fields"><div className="schedule-custom-heading" aria-hidden="true"><span>Día</span><span>Entrada</span><span>Salida</span></div>{days.filter(day => day.isWorkday).map(day => <div className="schedule-custom-row" key={day.weekday}><span>{weekdayNames[day.weekday - 1]}</span><input aria-label={`Entrada ${weekdayNames[day.weekday - 1]}`} type="time" required value={day.startTime ?? ''} onChange={event => setDays(days.map(value => value.weekday === day.weekday ? { ...value, startTime: event.target.value } : value))} /><input aria-label={`Salida ${weekdayNames[day.weekday - 1]}`} type="time" required value={day.endTime ?? ''} onChange={event => setDays(days.map(value => value.weekday === day.weekday ? { ...value, endTime: event.target.value } : value))} /></div>)}</div>}
+      {sameHours ? <div className="schedule-uniform-fields">
+        <label className="create-user-field">Hora de entrada<input aria-label="Hora de entrada" type="time" required value={uniformStart} onChange={event => setUniformStart(event.target.value)} /></label>
+        <label className="create-user-field">Hora de salida<input aria-label="Hora de salida" type="time" required value={uniformEnd} onChange={event => setUniformEnd(event.target.value)} /></label>
+        <div className="schedule-meal-fields"><span className="create-user-field-hint">Horario de comida (opcional)</span><div><label className="create-user-field">Inicio de comida<input aria-label="Inicio de comida" type="time" value={uniformMealStart} onChange={event => setUniformMealStart(event.target.value)} /></label><label className="create-user-field">Fin de comida<input aria-label="Fin de comida" type="time" value={uniformMealEnd} onChange={event => setUniformMealEnd(event.target.value)} /></label></div></div>
+      </div> : <div className="schedule-custom-fields"><div className="schedule-custom-heading" aria-hidden="true"><span>Día</span><span>Entrada</span><span>Salida</span><span>Comida</span></div>{days.filter(day => day.isWorkday).map(day => <div className="schedule-custom-row" key={day.weekday}><span>{weekdayNames[day.weekday - 1]}</span><input aria-label={`Entrada ${weekdayNames[day.weekday - 1]}`} type="time" required value={day.startTime ?? ''} onChange={event => setDays(days.map(value => value.weekday === day.weekday ? { ...value, startTime: event.target.value } : value))} /><input aria-label={`Salida ${weekdayNames[day.weekday - 1]}`} type="time" required value={day.endTime ?? ''} onChange={event => setDays(days.map(value => value.weekday === day.weekday ? { ...value, endTime: event.target.value } : value))} /><div className="schedule-row-meal"><input aria-label={`Inicio de comida ${weekdayNames[day.weekday - 1]}`} type="time" value={day.mealStartTime ?? ''} onChange={event => setDays(days.map(value => value.weekday === day.weekday ? { ...value, mealStartTime: event.target.value } : value))} /><input aria-label={`Fin de comida ${weekdayNames[day.weekday - 1]}`} type="time" value={day.mealEndTime ?? ''} onChange={event => setDays(days.map(value => value.weekday === day.weekday ? { ...value, mealEndTime: event.target.value } : value))} /></div></div>)}</div>}
     </fieldset>
+    {summary ? <WeeklySummary summary={summary} days={daysForSubmit()} /> : null}
     <p className="create-user-field-hint">{id ? 'Guardar crea una nueva versión para el día siguiente en la zona de la instalación. No modifica versiones históricas ni retira asignaciones existentes. Sólo se admite una versión por fecha de vigencia.' : 'El nuevo horario estará habilitado y vigente desde hoy en la zona de la instalación.'}</p>
-    {error || save.isError || deactivate.isError ? <p className="create-user-error" role="alert">{error ?? scheduleError(save.error ?? deactivate.error)}</p> : null}
+    {error || save.isError || preview.isError || deactivate.isError ? <p className="create-user-error" role="alert">{error ?? scheduleError(preview.error ?? save.error ?? deactivate.error)}</p> : null}
     <div className="create-user-actions edit-user-actions">
       <button type="button" disabled={pending} onClick={onClose}>Cancelar</button>
+      <button type="button" disabled={pending} onClick={requestPreview}>{preview.isPending ? 'Calculando…' : 'Previsualizar semana'}</button>
       <button type="submit" disabled={pending}>{pending ? 'Guardando…' : id ? 'Guardar horario' : 'Crear horario'}</button>
     </div>
   </form><ConfirmationModal open={confirmDeactivate} title="Desactivar horario" message="El horario dejará de estar disponible para nuevas asignaciones y conservará sus versiones históricas." confirmLabel="Desactivar horario" busy={deactivate.isPending} onCancel={() => setConfirmDeactivate(false)} onConfirm={() => { setConfirmDeactivate(false); onBusy(true); deactivate.mutate(undefined, { onSuccess: onSaved, onError: () => setError('No fue posible desactivar el horario.'), onSettled: () => { inFlight.current = false; onBusy(false); } }); }} /></>;
@@ -86,7 +138,7 @@ export function ScheduleModal({ id, onClose, onSaved }: { id: string | null; onC
             {assigned.data.total > assigned.data.pageSize ? <nav className="settings-pagination" aria-label="Paginación de trabajadores asignados"><button type="button" aria-label="Página anterior" disabled={employeesPage <= 1 || assigned.isFetching} onClick={() => setEmployeesPage(page => page - 1)}>←</button><span>Página {assigned.data.page} de {Math.ceil(assigned.data.total / assigned.data.pageSize)}</span><button type="button" aria-label="Página siguiente" disabled={employeesPage >= Math.ceil(assigned.data.total / assigned.data.pageSize) || assigned.isFetching} onClick={() => setEmployeesPage(page => page + 1)}>→</button></nav> : null}
           </>}
         </details>
-        <details><summary>Versiones registradas</summary>{versions.data?.items.map(version => <div key={version.id} className="schedule-version"><p>Versión {version.version} · Desde {version.effectiveFromDate} · {version.enabled ? 'Habilitado' : 'Deshabilitado'} · {version.name}</p><ul>{version.days.map(day => <li key={day.weekday}>{weekdayNames[day.weekday - 1]}: {day.isWorkday ? `${day.startTime}–${day.endTime}` : 'No laboral'}</li>)}</ul></div>)}</details>
+        <details><summary>Versiones registradas</summary>{versions.data?.items.map(version => <div key={version.id} className="schedule-version"><p>Versión {version.version} · Desde {version.effectiveFromDate} · {version.enabled ? 'Habilitado' : 'Deshabilitado'} · {version.name}</p><ul>{version.days.map(day => <li key={day.weekday}>{weekdayNames[day.weekday - 1]}: {day.isWorkday ? `${day.startTime}–${day.endTime}${day.mealStartTime && day.mealEndTime ? ` · comida ${day.mealStartTime}–${day.mealEndTime}` : ''}` : 'No laboral'}</li>)}</ul></div>)}</details>
       </> : null}
       <ScheduleForm id={id} initial={detail.data?.currentVersion ?? versions.data?.items[0]} onSaved={onSaved} onBusy={setBusy} onClose={onClose} />
     </>}

@@ -1,7 +1,7 @@
 import {
   scheduleListResponseSchema, scheduleHistoryResponseSchema, scheduleVersionSchema,
   scheduleSchema, createScheduleRequestSchema, createScheduleVersionRequestSchema, assignedEmployeeListResponseSchema,
-  type CreateScheduleVersionRequest,
+  weeklySummarySchema, type CreateScheduleRequest, type CreateScheduleVersionRequest,
 } from '@checador/contracts';
 import { apiRequest } from './client';
 
@@ -33,6 +33,11 @@ export async function saveSchedule(id: string | null, input: CreateScheduleVersi
   const body = id ? createScheduleVersionRequestSchema.parse(input) : createScheduleRequestSchema.parse(input);
   return scheduleVersionSchema.parse(await apiRequest(id ? `/api/schedules/${id}/versions` : '/api/schedules', {
     method: 'POST', body, csrfToken, notifyAuthFailure: true,
+  }));
+}
+export async function previewSchedule(input: CreateScheduleRequest, csrfToken: string, forVersion = false) {
+  return weeklySummarySchema.parse(await apiRequest(`/api/schedules/preview${forVersion ? '?version=true' : ''}`, {
+    method: 'POST', body: createScheduleRequestSchema.parse(input), csrfToken, notifyAuthFailure: true,
   }));
 }
 export async function deactivateSchedule(id: string, csrfToken: string) {

@@ -5,9 +5,15 @@ export const weekdayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes
 export function scheduleDraft(version?: ScheduleVersion) {
   return weekdayNames.map((_, index) => {
     const day = version?.days.find(day => day.weekday === index + 1);
-    return { weekday: index + 1, isWorkday: day?.isWorkday ?? false, startTime: day?.startTime ?? '', endTime: day?.endTime ?? '' };
+    return {
+      weekday: index + 1, isWorkday: day?.isWorkday ?? false,
+      startTime: day?.startTime ?? '', endTime: day?.endTime ?? '',
+      mealStartTime: day?.mealStartTime ?? '', mealEndTime: day?.mealEndTime ?? '',
+    };
   });
 }
 export function validateSchedule(name: string, enabled: boolean, days: ReturnType<typeof scheduleDraft>) {
-  return createScheduleVersionRequestSchema.safeParse({ name, enabled, days: days.map(day => day.isWorkday ? day : { ...day, startTime: null, endTime: null }) });
+  return createScheduleVersionRequestSchema.safeParse({ name, enabled, days: days.map(day => day.isWorkday ? {
+    ...day, mealStartTime: day.mealStartTime || null, mealEndTime: day.mealEndTime || null,
+  } : { ...day, startTime: null, endTime: null, mealStartTime: null, mealEndTime: null }) });
 }

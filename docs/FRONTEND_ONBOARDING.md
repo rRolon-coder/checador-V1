@@ -392,7 +392,7 @@ ADMIN/AUDITOR, no EMPLOYEE puro.
 | Asignaciones | `POST/DELETE /api/employees/:id/schedule`, `GET /:id/schedule/history`, `POST /:id/zones`, `DELETE /:id/zones/:zoneId`, `GET /:id/zones/history` bajo `/api/employees` | Asignación y consulta histórica por trabajador. |
 | Configuración | `GET /api/settings/{current,history,programmed}`, `POST /api/settings/{initialize,workforce}` | Tolerancias, corte, límite semanal, comida y recordatorios Web Push; no incluye opciones retiradas de WhatsApp. |
 | Checado web personal | `GET /api/attendance/me/state`, `POST /api/attendance/me/movements` | Pantalla de estado y botones con ubicación, CSRF, idempotencia y errores claros. |
-| Horarios de comida | `POST /api/schedules/preview`, contratos de comida y movimientos `MEAL_START`/`MEAL_END` | Configuración, resumen semanal, estado ON_MEAL, historial y avisos; no inferir comida desde motivos libres. |
+| Horarios de comida | `POST /api/schedules/preview`, campos `mealStartTime`/`mealEndTime` y movimientos `MEAL_START`/`MEAL_END` | Configuración y resumen semanal integrados; estado `ON_MEAL`, historial, registro desde vista personal y avisos siguen pendientes. No inferir comida desde motivos libres. |
 | Web Push | `/api/push/config`, `/api/push/subscriptions`, `/api/push/subscriptions/:id/test` | Permiso, suscripción, dispositivos, revocación, service worker y recepción de recordatorios. |
 | Intervenciones administrativas | `POST /api/attendance/interventions/{justify,complete,correct,invalidate}` | Editor ADMIN, motivo, `expectedRevision` y recuperación de conflictos 409. |
 | Comparación original/efectiva | `GET /api/attendance/history/:employeeId/:workDate` | Comparación exhaustiva e historial de intervenciones; la representación efectiva ya está integrada. EMPLOYEE sólo consulta lo propio. |
@@ -903,14 +903,16 @@ Queda pendiente confirmar los estados hover/pressed, variantes con degradado,
 bordes y disabled contra el nodo. No se añadieron degradados ni colores nuevos por
 suposición. La corrección elimina el hover verde sin cambiar lógica ni endpoints.
 
-### Horarios de comida, asistencia web y Web Push — integración pendiente
+### Horarios de comida — integración provisional; asistencia web y Web Push pendientes
 
-El backend ya define estos módulos en [Checado web](CHECADO_WEB.md),
-[Comidas](COMIDAS.md) y [Web Push](PUSH.md). El frontend todavía debe integrar la
-pantalla personal, los botones de registro con ubicación, el estado `ON_MEAL`, la
-configuración y vista previa de horarios, los resúmenes de límite semanal, el
-historial de comida y el service worker de notificaciones. Esta sección reemplaza
-el análisis anterior que describía estos contratos como inexistentes.
+El frontend integra provisionalmente la comida dentro de la configuración de
+horarios existente, usando los contratos actuales y sin alterar el diseño general.
+Con horario uniforme se capturan inicio y fin comunes; con horarios personalizados
+se capturan por día. El resumen usa exclusivamente `POST /api/schedules/preview`.
+La edición del límite semanal desde Configuración general sigue pendiente y no se
+implementa en este bloque. La pantalla personal, los botones de asistencia con
+ubicación, el estado `ON_MEAL`, el historial de comida y el service worker de
+notificaciones continúan pendientes.
 
 La comida no se deduce del motivo de una salida temporal: se registra con
 `MEAL_START` y `MEAL_END`, una vez por jornada, con ubicación y los mismos controles
@@ -1062,13 +1064,19 @@ Operaciones conectadas:
   siete días/horas, versión y vigencia actuales; carga, vacío, errores y reintento.
 - POST /api/schedules: nombre obligatorio 1–120 caracteres y siete días distintos
   (1 lunes a 7 domingo). Día laboral requiere HH:mm y salida posterior a entrada;
-  día no laboral envía horas null. No hay cruce de medianoche ni segundo intervalo.
-  El borrador inicial no inventa horas; el contrato permite siete días no laborales.
+  día no laboral envía horas null. La comida es opcional, pero si se inicia debe
+  incluir también fin, quedar estrictamente dentro de la jornada y conservar null
+  en días no laborales. No hay cruce de medianoche ni segundo intervalo. El
+  borrador inicial no inventa horas; el contrato permite siete días no laborales.
 - GET /api/schedules/:id/versions: versiones históricas y programadas, visibles en
   detalle; edición parte de la última registrada, no oculta la futura.
 - GET /api/schedules/:id/employees?page=1&pageSize=1: muestra total de trabajadores
   con asignación vigente, no un total calculado desde la primera página ni futuras.
-- POST /api/schedules/:id/versions: cambios de nombre/días y enabled. El interruptor
+- POST /api/schedules/preview: resumen semanal sin guardar, sólo ADMIN y con CSRF;
+  la UI muestra los días laborables y de descanso, horas brutas, comida, horas
+  ordinarias, límite vigente y el indicador de exceso devueltos por backend. Las
+  duraciones se presentan en horas y minutos; no se recalculan en frontend.
+- POST /api/schedules/:id/versions: cambios de nombre/días, comida y enabled. El interruptor
   habilita/deshabilita mediante nueva versión, incluida reactivación. No se usa
   DELETE: no existe eliminación. /:id/deactivate también existe en backend, pero
   la UI usa enabled en versions para guardar conjuntamente los campos del formulario.

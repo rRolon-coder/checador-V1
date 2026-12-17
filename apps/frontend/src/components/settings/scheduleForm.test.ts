@@ -11,10 +11,25 @@ it('produce siete días distintos y no inventa horas en el borrador', () => {
 });
 it('rechaza intervalo invertido, cruce de medianoche y horas faltantes', () => {
   const days = scheduleDraft();
-  days[0] = { weekday: 1, isWorkday: true, startTime: '22:00', endTime: '06:00' };
+  days[0] = { weekday: 1, isWorkday: true, startTime: '22:00', endTime: '06:00', mealStartTime: '', mealEndTime: '' };
   expect(validateSchedule('Horario', true, days).success).toBe(false);
   days[0].endTime = '';
   expect(validateSchedule('Horario', true, days).success).toBe(false);
   days[0].startTime = '09:00'; days[0].endTime = '18:00';
   expect(validateSchedule('Horario', true, days).success).toBe(true);
+});
+
+it('conserva comidas nulas en descansos y exige un intervalo dentro de la jornada', () => {
+  const days = scheduleDraft();
+  days[0] = { ...days[0], isWorkday: true, startTime: '09:00', endTime: '18:00', mealStartTime: '14:00', mealEndTime: '15:00' };
+  const parsed = validateSchedule('Horario', true, days);
+  expect(parsed.success).toBe(true);
+  if (parsed.success) {
+    expect(parsed.data.days[0]).toMatchObject({ mealStartTime: '14:00', mealEndTime: '15:00' });
+    expect(parsed.data.days[1]).toMatchObject({ startTime: null, endTime: null, mealStartTime: null, mealEndTime: null });
+  }
+  days[0].mealEndTime = '';
+  expect(validateSchedule('Horario', true, days).success).toBe(false);
+  days[0].mealEndTime = '19:00';
+  expect(validateSchedule('Horario', true, days).success).toBe(false);
 });
