@@ -4,6 +4,7 @@ import { zoneDraft, validateZone } from './zoneForm';
 import { useDeactivateZone, useSaveZone, useZoneDetails, zoneError } from './useZones';
 import '../admin/CreateUserModal.css';
 import '../admin/EditUserModal.css';
+import { ConfirmationModal } from '../feedback/ConfirmationModal';
 
 function formatUtc(value: string) { return `${new Date(value).toLocaleString('es-MX', { timeZone: 'UTC' })} UTC`; }
 function versionState(version: ZoneVersion, current: ZoneVersion | undefined) {
@@ -16,6 +17,7 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(() => zoneDraft(initial));
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const details = useZoneDetails(id);
   const save = useSaveZone(id);
   const deactivate = useDeactivateZone(id ?? '');
@@ -31,9 +33,7 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
       const parsed = validateZone(draft); if (!parsed.success) { setError('Revisa el nombre, las coordenadas y el radio. La latitud debe estar entre -90 y 90, la longitud entre -180 y 180 y el radio debe ser mayor que cero.'); return; }
       setError(null); setBusy(true);
       if (id && current?.enabled && !parsed.data.enabled) {
-        if (!window.confirm('¿Confirmas desactivar esta zona? Se conservará su historial y se creará una versión deshabilitada.')) { setBusy(false); return; }
-        deactivate.mutate(undefined, { onSuccess: onSaved, onError: errorValue => setError(zoneError(errorValue)), onSettled: () => setBusy(false) });
-        return;
+        setBusy(false); setConfirmDeactivate(true); return;
       }
       save.mutate(parsed.data, { onSuccess: onSaved, onError: errorValue => setError(zoneError(errorValue)), onSettled: () => setBusy(false) });
     }} aria-busy={pending}>
@@ -56,5 +56,6 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
       {error || save.isError || deactivate.isError ? <p className="create-user-error" role="alert">{error ?? zoneError(save.error ?? deactivate.error)}</p> : null}
       <div className="create-user-actions edit-user-actions"><button type="button" disabled={pending} onClick={onClose}>Cancelar</button><button type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar zona'}</button></div>
     </form>}
+    <ConfirmationModal open={confirmDeactivate} title="Desactivar zona" message="La zona dejará de estar disponible para nuevas validaciones y se conservará su historial." confirmLabel="Desactivar zona" busy={deactivate.isPending} onCancel={() => setConfirmDeactivate(false)} onConfirm={() => { setConfirmDeactivate(false); setBusy(true); deactivate.mutate(undefined, { onSuccess: onSaved, onError: errorValue => setError(zoneError(errorValue)), onSettled: () => setBusy(false) }); }} />
   </dialog>;
 }

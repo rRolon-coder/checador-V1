@@ -1423,3 +1423,33 @@ Para el porcentaje de integración se cuentan únicamente capacidades del backen
 Persisten limitaciones del backend, como la ausencia de una consulta global de actividad reciente, la imposibilidad de volver a descargar paquetes de evidencia ya generados y la falta de zona horaria autorizada en los contratos del trabajador. No quedan conexiones adicionales que puedan completarse exclusivamente desde frontend sin un endpoint o contrato adicional. Los apartados de estadísticas adicionales, historial de zonas, historial laboral, configuración, reportes y extracciones conservan una distribución provisional pendiente de la propuesta definitiva de Figma.
 
 Quedan pendientes pruebas funcionales con datos reales: cambios de zona horaria, versiones futuras y desactivadas, historial del trabajador con jornadas y movimientos, series con varios días, errores de permisos/sesión, paginación y actualización posterior a correcciones. La PWA, el registro mediante botones, geolocalización y horario de comida constituyen una etapa independiente y no se consideran parte del cierre de fase 8. Las integraciones existentes de WhatsApp se conservan hasta que el backend defina su sustitución.
+
+### Convenciones de alertas, confirmaciones y estados especiales
+
+El frontend centraliza las confirmaciones bloqueantes en
+`apps/frontend/src/components/feedback/ConfirmationModal.tsx`. Las operaciones
+de desactivación de zonas y horarios y las intervenciones administrativas lo
+utilizan con un título específico, mensaje breve, Cancelar y una acción explícita
+(por ejemplo, **Desactivar zona** o **Confirmar intervención**). Cancelar, cerrar
+el fondo o pulsar Escape no ejecutan mutaciones; la operación sólo se inicia en
+la confirmación. El componente conserva foco en la acción principal, bloquea el
+contenido inferior mediante una capa modal y expone estados de procesamiento.
+
+Las notificaciones informativas y de resultado permanecen junto a la operación
+que las origina; no se muestran éxitos antes de una respuesta correcta del
+backend. Los errores de validación permanecen cerca del formulario y los errores
+de consulta conservan sus acciones de reintento. Las confirmaciones no deben
+usar `window.alert`, `window.confirm` ni `window.prompt`.
+
+`StatusPages.tsx`, `StatusPages.css` y la pantalla de carga de `App.tsx` usan ahora
+la identidad visual de ON TIME para acceso denegado, sesión expirada y preparación
+de la sesión. La sesión expirada muestra «Tu sesión ha expirado. Inicia sesión
+nuevamente para continuar», limpia el estado mediante `clearExpired` al volver al
+login y no modifica los tiempos ni mecanismos del backend. El evento global de
+expiración sigue siendo único en `AuthContext` para evitar duplicar avisos cuando
+fallan varias consultas simultáneamente.
+
+La auditoría actual no encuentra llamadas a `alert()`, `confirm()` o `prompt()`
+en `apps/frontend/src`. Los diálogos de selección de archivos, permisos de
+ubicación y otros controles gestionados directamente por el navegador quedan
+fuera de esta convención.

@@ -6,6 +6,7 @@ import { ApiClientError } from '../../api/client';
 import { completeAttendance, correctAttendance, getAttendanceDetail, invalidateAttendance, justifyAttendance } from '../../api/corrections';
 import { userAttendanceQueryKey } from '../../api/userAttendance';
 import { useAuth } from '../../auth/AuthContext';
+import { ConfirmationModal } from '../feedback/ConfirmationModal';
 import { movementPresentation } from '../../presentation/attendance';
 import editIcon from '../../assets/icons/Accions/boxicons_edit-alt-filled.svg';
 import entryIcon from '../../assets/icons/registered entries.svg';
@@ -41,6 +42,7 @@ export function AttendanceCorrectionModal({ employees, initialEmployeeId, initia
   const [changeReason, setChangeReason] = useState('');
   const [formError, setFormError] = useState('');
   const [conflict, setConflict] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const detailQuery = useQuery({ queryKey: ['admin-attendance', 'correction-detail', employeeId, workDate], queryFn: () => getAttendanceDetail(employeeId, workDate), enabled: Boolean(employeeId && workDate), retry: false });
   const detail = detailQuery.data ?? null;
   const movements = useMemo(() => effectiveMovement(detail), [detail]);
@@ -80,9 +82,10 @@ export function AttendanceCorrectionModal({ employees, initialEmployeeId, initia
     else if (action === 'COMPLETE') value = { action, value: { employeeId, workDate, reason: reason.trim(), expectedRevision: revision, scope, movements: [{ type: movementType as never, effectiveAt: isoFromLocal(effectiveAt)!, reason: movementReason.trim() || null }] } };
     else if (action === 'CORRECT') value = { action, value: { employeeId, workDate, reason: reason.trim(), expectedRevision: revision, movementId, changes: { ...(changeType ? { type: changeType as never } : {}), ...(changeEffectiveAt ? { effectiveAt: isoFromLocal(changeEffectiveAt) } : {}), ...(changeReason ? { reason: changeReason.trim() } : {}) } } };
     else value = { action, value: { employeeId, workDate, reason: reason.trim(), expectedRevision: revision, scope, ...(scope === 'MOVEMENT' ? { movementId } : {}) } };
-    if (!window.confirm('Esta operación modificará la asistencia efectiva y quedará registrada como intervención administrativa. ¿Deseas continuar?')) return;
-    setFormError(''); mutation.mutate(value);
+    setFormError(''); setConfirmOpen(true);
+    pendingIntervention.current = value;
   };
+  const pendingIntervention = useRef<JustifyInput | CompleteInput | CorrectInput | InvalidateInput | null>(null);
   const modalClass = `create-user-modal edit-user-modal attendance-correction-modal${detail ? ' attendance-correction-modal-expanded' : ''}`;
   return <dialog ref={dialog} className={modalClass} aria-labelledby="attendance-correction-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <button className="attendance-correction-close" type="button" aria-label="Cerrar" disabled={busy} onClick={onClose}>×</button>
@@ -106,6 +109,7 @@ export function AttendanceCorrectionModal({ employees, initialEmployeeId, initia
       {formError || mutation.isError ? <p className="create-user-error" role="alert">{formError || errorMessage(mutation.error)}</p> : null}
     </div>
     <div className="create-user-actions edit-user-actions"><button type="button" disabled={busy} onClick={onClose}>Cancelar</button><button type="button" disabled={busy || !employeeId || !workDate || detailQuery.isError && !isNotFound(detailQuery.error)} onClick={submit}>{busy ? 'Consultando…' : detail || detailQuery.isError ? 'Confirmar intervención' : 'Consultar jornada'}</button></div>
+    <ConfirmationModal open={confirmOpen} title="Confirmar intervención" message="Esta operación modificará la asistencia efectiva y quedará registrada como intervención administrativa." confirmLabel="Confirmar intervención" busy={mutation.isPending} onCancel={() => { setConfirmOpen(false); pendingIntervention.current = null; }} onConfirm={() => { const input = pendingIntervention.current; if (!input) return; setConfirmOpen(false); pendingIntervention.current = null; mutation.mutate(input); }} />
   </dialog>;
 }
 type JustifyInput = { action: 'JUSTIFY'; value: JustifyAttendanceRequest };

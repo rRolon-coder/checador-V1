@@ -80,9 +80,9 @@ it('consulta versiones programadas y conserva el modal ante conflicto', async ()
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Editar horario: Oficina' }));
   expect(await screen.findByLabelText('Nombre del horario')).toHaveValue('Programado');
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   fireEvent.click(screen.getByRole('switch', { name: 'Horario habilitado' }));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar horario' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Desactivar horario' }));
   expect(await screen.findByRole('alert')).toBeInTheDocument();
   expect(screen.getByRole('dialog')).toBeInTheDocument();
   await waitFor(() => expect(deactivateSchedule).toHaveBeenCalledWith(version.scheduleId, 'test-csrf'));

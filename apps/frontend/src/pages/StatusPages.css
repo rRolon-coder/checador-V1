@@ -1,0 +1,10 @@
+.on-time-status-page { box-sizing: border-box; display: grid; min-height: 100vh; min-height: 100svh; place-items: center; padding: 32px 20px; background: #f3f5f7; color: #5f636a; font-family: "Poppins", sans-serif; }
+.on-time-status-card { box-sizing: border-box; width: min(100%, 420px); padding: 36px 32px 32px; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(46, 75, 169, .08); text-align: center; }
+.on-time-status-card > img { display: block; max-width: 100%; height: auto; margin: 0 auto 28px; }
+.on-time-status-code { margin: 0 0 8px; color: #4594dd; font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; }
+.on-time-status-card h1 { margin: 0; color: #2e4ba9; font-size: 22px; font-weight: 500; line-height: 30px; }
+.on-time-status-card > p:not(.on-time-status-code) { margin: 12px 0 24px; color: #687487; font-size: 12px; line-height: 19px; }
+.on-time-status-primary { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 10px 22px; border-radius: 0; color: #fff; background: linear-gradient(103.23deg, #2e4ba9, #4594dd); font: 500 13px/20px "Poppins", sans-serif; text-decoration: none; }
+.on-time-status-primary:hover { background: linear-gradient(103.23deg, #263f91, #3d85c7); }
+.on-time-status-primary:focus-visible { outline: 2px solid #4594dd; outline-offset: 3px; }
+@media (max-width: 480px) { .on-time-status-card { padding: 28px 22px 24px; } .on-time-status-card h1 { font-size: 20px; } }

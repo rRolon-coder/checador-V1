@@ -24,11 +24,18 @@ import { SettingsPage } from './pages/SettingsPage';
 import { AttendanceHistoryPage } from './pages/AttendanceHistoryPage';
 import { AdminDashboardLayout } from './components/admin/AdminDashboardLayout';
 import { ReportsPage } from './pages/ReportsPage';
+import logo from './assets/LogoPrincipal.svg';
+import './pages/StatusPages.css';
 
 function LoadingPage() {
   return (
-    <main className="centered-page">
-      <p role="status">Cargando sesión…</p>
+    <main className="on-time-status-page">
+      <section className="on-time-status-card" aria-live="polite">
+        <img src={logo} alt="ON TIME" width="227" height="69" />
+        <p className="on-time-status-code">ON TIME</p>
+        <h1>Preparando tu sesión</h1>
+        <p role="status">Cargando sesión…</p>
+      </section>
     </main>
   );
 }

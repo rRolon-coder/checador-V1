@@ -4,6 +4,7 @@ import { scheduleDraft, validateSchedule, weekdayNames } from './scheduleForm';
 import { useSaveSchedule, useDeactivateSchedule, useScheduleDetails, scheduleError } from './useSchedules';
 import '../admin/CreateUserModal.css';
 import '../admin/EditUserModal.css';
+import { ConfirmationModal } from '../feedback/ConfirmationModal';
 
 function ScheduleForm({ id, initial, onSaved, onBusy, onClose }: {
   id: string | null; initial?: ScheduleVersion | undefined;
@@ -13,11 +14,12 @@ function ScheduleForm({ id, initial, onSaved, onBusy, onClose }: {
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
   const [days, setDays] = useState(() => scheduleDraft(initial));
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const inFlight = useRef(false);
   const save = useSaveSchedule(id);
   const deactivate = useDeactivateSchedule(id ?? '');
   const pending = save.isPending || deactivate.isPending;
-  return <form onSubmit={event => {
+  return <><form onSubmit={event => {
     event.preventDefault();
     if (inFlight.current) return;
     const parsed = validateSchedule(name, enabled, days);
@@ -26,9 +28,7 @@ function ScheduleForm({ id, initial, onSaved, onBusy, onClose }: {
     }
     setError(null); inFlight.current = true; onBusy(true);
     if (id && initial?.enabled && !enabled) {
-      if (!window.confirm('¿Confirmas desactivar este horario? Se creará una versión deshabilitada y se conservará el historial.')) { inFlight.current = false; onBusy(false); return; }
-      deactivate.mutate(undefined, { onSuccess: onSaved, onError: () => setError('No fue posible desactivar el horario.'), onSettled: () => { inFlight.current = false; onBusy(false); } });
-      return;
+      inFlight.current = false; onBusy(false); setConfirmDeactivate(true); return;
     }
     save.mutate(parsed.data, {
       onSuccess: onSaved,
@@ -54,7 +54,7 @@ function ScheduleForm({ id, initial, onSaved, onBusy, onClose }: {
       <button type="button" disabled={pending} onClick={onClose}>Cancelar</button>
       <button type="submit" disabled={pending}>{pending ? 'Guardando…' : 'Guardar horario'}</button>
     </div>
-  </form>;
+  </form><ConfirmationModal open={confirmDeactivate} title="Desactivar horario" message="El horario dejará de estar disponible para nuevas asignaciones y conservará sus versiones históricas." confirmLabel="Desactivar horario" busy={deactivate.isPending} onCancel={() => setConfirmDeactivate(false)} onConfirm={() => { setConfirmDeactivate(false); onBusy(true); deactivate.mutate(undefined, { onSuccess: onSaved, onError: () => setError('No fue posible desactivar el horario.'), onSettled: () => { inFlight.current = false; onBusy(false); } }); }} /></>;
 }
 
 export function ScheduleModal({ id, onClose, onSaved }: { id: string | null; onClose: () => void; onSaved: (version: ScheduleVersion) => void }) {
