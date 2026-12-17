@@ -1294,11 +1294,41 @@ servidor. Las entradas datetime-local se convierten a instantes ISO del navegado
 el contrato actual no expone en este modal la zona horaria de la instalación, por
 lo que queda pendiente coordinar una presentación local explícita.
 
-Pendiente: diseño definitivo de correcciones, edición de múltiples movimientos en
-COMPLETE, soporte visual específico para todos los conflictos de negocio y una
-interfaz para navegar el historial completo de intervenciones. Esta integración
-corresponde exclusivamente al backend disponible hasta la fase 8; no implementa
-los nuevos botones de asistencia web ni elimina el flujo de asistencia web.
+### Correcciones administrativas de asistencia — bloque 9
+
+La integración conserva los cuatro endpoints vigentes y sus permisos: las
+operaciones `JUSTIFY`, `COMPLETE`, `CORRECT` e `INVALIDATE` se envían con el
+motivo obligatorio, `expectedRevision` y CSRF; el backend limita estas
+mutaciones al rol `ADMIN`. El modal mantiene separados el registro original, la
+proyección efectiva y las intervenciones, y ahora identifica la acción, la
+revisión y el `actorUserId` responsable que devuelve el contrato.
+
+El contrato actual sí permite administrar movimientos `MEAL_START` y `MEAL_END`
+mediante `COMPLETE` y `CORRECT`; el frontend los presenta usando el catálogo
+compartido de movimientos. Las comidas original y efectiva se muestran desde el
+detalle del backend, incluyendo sus tiempos e incidencias reportadas, sin
+recalcularlos ni modificar evidencia original. Las intervenciones administrativas
+no reciben coordenadas inventadas: su evidencia original continúa siendo nula.
+
+El backend deriva las incidencias `MEAL_NOT_TAKEN`, `MEAL_RETURN_LATE`,
+`MEAL_RETURN_MISSING` y `MEAL_PARTIAL_OVERLAP` a partir de la proyección; no
+existe un contrato vigente para editar una incidencia directamente, por lo que
+esa función queda pendiente y no se simula en frontend. La interfaz tampoco
+expone una edición de múltiples movimientos en `COMPLETE`; aunque el contrato
+acepta una lista, la pantalla provisional conserva un solo movimiento por
+intervención hasta contar con el diseño y flujo administrativo aprobados.
+
+Los conflictos `ATTENDANCE_INTERVENTION_REVISION_CONFLICT` recargan el detalle,
+limpian el movimiento seleccionado y exigen revisar la nueva revisión antes de
+reenviar. Tras una intervención exitosa se invalidan las consultas de historiales,
+detalles, dashboard, reportes y estadísticas relacionadas.
+
+Pendiente: diseño definitivo de correcciones, edición administrativa de
+incidencias de comida cuando exista contrato, edición de múltiples movimientos
+en `COMPLETE`, soporte visual específico para todos los conflictos de negocio y
+una interfaz para navegar el historial completo de intervenciones. Esta
+integración no modifica backend, contratos, asistencia web, geolocalización,
+PWA, service worker ni Web Push.
 
 ### Reportes administrativos — integración provisional
 
