@@ -1,8 +1,9 @@
 import {Temporal} from '@js-temporal/polyfill';
 import type {CalendarDay} from '@checador/contracts';
 export function groupDate(date:string,group='DAY'){
+ if(group!=='WEEK')return group==='MONTH'?date.slice(0,7)+'-01':date;
  const d=Temporal.PlainDate.from(date);
- return group==='MONTH'?date.slice(0,7)+'-01':group==='WEEK'?d.subtract({days:d.dayOfWeek-1}).toString():date;
+ return d.subtract({days:d.dayOfWeek-1}).toString();
 }
 export function net(start:number,end:number,excluded:number[][]){
  let cursor=start,total=0;

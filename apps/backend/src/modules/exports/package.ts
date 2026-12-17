@@ -32,11 +32,12 @@ async function readSnapshot(db:PoolClient,input:Extraction){
  let date=Temporal.PlainDate.from(report.from);
  while(date.toString()<=report.to){
   const end=date.add({days:365}).toString();
-  rows.push(...(await service.reportRows('ATTENDANCE',{...report,from:date.toString(),to:end>report.to?report.to:end})).rows);
   for(const view of ['ORIGINAL','EFFECTIVE'] as const){
    const q={...report,view,from:date.toString(),to:end>report.to?report.to:end};
-   meals.push(...(await service.reportRows('MEALS',q)).rows.map(row=>({...row,view})));
-   overtime.push(...(await service.reportRows('OVERTIME',q)).rows.map(row=>({...row,view})));
+   const batch=await service.evidenceRows(q,view===report.view);
+   rows.push(...batch.attendance);
+   meals.push(...batch.meals.map(row=>({...row,view})));
+   overtime.push(...batch.overtime.map(row=>({...row,view})));
   }
   if(end>=report.to)break;
   date=date.add({days:366});

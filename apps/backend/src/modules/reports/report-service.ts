@@ -49,6 +49,27 @@ function dateValue(value:string|Date){
 function ratio(numerator:number,denominator:number){return{numerator,denominator,percentage:denominator===0?null:Math.round(numerator*10_000/denominator)/100};}
 function minutes(from:string,to:string){return Math.max(0,Math.round((Date.parse(to)-Date.parse(from))/60_000));}
 
+
+function buckets<T>(items:T[],key:(item:T)=>string){
+ const map=new Map<string,T[]>();
+ for(const item of items){
+  const k=key(item),list=map.get(k);
+  if(list)list.push(item);else map.set(k,[item]);
+ }
+ return map;
+}
+function byId<T extends {id:string}>(rows:T[]){
+ return new Map(rows.map(row=>[row.id,row]));
+}
+function latest<T>(rows:T[]|undefined,applies:(item:T)=>boolean){
+ if(!rows)return undefined;
+ let lo=0,hi=rows.length;
+ while(lo<hi){
+  const mid=(lo+hi)>>>1;
+  if(applies(rows[mid]!))lo=mid+1;else hi=mid;
+ }
+ return rows[lo-1];
+}
 export class ReportService{
   constructor(private readonly pool:Pool|PoolClient,private readonly snapshotAt?:Date){}
 
@@ -61,12 +82,12 @@ export class ReportService{
   private dateSequence(from:string,to:string){const values:string[]=[];let date=Temporal.PlainDate.from(from);const end=Temporal.PlainDate.from(to);while(Temporal.PlainDate.compare(date,end)<=0){values.push(date.toString());date=date.add({days:1});}return values;}
   private instantForDate(date:string,timezone:string,end:boolean){const plain=Temporal.PlainDate.from(date).toPlainDateTime(end?Temporal.PlainTime.from('23:59:59.999'):Temporal.PlainTime.from('00:00'));return plain.toZonedDateTime(timezone).toInstant().epochMilliseconds;}
 
-  private async dataset(filters:Omit<ReportFilters,'view'>&{search?:string|undefined;status?:string|undefined},view:ReportingView){
-    this.validateRange(filters.from,filters.to);const timezone=await getInstallationTimezone(this.pool);const generatedAt=this.snapshotAt??new Date();
+  private async dataset(filters:Omit<ReportFilters,'view'>&{search?:string|undefined;status?:string|undefined},view:ReportingView,selectedDates?:string[]){
+    if(!selectedDates)this.validateRange(filters.from,filters.to);const timezone=await getInstallationTimezone(this.pool);const generatedAt=this.snapshotAt??new Date();
     const today=Temporal.Instant.from(generatedAt.toISOString()).toZonedDateTimeISO(timezone).toPlainDate().toString();
     const employeeParams:unknown[]=[];let employeeWhere='';if(filters.employeeId){employeeParams.push(filters.employeeId);employeeWhere='where id=$1';}
     const employees=(await this.pool.query<EmployeeRow>(`select id,employee_number,full_name,created_at from employees ${employeeWhere} order by employee_number,id`,employeeParams)).rows;
-    const ids=employees.map(item=>item.id);if(ids.length===0)return{timezone,generatedAt:generatedAt.toISOString(),today,days:[] as InternalDay[]};
+    const ids=employees.map(item=>item.id);if(ids.length===0)return{timezone,generatedAt:generatedAt.toISOString(),today,ratesByPeriod:new Map<string,string|null>(),days:[] as InternalDay[]};
     const [statuses,assignments,versions,scheduleDays,settings,days,movements,projections,interventions]=await Promise.all([
       this.pool.query<StatusRow>('select employee_id,status,effective_from from employee_status_versions where employee_id=any($1::uuid[]) order by employee_id,effective_from,recorded_at,id',[ids]),
       this.pool.query<AssignmentRow>('select id,employee_id,schedule_id,action,effective_from_date from employee_schedule_assignments where employee_id=any($1::uuid[]) and effective_from_date<=$2 order by employee_id,effective_from_date,recorded_at,id',[ids,filters.to]),
@@ -84,18 +105,48 @@ export class ReportService{
     const projectionMap=new Map(projections.rows.map(item=>[`${item.employee_id}:${dateValue(item.work_date)}`,attendanceEffectiveDaySchema.parse(item.projection)]));
     const interventionMap=new Map<string,InterventionRow[]>();for(const row of interventions.rows){const key=`${row.employee_id}:${dateValue(row.work_date)}`;const list=interventionMap.get(key)??[];list.push(row);interventionMap.set(key,list);}
 
- const auth=await this.pool.query<{employee_id:string;effective_from:Date;enabled:boolean}>('select employee_id,effective_from,enabled from employee_overtime_authorization_versions order by effective_from,recorded_at');
+ const auth=await this.pool.query<{employee_id:string;effective_from:Date;enabled:boolean}>('select employee_id,effective_from,enabled from employee_overtime_authorization_versions where employee_id=any($1::uuid[]) order by effective_from,recorded_at',[ids]);
  const overtime=await periods(this.pool,filters.employeeId,groupDate(filters.from,'WEEK'),filters.to,generatedAt,view==='ORIGINAL');
  const periodMap=new Map(overtime.map(p=>[p.employeeId+':'+p.workDate,p]));
  const result:InternalDay[]=[];
-    for(const employee of employees)for(const localDate of this.dateSequence(filters.from,filters.to)){
-      const future=localDate>today;const cutoff=localDate===today?generatedAt.getTime():this.instantForDate(localDate,timezone,true);
-      const status=statusRows.filter(item=>item.employee_id===employee.id&&item.effective_from.getTime()<=cutoff).at(-1)?.status??null;
-      const original=originalDays.get(employee.id+":"+localDate);const assignment=original?assignmentRows.find(x=>x.id===original.schedule_assignment_id):assignmentRows.filter(item=>item.employee_id===employee.id&&dateValue(item.effective_from_date)<=localDate).at(-1);
-      const scheduleId=assignment?.action==='ASSIGN'?assignment.schedule_id:null;
-      const version=original?versionRows.find(x=>x.id===original.schedule_version_id):scheduleId?versionRows.filter(item=>item.schedule_id===scheduleId&&dateValue(item.effective_from_date)<=localDate).at(-1):undefined;
-      const weekday=Temporal.PlainDate.from(localDate).dayOfWeek;const definition=version?.enabled?dayDefinitions.find(item=>item.version_id===version.id&&item.weekday===weekday):undefined;
-      const setting=original?settingRows.find(x=>x.id===original.settings_version_id):settingRows.filter(item=>dateValue(item.effective_from_date)<=localDate).at(-1);
+
+ const statusIndex=buckets(statusRows,x=>x.employee_id);
+ const assignmentIndex=buckets(assignmentRows,x=>x.employee_id);
+ const schedules=buckets(versionRows,x=>x.schedule_id);
+ const authorizations=buckets(auth.rows,x=>x.employee_id);
+ const assignmentsById=byId(assignmentRows),versionsById=byId(versionRows),settingsById=byId(settingRows);
+ const definitions=new Map(dayDefinitions.map(x=>[x.version_id+':'+x.weekday,x]));
+ const dates=(selectedDates??this.dateSequence(filters.from,filters.to)).map(localDate=>{
+  const weekday=Temporal.PlainDate.from(localDate).dayOfWeek;
+  const cutoff=localDate===today?generatedAt.getTime():this.instantForDate(localDate,timezone,true);
+  const currentSetting=latest(settingRows,x=>dateValue(x.effective_from_date)<=localDate);
+  const times=new Map<string,string>();
+  const instant=(time?:string|null)=>{
+   if(!time)return null;
+   if(!times.has(time))times.set(time,this.scheduledInstant(localDate,time,timezone)!);
+   return times.get(time)!;
+  };
+  return {localDate,weekday,cutoff,currentSetting,instant,week:groupDate(localDate,'WEEK')};
+ });
+ const balances=new Map<string,number>();
+ // Include consumption before the first selected day and before applying row filters.
+ for(const p of overtime)if(p.workDate<filters.from){
+  const k=p.employeeId+groupDate(p.workDate,'WEEK');
+  balances.set(k,(balances.get(k)??0)+p.recognizedMinutes);
+ }
+ for(const employee of employees)for(const {localDate,weekday,cutoff,currentSetting,instant,week} of dates){
+  const future=localDate>today;
+  const keyDay=employee.id+':'+localDate;
+  const weekKey=employee.id+week;
+  const used=(balances.get(weekKey)??0)+(periodMap.get(keyDay)?.recognizedMinutes??0);
+  balances.set(weekKey,used);
+  const status=latest(statusIndex.get(employee.id),x=>+x.effective_from<=cutoff)?.status??null;
+  const original=originalDays.get(keyDay);
+  const assignment=original?assignmentsById.get(original.schedule_assignment_id):latest(assignmentIndex.get(employee.id),x=>dateValue(x.effective_from_date)<=localDate);
+  const scheduleId=assignment?.action==='ASSIGN'?assignment.schedule_id:null;
+  const version=original?versionsById.get(original.schedule_version_id):scheduleId?latest(schedules.get(scheduleId),x=>dateValue(x.effective_from_date)<=localDate):undefined;
+  const definition=version?.enabled?definitions.get(version.id+':'+weekday):undefined;
+  const setting=original?settingsById.get(original.settings_version_id):currentSetting;
       const key=`${employee.id}:${localDate}`;const projection=projectionMap.get(key);const dayInterventions=interventionMap.get(key)??[];
       const selected=view==='EFFECTIVE'?projection:undefined;const effectiveDisposition=selected?.disposition??(original?'ATTENDANCE':null);const effectiveStatus=selected?selected.status:original?.status??null;
       let internalMovements:InternalMovement[];
@@ -108,7 +159,6 @@ export class ReportService{
       const moves=internalMovements.filter(x=>x.included).sort((a,b)=>Date.parse(a.effectiveAt)-Date.parse(b.effectiveAt));
  const at=(type:string)=>Date.parse(moves.find(x=>x.type===type)?.effectiveAt??'');
  const entry=at('CHECK_IN'),exit=at('CHECK_OUT');
- const instant=(t?:string|null)=>this.scheduledInstant(localDate,t??null,timezone);
  const start=original?.scheduled_start_at.getTime()??Date.parse(instant(definition?.start_time)??'');
  const end=original?.scheduled_end_at.getTime()??Date.parse(instant(definition?.end_time)??'');
  const a=instant(definition?.meal_start_time),b=instant(definition?.meal_end_time);
@@ -118,7 +168,7 @@ export class ReportService{
  calendar.overtime=ot?periodSchema.parse(ot):null;
  calendar.meal=meal;
  calendar.mealStatus=!meal.scheduled||(!original&&!selected&&category!=='CURRENT_IN_PROGRESS'&&category!=='WORKDAY_NO_RECORD')?null:meal.returnedAt?'COMPLETED':meal.startedAt?closed?'INCOMPLETE':'STARTED':meal.incidents.includes('MEAL_NOT_TAKEN')?'MISSED':'PENDING';
- calendar.authorized=auth.rows.findLast(x=>x.employee_id===employee.id&&+x.effective_from<=cutoff)?.enabled??false;
+ calendar.authorized=latest(authorizations.get(employee.id),x=>+x.effective_from<=cutoff)?.enabled??false;
  calendar.workerStatus=effectiveStatus==='OPEN'?ot?.status==='ACTIVE'&&calendar.operationalState==='WORKING'?'OVERTIME_WORKING':calendar.operationalState:effectiveStatus??category;
  const incidents:string[]=[...meal.incidents,...ot?.incidents??[]];
  if(category==='WORKDAY_NO_RECORD'||category==='INVALIDATED')incidents.push(category);
@@ -134,8 +184,6 @@ export class ReportService{
  }
  const ordinary=Number.isFinite(exit-entry+end-start)&&meal.deductibleMinutes!==null&&!missing?net(Math.max(start,entry),Math.min(end,exit),cuts):null;
  const extra=ot?.status==='INCOMPLETE'||ot?.status==='ACTIVE'?null:ot?.recognizedMinutes??0;
- const weekKey=employee.id+groupDate(localDate,'WEEK');
- const used=overtime.filter(p=>p.employeeId===employee.id&&p.workDate<=localDate&&p.employeeId+groupDate(p.workDate,'WEEK')===weekKey).reduce((sum,p)=>sum+p.recognizedMinutes,0);
  const limit=setting?.weekly??0;
  calendar.metrics={scheduledMinutes:definition?.is_workday&&status==='ACTIVE'?Math.round((end-start)/60000)-meal.scheduledMinutes:0,ordinaryMinutes:ordinary,mealMinutes:meal.actualMinutes,mealScheduledMinutes:meal.scheduledMinutes,permissionMinutes:permission,overtimeMinutes:extra,totalMinutes:ordinary===null||extra===null?null:ordinary+extra,lateMinutes:entry>start?Math.floor((entry-start)/60000):0,earlyMinutes:exit<end?Math.floor((end-exit)/60000):0,afterWithOvertime:Number(exit>end&&!!ot),afterWithoutOvertime:Number(exit>end&&!ot),availableMinutes:calendar.authorized?Math.max(0,limit-used):0};
  if(effectiveDisposition==='JUSTIFIED_ABSENCE'&&!incidents.includes('WORKDAY_NO_RECORD'))incidents.push('WORKDAY_NO_RECORD');
@@ -151,13 +199,22 @@ export class ReportService{
  const matching=state.incidents.filter(x=>x.status!=='RESOLVED_BY_CORRECTION'&&(!filters.incidentType||x.type===filters.incidentType));
  if(filters.justified&&!matching.some(x=>String(x.status==='JUSTIFIED')===filters.justified))continue;
  if(filters.mealStatus&&calendar.mealStatus!==filters.mealStatus||filters.overtimeStatus&&ot?.status!==filters.overtimeStatus||filters.hasOvertime&&String(!!ot)!==filters.hasOvertime||filters.hasIncidents&&String(!!incidents.length)!==filters.hasIncidents||filters.incidentType&&!incidents.includes(filters.incidentType)||filters.interventionAction&&!dayInterventions.some(i=>i.action===filters.interventionAction)||filters.status&&filters.status!==calendar.workerStatus||filters.search&&!(employee.employee_number+' '+employee.full_name).toLowerCase().includes(filters.search.toLowerCase()))continue;
- result.push({calendar,movements:internalMovements,zoneId:original?.zone_id??null,scheduledStartAt:original?.scheduled_start_at.toISOString()??this.scheduledInstant(localDate,definition?.start_time??null,timezone),scheduledEndAt:original?.scheduled_end_at.toISOString()??this.scheduledInstant(localDate,definition?.end_time??null,timezone),entryTolerance:setting?.entry_late_minutes??0,exitTolerance:setting?.exit_early_minutes??0,interventions:dayInterventions});
+ result.push({calendar,movements:internalMovements,zoneId:original?.zone_id??null,scheduledStartAt:original?.scheduled_start_at.toISOString()??instant(definition?.start_time),scheduledEndAt:original?.scheduled_end_at.toISOString()??instant(definition?.end_time),entryTolerance:setting?.entry_late_minutes??0,exitTolerance:setting?.exit_early_minutes??0,interventions:dayInterventions});
     }
-    return{timezone,generatedAt:generatedAt.toISOString(),today,days:filters.classification?result.filter(day=>day.movements.some(x=>x.included&&this.classification(day,x)===filters.classification)):result};
+    return{timezone,generatedAt:generatedAt.toISOString(),today,ratesByPeriod:new Map(overtime.map(p=>[p.id,p.rateId])),days:filters.classification?result.filter(day=>day.movements.some(x=>x.included&&this.classification(day,x)===filters.classification)):result};
   }
 
   private scheduledInstant(localDate:string,time:string|null,timezone:string){if(!time)return null;return Temporal.PlainDate.from(localDate).toPlainDateTime(Temporal.PlainTime.from(time)).toZonedDateTime(timezone).toInstant().toString();}
   private classification(day:InternalDay,movement:InternalMovement){if(movement.classification!==null&&movement.origin==='ORDINARY')return movement.classification;const scheduled=movement.type==='CHECK_IN'?day.scheduledStartAt:movement.type==='CHECK_OUT'?day.scheduledEndAt:null;if(!scheduled)return null;const delta=Date.parse(movement.effectiveAt)-Date.parse(scheduled);if(movement.type==='CHECK_IN')return delta<=day.entryTolerance*60_000?'ON_TIME':'LATE';if(delta<(-day.exitTolerance*60_000))return'EARLY';if(delta<=0)return'ON_TIME';return'AFTER_SCHEDULE';}
+
+  async historyPage(employeeId:string,dates:string[]){
+    const result=new Map<string,CalendarDay>();
+    if(!dates.length)return result;
+    const sorted=[...dates].sort();
+    const data=await this.dataset({employeeId,from:sorted[0]!,to:sorted.at(-1)!},'EFFECTIVE',sorted);
+    for(const {calendar} of data.days)result.set(calendar.localDate,calendar);
+    return result;
+  }
 
   async calendar(query:Omit<CalendarQuery,'view'> & {view?:ReportingView} & {search?:string|undefined;status?:string|undefined}){const data=await this.dataset(query,query.view??"EFFECTIVE");const total=data.days.length;const start=(query.page-1)*query.pageSize;return calendarResponseSchema.parse({timezone:data.timezone,generatedAt:data.generatedAt,items:data.days.slice(start,start+query.pageSize).map(item=>item.calendar),page:query.page,pageSize:query.pageSize,total});}
 
@@ -169,7 +226,9 @@ export class ReportService{
   async statistics(query:DashboardStatisticsQuery){const data=await this.dataset(query,query.view);const valid=data.days.filter(item=>item.calendar.category!=='FUTURE'&&item.calendar.category!=='CURRENT_IN_PROGRESS');const expected=valid.filter(item=>item.calendar.isWorkday&&item.calendar.laborStatus==='ACTIVE');const withRecord=expected.filter(item=>item.calendar.category==='WORKDAY_WITH_RECORD');const withoutRecord=expected.filter(item=>item.calendar.category==='WORKDAY_NO_RECORD');const included=valid.flatMap(day=>day.movements.filter(item=>item.included).map(movement=>({day,movement,classification:this.classification(day,movement)}))).filter(item=>query.classification===undefined||item.classification===query.classification);
     const entries=included.filter(item=>item.movement.type==='CHECK_IN');const exits=included.filter(item=>item.movement.type==='CHECK_OUT');const temporary=this.temporaryIntervals(valid);const durations=this.dayDurationDetails(valid);const netDurations=durations.filter(item=>item.withoutTemporary!==null);
     const actions={REVOKE_JUSTIFICATION:0,JUSTIFY:0,COMPLETE:0,CORRECT:0,INVALIDATE:0};for(const item of valid)for(const intervention of item.interventions)if(query.interventionAction===undefined||intervention.action===query.interventionAction)actions[intervention.action]++;
-    const series=[...new Set(this.dateSequence(query.from,query.to).filter(date=>date<=data.today).map(d=>groupDate(d,query.groupBy)))].map(localDate=>{const rows=valid.filter(item=>groupDate(item.calendar.localDate,query.groupBy)===localDate);const exp=rows.filter(item=>item.calendar.isWorkday&&item.calendar.laborStatus==='ACTIVE');const movementRows=rows.flatMap(day=>day.movements.filter(item=>item.included).map(movement=>({day,movement,classification:this.classification(day,movement)}))).filter(item=>query.classification===undefined||item.classification===query.classification);return{metrics:totals(rows),localDate,expectedWorkdays:exp.length,withRecord:exp.filter(item=>item.calendar.category==='WORKDAY_WITH_RECORD').length,withoutRecord:exp.filter(item=>item.calendar.category==='WORKDAY_NO_RECORD').length,completed:rows.filter(item=>item.calendar.effectiveStatus==='COMPLETED').length,incomplete:rows.filter(item=>item.calendar.effectiveStatus==='INCOMPLETE').length,onTimeEntries:movementRows.filter(item=>item.movement.type==='CHECK_IN'&&item.classification==='ON_TIME').length,lateEntries:movementRows.filter(item=>item.movement.type==='CHECK_IN'&&item.classification==='LATE').length};});
+    const groups=new Map(this.dateSequence(query.from,query.to).filter(d=>d<=data.today).map(d=>[d,groupDate(d,query.groupBy)]));
+    const grouped=buckets(valid,item=>groups.get(item.calendar.localDate)!);
+    const series=[...new Set(groups.values())].map(localDate=>{const rows=grouped.get(localDate)??[];const exp=rows.filter(item=>item.calendar.isWorkday&&item.calendar.laborStatus==='ACTIVE');const movementRows=rows.flatMap(day=>day.movements.filter(item=>item.included).map(movement=>({day,movement,classification:this.classification(day,movement)}))).filter(item=>query.classification===undefined||item.classification===query.classification);return{metrics:totals(rows),localDate,expectedWorkdays:exp.length,withRecord:exp.filter(item=>item.calendar.category==='WORKDAY_WITH_RECORD').length,withoutRecord:exp.filter(item=>item.calendar.category==='WORKDAY_NO_RECORD').length,completed:rows.filter(item=>item.calendar.effectiveStatus==='COMPLETED').length,incomplete:rows.filter(item=>item.calendar.effectiveStatus==='INCOMPLETE').length,onTimeEntries:movementRows.filter(item=>item.movement.type==='CHECK_IN'&&item.classification==='ON_TIME').length,lateEntries:movementRows.filter(item=>item.movement.type==='CHECK_IN'&&item.classification==='LATE').length};});
     const onTimeEntries=entries.filter(item=>item.classification==='ON_TIME').length;const onTimeExits=exits.filter(item=>item.classification==='ON_TIME').length;
     return dashboardStatisticsSchema.parse({metrics:totals(valid),from:query.from,to:query.to,view:query.view,timezone:data.timezone,generatedAt:data.generatedAt,days:{expected:expected.length,withRecord:withRecord.length,withoutRecord:withoutRecord.length,completed:valid.filter(item=>item.calendar.effectiveStatus==='COMPLETED').length,incomplete:valid.filter(item=>item.calendar.effectiveStatus==='INCOMPLETE').length,justified:valid.filter(item=>item.calendar.category==='JUSTIFIED').length},entries:{onTime:onTimeEntries,late:entries.filter(item=>item.classification==='LATE').length,ratioOnTime:ratio(onTimeEntries,entries.length)},exits:{early:exits.filter(item=>item.classification==='EARLY').length,onTime:onTimeExits,afterSchedule:exits.filter(item=>item.classification==='AFTER_SCHEDULE').length,ratioOnTime:ratio(onTimeExits,exits.length)},temporaryExits:{total:temporary.length,knownDurationCount:temporary.filter(item=>item.duration!==null).length,knownDurationMinutes:temporary.reduce((sum,item)=>sum+(item.duration??0),0)},dayDurations:{knownCount:durations.length,knownMinutes:durations.reduce((sum,value)=>sum+value.total,0),knownWithoutTemporaryCount:netDurations.length,knownWithoutTemporaryMinutes:netDurations.reduce((sum,value)=>sum+(value.withoutTemporary??0),0)},interventions:{total:Object.values(actions).reduce((sum,value)=>sum+value,0),...actions},series});}
 
@@ -185,18 +244,34 @@ export class ReportService{
  await client.query('commit');
  return result;
  }catch(error){await client.query('rollback');throw error}finally{client.release()}
- }const data=await this.dataset(filters,filters.view);const base=data.days.filter(day=>day.calendar.category!=='FUTURE');const rows:ReportRow[]=[];
+ }
+ return this.render(type,filters,await this.dataset(filters,filters.view));
+ }
+
+ async evidenceRows(filters:ReportFilters,includeAttendance:boolean){
+  const data=await this.dataset(filters,filters.view);
+  const rows=async(type:ReportType)=>(await this.render(type,filters,data)).rows;
+  return {attendance:includeAttendance?await rows('ATTENDANCE'):[],meals:await rows('MEALS'),overtime:await rows('OVERTIME')};
+ }
+
+ private async render(type:ReportType,filters:ReportFilters,data:Awaited<ReturnType<ReportService['dataset']>>){
+ const base=data.days.filter(day=>day.calendar.category!=='FUTURE');const rows:ReportRow[]=[];
     const push=(value:Omit<ReportRow,'reportType'>)=>{const row=reportRowSchema.parse({...value,reportType:type});if(type==='PUNCTUALITY'&&filters.classification&&row.classification!==filters.classification)return;if(type==='INTERVENTIONS'&&filters.interventionAction&&row.interventionAction!==filters.interventionAction)return;rows.push(row);};
     const common=(day:InternalDay)=>({ ...day.calendar,employeeId:day.calendar.employeeId,employeeNumber:day.calendar.employeeNumber,employeeName:day.calendar.employeeName,workDate:day.calendar.localDate,laborStatus:day.calendar.laborStatus,scheduleId:day.calendar.scheduleId,scheduleName:day.calendar.scheduleName,zoneId:day.zoneId,dayStatus:day.calendar.effectiveStatus,category:day.calendar.category,hasInterventions:day.calendar.hasInterventions});
 
  const rates=type==='OVERTIME_ESTIMATES'?(await this.pool.query<{id:string;cents:string}>('select id,cents from overtime_rate_versions')).rows:[];
- const privatePeriods=type==='OVERTIME_ESTIMATES'?await periods(this.pool,filters.employeeId,filters.from,filters.to,new Date(data.generatedAt),filters.view==='ORIGINAL'):[];
+ const weekDates=new Map<string,string>();
+ if(type==='WEEKLY_SUMMARY')for(const {calendar:c} of base){
+   if(!weekDates.has(c.localDate))weekDates.set(c.localDate,groupDate(c.localDate,'WEEK'));
+ }
+ const weeks=type==='WEEKLY_SUMMARY'?buckets(base,x=>x.calendar.employeeId+weekDates.get(x.calendar.localDate)):null;
+ const tariffs=byId(rates);
  if(['ATTENDANCE','MEALS','OVERTIME','OVERTIME_ESTIMATES','WEEKLY_SUMMARY'].includes(type))for(const day of base){
  const c=day.calendar,p=c.overtime;
  if(type==='MEALS'&&!c.mealStatus||type.startsWith('OVERTIME')&&!p)continue;
- const rate=rates.find(x=>x.id===privatePeriods.find(o=>o.id===p?.id)?.rateId);
- const weekStart=groupDate(c.localDate,'WEEK');
- const group=type==='WEEKLY_SUMMARY'?base.filter(x=>x.calendar.employeeId===c.employeeId&&groupDate(x.calendar.localDate,'WEEK')===weekStart):[];
+ const rate=p?tariffs.get(data.ratesByPeriod.get(p.id)??''):undefined;
+ const weekStart=weekDates.get(c.localDate)??c.localDate;
+ const group=weeks?.get(c.employeeId+weekStart)??[];
  if(group.length&&group[0]!==day)continue;
  const duration=group.length?null:type==='MEALS'?(c.meal?.actualMinutes==null?null:{total:Math.floor(c.meal.actualMinutes),temporary:null,withoutTemporary:null}):type.startsWith('OVERTIME')?(p?.endedAt?{total:minutes(p.startedAt,p.endedAt),temporary:p.permissionMinutes,withoutTemporary:p.recognizedMinutes}:null):this.dayDurationDetails([day])[0]??null;push({rowId:`day:${day.calendar.employeeId}:${day.calendar.localDate}`,...common(day),
  ...(group.length?{weekStart,originalDayId:null,settingsVersionId:null,scheduleVersionId:null,scheduleAssignmentId:null,category:c.category,dayStatus:null,scheduleId:null,scheduleName:null,zoneId:null,laborStatus:null,authorized:undefined,workerStatus:undefined,incidents:group.flatMap(x=>x.calendar.incidents??[]),justificationStatus:undefined,justified:undefined,legacyJustificationIds:undefined,partialWeek:group.length<7,metrics:totals(group),meal:undefined,overtime:undefined,mealStatus:undefined,incidentTypes:group.flatMap(x=>x.calendar.incidentTypes??[]),hasInterventions:group.some(x=>x.calendar.hasInterventions)}:{}),
@@ -212,9 +287,12 @@ export class ReportService{
  if(type==='OVERTIME_ESTIMATES'){
  const sum=(items:ReportRow[])=>money(items.reduce((n,x)=>n+Number(x.amount?.replace('.','')??0),0));
  const total=sum(rows);
- for(const row of rows){row.grandTotal=total;row.employeeSubtotal=sum(rows.filter(x=>x.employeeId===row.employeeId))}
+ for(const items of buckets(rows,x=>x.employeeId).values()){
+  const subtotal=sum(items);
+  for(const row of items){row.grandTotal=total;row.employeeSubtotal=subtotal}
  }
- return{...data,rows};
+ }
+ return{timezone:data.timezone,today:data.today,generatedAt:data.generatedAt,days:data.days,rows};
   }
 
   async report(type:ReportType,query:ReportListQuery){const data=await this.reportRows(type,query);const start=(query.page-1)*query.pageSize;return reportListResponseSchema.parse({reportType:type,view:query.view,from:query.from,to:query.to,timezone:data.timezone,generatedAt:data.generatedAt,items:data.rows.slice(start,start+query.pageSize),page:query.page,pageSize:query.pageSize,total:data.rows.length});}

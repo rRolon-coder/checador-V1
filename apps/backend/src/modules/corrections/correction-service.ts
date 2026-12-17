@@ -126,7 +126,34 @@ export class CorrectionService{
     const base=`with keys as(select employee_id,work_date from attendance_days union select employee_id,work_date from attendance_effective_projections) select k.employee_id,k.work_date,d.id original_day_id,d.status original_status,p.revision,p.projection from keys k left join attendance_days d using(employee_id,work_date) left join attendance_effective_projections p using(employee_id,work_date) where ${where}`;
     const count=(await this.pool.query<{total:string}>(`select count(*)::text total from(${base})q`,values)).rows[0]?.total??'0';values.push(query.pageSize,(query.page-1)*query.pageSize);
     const rows=await this.pool.query<{employee_id:string;work_date:string|Date;original_day_id:string|null;original_status:'OPEN'|'COMPLETED'|'INCOMPLETE'|null;revision:number|null;projection:unknown}>(`${base} order by k.work_date desc limit $${values.length-1} offset $${values.length}`,values);
-    const items=await Promise.all(rows.rows.map(async row=>{const detail=await this.detail(row.employee_id,localDate(row.work_date));const effective=row.projection?attendanceEffectiveDaySchema.parse(row.projection):null;return{incidents:detail.incidents,justificationStatus:detail.justificationStatus,legacyJustificationIds:detail.legacyJustificationIds,originalMeal:detail.original?.meal??null,effectiveMeal:detail.effective?.meal??null,employeeId:row.employee_id,workDate:localDate(row.work_date),originalDayId:row.original_day_id,disposition:effective?.disposition??'ATTENDANCE',status:effective?.status??row.original_status,revision:effective?.revision??0,hasInterventions:(row.revision??0)>0};}));
+    const dates=rows.rows.map(row=>localDate(row.work_date));
+    const summaries=await new ReportService(this.pool).historyPage(employeeId,dates);
+    const originals=await this.pool.query<{day:string;type:string;at:Date}>(
+      `select d.work_date::text as day,m.movement_type as type,m.effective_at as at
+       from attendance_days d join attendance_movements m on m.attendance_day_id=d.id
+       where d.employee_id=$1 and d.work_date=any($2::date[])
+       order by m.effective_at,m.recorded_at,m.id`,[employeeId,dates]);
+    const moves=new Map<string,{type:string;effectiveAt:string}[]>();
+    for(const row of originals.rows){
+      const list=moves.get(row.day)??[];
+      list.push({type:row.type,effectiveAt:row.at.toISOString()});
+      moves.set(row.day,list);
+    }
+    const items=rows.rows.map(row=>{
+      const workDate=localDate(row.work_date);
+      const detail=summaries.get(workDate)!;
+      const meal=detail.meal!;
+      const window={start:meal.scheduledStartAt?new Date(meal.scheduledStartAt):null,
+        end:meal.scheduledEndAt?new Date(meal.scheduledEndAt):null,tolerance:meal.returnToleranceMinutes};
+      const effective=row.projection?attendanceEffectiveDaySchema.parse(row.projection):null;
+      return {incidents:detail.incidents,justificationStatus:detail.justificationStatus,
+        legacyJustificationIds:detail.legacyJustificationIds,
+        originalMeal:row.original_day_id?calculateMeal(window,moves.get(workDate)??[],row.original_status!=='OPEN'):null,
+        effectiveMeal:(effective?effective.status:row.original_status)?meal:null,
+        employeeId,workDate,originalDayId:row.original_day_id,
+        disposition:effective?.disposition??'ATTENDANCE',status:effective?.status??row.original_status,
+        revision:effective?.revision??0,hasInterventions:(row.revision??0)>0};
+    });
     return attendanceHistoryListResponseSchema.parse({items,page:query.page,pageSize:query.pageSize,total:Number(count)});
   }
 }
