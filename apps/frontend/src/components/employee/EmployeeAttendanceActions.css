@@ -3,12 +3,12 @@
 .employee-attendance-action-list { display: grid; gap: 10px; }
 .employee-attendance-action-list.is-single { grid-template-columns: minmax(0, 1fr); }
 .employee-attendance-action { box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 39px; padding: 10px 18px; border: 0; border-radius: 4px; background: #4797e3; color: white; font: 500 12px/18px var(--on-time-font); cursor: pointer; box-shadow: 0 0 4px #0000000a; }
-.employee-attendance-action.is-secondary { border: 1px solid #4797e3; background: white; color: #4797e3; }
+.employee-attendance-action.is-secondary { border: 0.5px solid #4797e3; background: white; color: #4797e3; }
 .employee-attendance-action:hover:not(:disabled), .employee-attendance-action:active:not(:disabled) { background: #3d85c7; }
-.employee-attendance-action.is-secondary:hover:not(:disabled), .employee-attendance-action.is-secondary:active:not(:disabled) { background: #f1f8ff; color: #4797e3; }
+.employee-attendance-action.is-secondary:hover:not(:disabled), .employee-attendance-action.is-secondary:active:not(:disabled) { background: #fff; color: #4797e3; }
 .employee-attendance-action:focus-visible, .employee-reason-modal :is(button, textarea):focus-visible { outline: 2px solid #4594dd; outline-offset: 2px; }
 .employee-attendance-action:disabled { opacity: .55; cursor: not-allowed; background: #4797e3; color: #fff; border-color: transparent; }
-.employee-attendance-action.is-secondary:disabled { background: #fff; color: #4797e3; border-color: #4797e3; }
+.employee-attendance-action.is-secondary:disabled { background: #fff; color: #4797e3; border: 0.5px solid #4797e3; }
 .employee-attendance-action-icon { display: grid; place-items: center; width: 22px; height: 22px; }
 .employee-attendance-action-icon img { width: 18px; height: 18px; object-fit: contain; filter: brightness(0) invert(1); }
 .employee-attendance-success { color: #28734f; font-size: 12px; }
