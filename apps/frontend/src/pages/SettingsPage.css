@@ -1476,6 +1476,12 @@
   .settings-page .settings-config-card > fieldset.settings-weekly-fields {
     grid-template-columns: 1fr;
   }
+  .settings-page .settings-config-card .create-user-actions {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .settings-page .settings-config-card .create-user-actions button,
+  .settings-rate-actions button { width: 100%; min-width: 0; }
   .settings-page .settings-config-card .settings-number-field,
   .settings-page .settings-config-card > fieldset:nth-child(9) > .create-user-field:nth-child(3),
   .settings-page .settings-config-card > fieldset:nth-child(9) > .create-user-field:nth-child(5) {

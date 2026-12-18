@@ -1,4 +1,4 @@
-import { attendanceExamples, personalStateSchema } from '@checador/contracts';
+import { attendanceExamples, overtimeBalanceSchema, personalStateSchema } from '@checador/contracts';
 import { afterEach, expect, it, vi } from 'vitest';
 import type * as Client from './client';
 import { apiRequest, ApiClientError } from './client';
@@ -8,7 +8,7 @@ vi.mock('./client', async importOriginal => ({ ...await importOriginal<typeof Cl
 vi.mock('./employees', () => ({ findEmployeeForUser: vi.fn() }));
 afterEach(() => vi.resetAllMocks());
 const state = { ...attendanceExamples.state, availableMovements: [...attendanceExamples.state.availableMovements] };
-const personalState = personalStateSchema.parse({ ...state, meal: { scheduled: false, scheduledStartAt: null, scheduledEndAt: null, startedAt: null, returnedAt: null, scheduledMinutes: 0, returnToleranceMinutes: 0, actualMinutes: null, deductibleMinutes: null, lateMinutes: null, excessMinutes: null, grossMinutes: null, permissionMinutes: null, netMinutes: null, incidents: [] }, nextStateChangeAt: null, employeeStatus: 'ACTIVE', scheduledStartAt: null, scheduledEndAt: null, serverTime: '2030-01-15T15:00:00.000Z', restriction: null });
+const personalState = personalStateSchema.parse({ ...state, overtime: overtimeBalanceSchema.parse({ employeeId: state.employeeId, authorized: false, weekStart: '2030-01-14', weekEnd: '2030-01-20', dailyLimitMinutes: 240, weeklyLimitMinutes: null, weeklyConsumedMinutes: 0, weeklyRemainingMinutes: 0, availableTodayMinutes: 0, canStart: false, restriction: null, status: 'NOT_STARTED', startWindowOpensAt: null, startWindowClosesAt: null, startedAt: null, authorizedUntil: null, recognizedMinutes: null }), meal: { scheduled: false, scheduledStartAt: null, scheduledEndAt: null, startedAt: null, returnedAt: null, scheduledMinutes: 0, returnToleranceMinutes: 0, actualMinutes: null, deductibleMinutes: null, lateMinutes: null, excessMinutes: null, grossMinutes: null, permissionMinutes: null, netMinutes: null, incidents: [] }, nextStateChangeAt: null, employeeStatus: 'ACTIVE', scheduledStartAt: null, scheduledEndAt: null, serverTime: '2030-01-15T15:00:00.000Z', restriction: null });
 it('EMPLOYEE consulta sólo el estado propio sin identificador ni catálogo', async () => {
   vi.mocked(apiRequest).mockResolvedValue(personalState);
   expect(await getOwnAttendanceState({ id: 'own-user', roles: ['EMPLOYEE'] })).toEqual(personalState);

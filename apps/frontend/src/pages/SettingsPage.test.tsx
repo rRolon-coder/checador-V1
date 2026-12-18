@@ -61,13 +61,13 @@ it('crea un horario e invalida el catálogo compartido de usuarios', async () =>
   const client = mount();
   fireEvent.click(screen.getByRole('tab', { name: 'Horarios laborales' }));
   await screen.findByText('No hay horarios registrados en esta página.');
-  fireEvent.click(screen.getByRole('button', { name: 'Nuevo horario' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar nuevo horario' }));
   fireEvent.change(screen.getByLabelText('Nombre del horario'), { target: { value: 'Oficina' } });
-  fireEvent.click(screen.getByLabelText('Lunes'));
+  fireEvent.click(screen.getByLabelText(/Lunes: día/));
   fireEvent.change(screen.getByLabelText('Entrada Lunes'), { target: { value: '09:00' } });
   fireEvent.change(screen.getByLabelText('Salida Lunes'), { target: { value: '18:00' } });
   fireEvent.click(screen.getByRole('button', { name: 'Crear horario' }));
-  expect(await screen.findByText(/Horario guardado: versión 1/)).toHaveTextContent('2026-12-16');
+  expect(await screen.findByText(/Horario guardado: versión 1/)).toHaveTextContent(version.effectiveFromDate);
   expect(saveSchedule).toHaveBeenCalledWith(null, expect.objectContaining({ name: 'Oficina', enabled: true }), 'test-csrf');
   expect(client.getQueryState(scheduleKeys.all)?.isInvalidated).toBe(true);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

@@ -250,3 +250,12 @@
   .users-actions button { min-width: 36px; min-height: 44px; }
   .users-editor { padding: 20px; }
 }
+@media (max-width: 430px) {
+  .users-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .users-toolbar .users-register, .users-search { grid-column: auto; }
+  .create-user-modal.edit-user-modal.user-editor-dialog { width: calc(100% - 16px); max-width: calc(100% - 16px); padding-inline: 16px; }
+  .user-editor-dialog .edit-user-header { margin-inline: -16px; padding-inline: 16px; }
+  .user-editor-dialog #account-panel, .user-editor-dialog #labor-panel { margin-inline: -16px; padding-inline: 16px; }
+  .users-table td, .users-table td:nth-child(2) { grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
+  .users-table td > *, .users-table td::before { min-width: 0; overflow-wrap: anywhere; }
+}

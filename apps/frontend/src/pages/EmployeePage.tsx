@@ -1,5 +1,5 @@
 import { getOwnAttendanceState, getOwnDayHistory, getOwnOvertime } from '../api/employeeAttendance';
-import type { AttendanceMovementType } from '@checador/contracts';
+import type { AttendanceMovementType, PersonalState } from '@checador/contracts';
 import { EmployeeAttendanceActions } from '../components/employee/EmployeeAttendanceActions';
 import { isEmployeeZoneError, useRegisterEmployeeMovement } from '../components/employee/useEmployeeAttendance';
 import { useEffect, useState } from 'react';
@@ -24,6 +24,10 @@ import { removeLocalPushSubscription } from '../api/push';
 function filterEmployeeAvailableMovements(movements: AttendanceMovementType[], scheduledEndAt: string | null | undefined, serverTime: string | null | undefined, overtimeIsActive: boolean) {
   const scheduledEndReached = Boolean(scheduledEndAt && serverTime && Date.parse(serverTime) >= Date.parse(scheduledEndAt));
   return movements.filter(type => type !== 'CHECK_OUT' || overtimeIsActive || scheduledEndReached);
+}
+
+function isPersonalState(value: Awaited<ReturnType<typeof getOwnAttendanceState>> | undefined): value is PersonalState {
+  return Boolean(value && 'meal' in value && 'serverTime' in value);
 }
 
 export function EmployeeLayout() {
@@ -73,8 +77,8 @@ export function EmployeeStatusPage() {
   const overtime = useQuery({ queryKey: ['employee-overtime', session?.user.id], queryFn: getOwnOvertime, enabled: Boolean(session), refetchOnWindowFocus: false, retry: false, staleTime: 0, gcTime: 0 });
   const movement = useRegisterEmployeeMovement();
   const current = state.isSuccess ? state.data : undefined;
-  const personal = current && 'meal' in current ? current : undefined;
-  const timing = current && 'serverTime' in current ? current as unknown as { serverTime: string; scheduledEndAt: string | null; nextStateChangeAt: string | null } : undefined;
+  const personal = isPersonalState(current) ? current : undefined;
+  const timing = personal ? { serverTime: personal.serverTime, scheduledEndAt: personal.scheduledEndAt, nextStateChangeAt: personal.nextStateChangeAt } : undefined;
   const overtimeInfo = overtime.data;
   const isFinishedState = current?.dayStatus === 'COMPLETED' || current?.dayStatus === 'INCOMPLETE';
   const isEntryState = !isFinishedState && current?.operationalState === 'OUTSIDE' && current.availableMovements.includes('CHECK_IN');
@@ -94,8 +98,9 @@ export function EmployeeStatusPage() {
   const effective = history?.effective;
   const movements = [...(effective?.movements ?? [])].sort((a, b) => a.effectiveAt.localeCompare(b.effectiveAt));
   const checkIn = effective?.movements.find(movement => movement.type === 'CHECK_IN');
-  const lateMinutes = isWorking && checkIn?.classification === 'LATE' && effective
-    ? Math.max(0, Math.round((Date.parse(checkIn.effectiveAt) - Date.parse(effective.scheduledStartAt)) / 60000))
+  const scheduledStartAt = history?.original?.scheduledStartAt;
+  const lateMinutes = isWorking && checkIn?.classification === 'LATE' && scheduledStartAt
+    ? Math.max(0, Math.round((Date.parse(checkIn.effectiveAt) - Date.parse(scheduledStartAt)) / 60000))
     : null;
   const mealAvailable = availableMovements.includes('MEAL_START');
   const mealReminderKey = current ? `on-time:meal-reminder:${current.employeeId}:${current.workDate}` : null;

@@ -10,7 +10,7 @@ it('recorre todas las páginas de trabajadores, incluidos los que no tienen cuen
   const firstPage = Array.from({ length: 100 }, (_, index) => employeeSummarySchema.parse({
     id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
     userId: null, employeeNumber: `EMP-${index + 1}`, fullName: 'Trabajador de prueba',
-    status: 'ACTIVE', phoneE164: null, createdAt: '2030-01-01T00:00:00.000Z', updatedAt: '2030-01-01T00:00:00.000Z',
+    hireDate: null, status: 'ACTIVE', phoneE164: null, createdAt: '2030-01-01T00:00:00.000Z', updatedAt: '2030-01-01T00:00:00.000Z',
   }));
   const linked = employeeSummarySchema.parse({ ...firstPage[0],
     id: '00000000-0000-4000-8000-000000000101',

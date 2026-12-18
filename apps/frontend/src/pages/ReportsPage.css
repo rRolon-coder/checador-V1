@@ -209,4 +209,6 @@
   .reports-page .reports-filter-actions { flex-direction: column; }
   .reports-page .reports-filter-actions > button,
   .reports-page .reports-filter-actions .admin-primary-button { width: 100%; flex: 0 0 auto; }
+  .reports-page .reports-export-actions { flex-direction: column; }
+  .reports-page .reports-export-actions button { width: 100%; min-width: 0; }
 }

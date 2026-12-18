@@ -1,4 +1,4 @@
-import { attendanceExamples, attendanceHistoryDetailSchema, authenticatedSessionSchema, type Role } from '@checador/contracts';
+import { attendanceExamples, attendanceHistoryDetailSchema, authenticatedSessionSchema, overtimeBalanceSchema, personalStateSchema, type Role } from '@checador/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -7,8 +7,15 @@ import { getCurrentSession, login, logout, changePassword } from '../api/auth';
 
 import { getAttendanceHistory } from '../api/attendanceHistory';
 vi.mock('../api/attendanceHistory', () => ({ getAttendanceHistory: vi.fn() }));
-import { getOwnAttendanceState, getOwnDayHistory } from '../api/employeeAttendance';
-vi.mock('../api/employeeAttendance', () => ({ getOwnAttendanceState: vi.fn(), getOwnDayHistory: vi.fn() }));
+import { getOwnAttendanceState, getOwnDayHistory, getOwnOvertime } from '../api/employeeAttendance';
+vi.mock('../api/employeeAttendance', () => ({ getOwnAttendanceState: vi.fn(), getOwnDayHistory: vi.fn(), getOwnOvertime: vi.fn() }));
+vi.mock('../api/push', () => ({
+  getPushConfig: vi.fn().mockResolvedValue({ enabled: false, publicKey: null }),
+  getPushDevices: vi.fn().mockResolvedValue([]),
+  registerPushSubscription: vi.fn(), deletePushDevice: vi.fn(),
+  removeLocalPushSubscription: vi.fn().mockResolvedValue(undefined), base64UrlToBytes: vi.fn(),
+}));
+import { getPushConfig } from '../api/push';
 
 vi.mock('../api/auth', () => ({ getCurrentSession: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }));
 const session = authenticatedSessionSchema.parse({ user: {
@@ -16,14 +23,39 @@ const session = authenticatedSessionSchema.parse({ user: {
   enabled: true, mustChangePassword: false, roles: ['EMPLOYEE'],
   createdAt: '2030-01-01T00:00:00.000Z', updatedAt: '2030-01-01T00:00:00.000Z',
 }, csrfToken: 'a'.repeat(64) });
+function personalState(overrides: Record<string, unknown> = {}) {
+  return personalStateSchema.parse({
+    ...attendanceExamples.state,
+    dayId: null,
+    dayStatus: null,
+    operationalState: 'OUTSIDE',
+    availableMovements: ['CHECK_IN'],
+    overtime: {
+      employeeId: attendanceExamples.state.employeeId, authorized: false, weekStart: '2030-01-14', weekEnd: '2030-01-20',
+      dailyLimitMinutes: 240, weeklyLimitMinutes: null, weeklyConsumedMinutes: 0, weeklyRemainingMinutes: 0,
+      availableTodayMinutes: 0, canStart: false, restriction: null, status: 'NOT_STARTED', startWindowOpensAt: null,
+      startWindowClosesAt: null, startedAt: null, authorizedUntil: null, recognizedMinutes: null,
+    },
+    meal: { scheduled: false, scheduledStartAt: null, scheduledEndAt: null, startedAt: null, returnedAt: null, scheduledMinutes: 0, returnToleranceMinutes: 0, actualMinutes: null, deductibleMinutes: null, lateMinutes: null, excessMinutes: null, grossMinutes: null, permissionMinutes: null, netMinutes: null, incidents: [] },
+    nextStateChangeAt: null, employeeStatus: 'ACTIVE', scheduledStartAt: null, scheduledEndAt: null,
+    serverTime: '2030-01-15T15:00:00.000Z', restriction: null, ...overrides,
+  });
+}
 function renderApp(path = '/') {
   window.history.replaceState({}, '', path);
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><App /></QueryClientProvider>);
 }
 beforeEach(() => {
+  vi.mocked(getPushConfig).mockResolvedValue({ enabled: false, publicKey: null });
   vi.mocked(getAttendanceHistory).mockResolvedValue({ items: [], details: [], page: 1, pageSize: 10, total: 0 });
-  vi.mocked(getOwnAttendanceState).mockResolvedValue({ ...attendanceExamples.state, dayId: null, dayStatus: null, operationalState: 'OUTSIDE', availableMovements: ['CHECK_IN'] });
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState());
   vi.mocked(getOwnDayHistory).mockResolvedValue(null);
+  vi.mocked(getOwnOvertime).mockResolvedValue(overtimeBalanceSchema.parse({
+    employeeId: attendanceExamples.state.employeeId, authorized: false, weekStart: '2030-01-14', weekEnd: '2030-01-20',
+    dailyLimitMinutes: 240, weeklyLimitMinutes: null, weeklyConsumedMinutes: 0, weeklyRemainingMinutes: 0,
+    availableTodayMinutes: 0, canStart: false, restriction: null, status: 'NOT_STARTED', startWindowOpensAt: null,
+    startWindowClosesAt: null, startedAt: null, authorizedUntil: null, recognizedMinutes: null,
+  }));
   vi.mocked(getCurrentSession).mockResolvedValue(session);
   vi.mocked(logout).mockResolvedValue(undefined);
 });
@@ -41,7 +73,7 @@ it('redirige al trabajador y navega al historial sin consultar catálogos ni inv
   fireEvent.click(screen.getByRole('link', { name: 'Historial' }));
   expect(await screen.findByRole('heading', { name: 'Historial de asistencia' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/employee/history');
-  expect(screen.getByRole('combobox', { name: 'Tipo de movimiento' })).toBeDisabled();
+  expect(screen.getByRole('combobox', { name: 'Tipo de movimiento' })).toBeEnabled();
   fireEvent.change(screen.getByLabelText('Fecha inicial'), { target: { value: '2030-01-01' } });
   fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2030-01-31' } });
   expect(screen.getByLabelText('Fecha final')).toHaveAttribute('min', '2030-01-01');
@@ -51,14 +83,14 @@ it('redirige al trabajador y navega al historial sin consultar catálogos ni inv
 });
 
 it('muestra el retraso real de la entrada cuando el backend la clasifica como tardía', async () => {
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState({ scheduledStartAt: attendanceExamples.day.scheduledStartAt, operationalState: 'WORKING', availableMovements: ['CHECK_OUT'] }));
   vi.mocked(getOwnDayHistory).mockResolvedValue(attendanceHistoryDetailSchema.parse({
-    ...attendanceExamples.day,
-    movements: [{
-      id: '00000000-0000-4000-8000-000000000501', dayId: attendanceExamples.day.id, type: 'CHECK_IN',
-      effectiveAt: '2030-01-15T15:27:00.000Z', receivedAt: '2030-01-15T15:27:01.000Z', recordedAt: '2030-01-15T15:27:01.000Z',
-      reason: null, latitude: '19.4', longitude: '-99.1', distanceMeters: '12', zoneId: attendanceExamples.day.zoneId,
-      zoneVersionId: '00000000-0000-4000-8000-000000000302', classification: 'LATE',
-    }],
+    original: { ...attendanceExamples.day, movements: [] },
+    effective: { employeeId: attendanceExamples.state.employeeId, workDate: attendanceExamples.state.workDate, originalDayId: attendanceExamples.day.id, disposition: 'ATTENDANCE', status: 'OPEN', revision: 1, justification: null, latestInterventionId: null, movements: [{
+      id: '00000000-0000-4000-8000-000000000501', type: 'CHECK_IN', effectiveAt: '2030-01-15T15:27:00.000Z', reason: null, classification: 'LATE', origin: 'ORDINARY', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null,
+      originalEvidence: { receivedAt: '2030-01-15T15:27:01.000Z', recordedAt: '2030-01-15T15:27:01.000Z', latitude: '19.4', longitude: '-99.1', distanceMeters: '12', zoneId: attendanceExamples.day.zoneId, zoneVersionId: '00000000-0000-4000-8000-000000000302' },
+    }] },
+    interventions: [],
   }));
   renderApp('/employee');
   expect(await screen.findByText('27 minutos tarde')).toBeInTheDocument();
@@ -127,7 +159,7 @@ it('integra el cambio voluntario y cancela hacia el historial de origen', async 
 });
 
 it('muestra permiso, movimientos administrativos y actualiza estado e historial', async () => {
-  vi.mocked(getOwnAttendanceState).mockResolvedValue({ ...attendanceExamples.state, operationalState: 'ON_PERMISSION', availableMovements: ['TEMPORARY_RETURN', 'CHECK_OUT'] });
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState({ dayId: attendanceExamples.day.id, dayStatus: 'OPEN', operationalState: 'ON_PERMISSION', availableMovements: ['TEMPORARY_RETURN', 'CHECK_OUT'] }));
   vi.mocked(getOwnDayHistory).mockResolvedValue(attendanceHistoryDetailSchema.parse({ original: null, interventions: [], effective: {
     employeeId: attendanceExamples.state.employeeId, workDate: attendanceExamples.state.workDate, originalDayId: null, disposition: 'ATTENDANCE', status: 'OPEN', revision: 1, justification: null, latestInterventionId: null,
     movements: [{ id: '00000000-0000-4000-8000-000000000501', type: 'TEMPORARY_EXIT', effectiveAt: '2030-01-15T18:00:00.000Z', reason: 'Asunto personal', classification: null, origin: 'ADMINISTRATIVE', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null, originalEvidence: null }],
@@ -135,7 +167,7 @@ it('muestra permiso, movimientos administrativos y actualiza estado e historial'
   renderApp('/employee');
   expect(await screen.findByText('En salida temporal')).toBeInTheDocument();
   expect(await screen.findByText('Asunto personal')).toBeInTheDocument();
-  expect(screen.getByText('Registro administrativo')).toBeInTheDocument();
+  expect(screen.getByText('Salida temporal')).toBeInTheDocument();
   expect(screen.getByText('18:00 UTC')).toBeInTheDocument();
   expect(screen.getByText(/Jornada abierta/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
@@ -150,7 +182,7 @@ it('aplica fechas en servidor, valida el rango y consulta únicamente el UUID pr
   expect(getAttendanceHistory).toHaveBeenLastCalledWith({ employeeId: attendanceExamples.state.employeeId, page: 1, pageSize: 10 });
   fireEvent.change(screen.getByLabelText('Fecha inicial'), { target: { value: '2030-01-20' } });
   fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2030-01-10' } });
-  expect(screen.getByRole('alert')).toHaveTextContent('El intervalo de fechas no es válido');
+  expect(screen.getByText('El intervalo de fechas no es válido.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Actualizar' })).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Fecha final'), { target: { value: '2030-01-31' } });
   await waitFor(() => expect(getAttendanceHistory).toHaveBeenLastCalledWith({ employeeId: attendanceExamples.state.employeeId, page: 1, pageSize: 10, from: '2030-01-20', to: '2030-01-31' }));
@@ -163,9 +195,9 @@ it('agrupa por fecha laboral y pagina jornadas incluso sin movimientos ordinario
   } });
   vi.mocked(getAttendanceHistory).mockResolvedValue({ items: [{ employeeId: attendanceExamples.state.employeeId, workDate: '2030-01-15', originalDayId: null, disposition: 'ATTENDANCE', status: 'COMPLETED', revision: 1, hasInterventions: true }], details: [detail], page: 1, pageSize: 10, total: 11 });
   renderApp('/employee/history');
-  expect(await screen.findByRole('heading', { name: '15/01/2030' })).toBeInTheDocument();
-  expect(screen.getByText('Registro administrativo')).toBeInTheDocument();
-  expect(screen.getByText('00:00 UTC')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: /15 de enero de 2030/ })).toBeInTheDocument();
+  expect(screen.getByText('Salida definitiva')).toBeInTheDocument();
+  expect(screen.getByText(/12:00/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
   await waitFor(() => expect(getAttendanceHistory).toHaveBeenLastCalledWith({ employeeId: attendanceExamples.state.employeeId, page: 2, pageSize: 10 }));
 });

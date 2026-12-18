@@ -39,13 +39,13 @@
 .employee-page .employee-availability { color: var(--admin-muted); font-size: 12px; line-height: 1.6; }
 .employee-current .employee-availability { margin: 14px auto 0; max-width: 32ch; }
 .employee-schedule-summary { display: grid; gap: 8px; margin: 18px auto 0; max-width: 420px; padding: 12px; border-radius: var(--admin-radius); background: #f7faff; text-align: left; }
-.employee-schedule-summary p { display: flex; justify-content: space-between; gap: 12px; margin: 0; color: var(--admin-muted); font-size: 11px; }
-.employee-schedule-summary strong { color: var(--admin-heading); font-weight: 500; text-align: right; }
+.employee-schedule-summary p { display: flex; justify-content: space-between; gap: 12px; min-width: 0; margin: 0; color: var(--admin-muted); font-size: 11px; }
+.employee-schedule-summary strong { min-width: 0; color: var(--admin-heading); font-weight: 500; text-align: right; overflow-wrap: anywhere; }
 .employee-schedule-summary .employee-error strong { color: #9c2e25; }
 .employee-overtime-summary { display: grid; gap: 7px; width: min(100%, 420px); margin: 12px auto 0; padding: 0; text-align: left; color: var(--admin-muted); font-size: 11px; }
 .employee-overtime-summary h2 { margin: 0 0 2px; color: #7b9094; font-size: 13px; font-weight: 500; }
-.employee-overtime-summary p { display: flex; justify-content: space-between; gap: 12px; margin: 0; }
-.employee-overtime-summary strong { color: var(--admin-heading); font-weight: 500; text-align: right; }
+.employee-overtime-summary p { display: flex; justify-content: space-between; gap: 12px; min-width: 0; margin: 0; }
+.employee-overtime-summary strong { min-width: 0; color: var(--admin-heading); font-weight: 500; text-align: right; overflow-wrap: anywhere; }
 .employee-day { margin-top: 40px; }
 .employee-day-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .employee-day-heading h2, .employee-day-heading time { margin: 0; }
@@ -66,6 +66,13 @@
 .employee-date:focus-within { outline: 2px solid var(--admin-heading); outline-offset: 2px; }
 .employee-history .employee-history-range { text-align: center; color: #8e99a8; margin: 22px 0 36px; overflow-wrap: anywhere; }
 .employee-history-empty { background: white; padding: 24px 14px; min-height: 180px; }
+@media (max-width: 430px) {
+  .employee-history-heading { align-items: stretch; flex-wrap: wrap; }
+  .employee-history-heading h1 { min-width: 0; overflow-wrap: anywhere; }
+  .employee-history-heading .employee-refresh { width: 100%; }
+  .employee-filters { grid-template-columns: minmax(0, 1fr); }
+  .employee-dates { width: 100%; }
+}
 @media (max-width: 359px) {
   .employee-filters { grid-template-columns: minmax(0, 1fr); }
   .employee-date { font-size: 12px; }

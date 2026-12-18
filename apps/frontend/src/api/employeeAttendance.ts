@@ -3,7 +3,6 @@ import { apiRequest, ApiClientError } from './client';
 import { findEmployeeForUser } from './employees';
 
 export async function getOwnAttendanceState(user: Pick<PublicUser, 'id' | 'roles'>) {
-  if (user.roles.includes('EMPLOYEE')) return getPersonalAttendanceState();
   let query = '';
   // ADMIN takes precedence in backend attendance scope. Resolve only this account's
   // link for combined roles; pure EMPLOYEE never accesses administrative catalogs.
@@ -11,7 +10,9 @@ export async function getOwnAttendanceState(user: Pick<PublicUser, 'id' | 'roles
     const employee = await findEmployeeForUser(user.id);
     if (!employee) throw new ApiClientError(403, { requestId: 'local', code: 'EMPLOYEE_ACCOUNT_NOT_LINKED', message: 'Esta cuenta no tiene un trabajador vinculado.' });
     query = `?employeeId=${employee.id}`;
+    return attendanceStateSchema.parse(await apiRequest(`/api/attendance/state${query}`, { notifyAuthFailure: true }));
   }
+  if (user.roles.includes('EMPLOYEE')) return getPersonalAttendanceState();
   return attendanceStateSchema.parse(await apiRequest(`/api/attendance/state${query}`, { notifyAuthFailure: true }));
 }
 

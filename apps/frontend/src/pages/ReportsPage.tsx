@@ -17,15 +17,19 @@ import { CustomSelect } from '../components/forms/CustomSelect';
 
 type ReportType = ReportRow['reportType'];
 type Draft = { from: string; to: string; employeeId: string; scheduleId: string; zoneId: string; laborStatus: string; dayStatus: string; classification: string; interventionAction: string; view: 'EFFECTIVE' | 'ORIGINAL' };
-const reportTypes: Array<[ReportType, string]> = [['ATTENDANCE', 'Asistencia'], ['PUNCTUALITY', 'Puntualidad'], ['TEMPORARY_EXITS', 'Salidas temporales'], ['INCIDENTS', 'Incidencias'], ['INTERVENTIONS', 'Intervenciones administrativas']];
-const reportIcons: Record<ReportType, string> = { ATTENDANCE: entriesIcon, PUNCTUALITY: searchIcon, TEMPORARY_EXITS: departuresIcon, INCIDENTS: filterIcon, INTERVENTIONS: downloadIcon };
-const labels: Record<string, string> = { workDate: 'Fecha', employeeNumber: 'Número', employeeName: 'Trabajador', laborStatus: 'Estado laboral', scheduleName: 'Horario', zoneId: 'Zona', dayStatus: 'Estado de jornada', category: 'Categoría', movementType: 'Movimiento', classification: 'Clasificación', effectiveAt: 'Inicio', endAt: 'Fin', durationMinutes: 'Duración (min)', temporaryDurationMinutes: 'Salida temporal (min)', durationWithoutTemporaryMinutes: 'Duración sin salidas (min)', origin: 'Origen', interventionAction: 'Intervención', reason: 'Motivo', actorName: 'Responsable', hasInterventions: 'Tiene intervenciones' };
+const reportTypes: Array<[ReportType, string]> = [['ATTENDANCE', 'Asistencia'], ['PUNCTUALITY', 'Puntualidad'], ['TEMPORARY_EXITS', 'Salidas temporales'], ['INCIDENTS', 'Incidencias'], ['INTERVENTIONS', 'Intervenciones administrativas'], ['MEALS', 'Comidas'], ['OVERTIME', 'Horas extra'], ['WEEKLY_SUMMARY', 'Resumen semanal'], ['OVERTIME_ESTIMATES', 'Estimaciones de horas extra']];
+const reportIcons: Record<ReportType, string> = { ATTENDANCE: entriesIcon, PUNCTUALITY: searchIcon, TEMPORARY_EXITS: departuresIcon, INCIDENTS: filterIcon, INTERVENTIONS: downloadIcon, MEALS: filterIcon, OVERTIME: entriesIcon, WEEKLY_SUMMARY: searchIcon, OVERTIME_ESTIMATES: downloadIcon };
+const labels: Record<string, string> = { workDate: 'Fecha', weekStart: 'Semana', employeeNumber: 'Número', employeeName: 'Trabajador', laborStatus: 'Estado laboral', scheduleName: 'Horario', zoneId: 'Zona', dayStatus: 'Estado de jornada', category: 'Categoría', movementType: 'Movimiento', classification: 'Clasificación', effectiveAt: 'Inicio', endAt: 'Fin', durationMinutes: 'Duración (min)', temporaryDurationMinutes: 'Salida temporal (min)', durationWithoutTemporaryMinutes: 'Duración sin salidas (min)', origin: 'Origen', interventionAction: 'Intervención', reason: 'Motivo', actorName: 'Responsable', hasInterventions: 'Tiene intervenciones', mealStatus: 'Estado de comida', overtime: 'Estado de horas extra', hourlyRate: 'Tarifa por hora', amount: 'Importe' };
 const columns: Record<ReportType, string[]> = {
   ATTENDANCE: ['workDate', 'employeeNumber', 'employeeName', 'laborStatus', 'scheduleName', 'dayStatus', 'category', 'durationMinutes', 'durationWithoutTemporaryMinutes', 'reason'],
   PUNCTUALITY: ['workDate', 'employeeNumber', 'employeeName', 'movementType', 'classification', 'effectiveAt', 'origin'],
   TEMPORARY_EXITS: ['workDate', 'employeeNumber', 'employeeName', 'movementType', 'effectiveAt', 'endAt', 'durationMinutes', 'reason'],
   INCIDENTS: ['workDate', 'employeeNumber', 'employeeName', 'category', 'dayStatus', 'interventionAction', 'reason', 'actorName'],
   INTERVENTIONS: ['workDate', 'employeeNumber', 'employeeName', 'interventionAction', 'effectiveAt', 'reason', 'actorName'],
+  MEALS: ['workDate', 'employeeNumber', 'employeeName', 'mealStatus', 'effectiveAt', 'endAt', 'durationMinutes'],
+  OVERTIME: ['workDate', 'employeeNumber', 'employeeName', 'overtime', 'effectiveAt', 'endAt', 'durationMinutes', 'temporaryDurationMinutes'],
+  WEEKLY_SUMMARY: ['weekStart', 'employeeNumber', 'employeeName', 'durationMinutes', 'durationWithoutTemporaryMinutes'],
+  OVERTIME_ESTIMATES: ['workDate', 'employeeNumber', 'employeeName', 'overtime', 'effectiveAt', 'endAt', 'durationMinutes', 'hourlyRate', 'amount'],
 };
 const initialDraft: Draft = { from: '', to: '', employeeId: '', scheduleId: '', zoneId: '', laborStatus: '', dayStatus: '', classification: '', interventionAction: '', view: 'EFFECTIVE' };
 
@@ -38,6 +42,8 @@ const enumLabels: Record<string, string> = {
   WORKDAY_WITH_RECORD: 'Jornada con registro', WORKDAY_NO_RECORD: 'Jornada sin registro', JUSTIFIED: 'Justificada',
   NOT_EMPLOYED: 'No contratado', NOT_ACTIVE: 'No activo', NO_SCHEDULE: 'Sin horario', REST_DAY: 'Descanso',
   FUTURE: 'Futura', CURRENT_IN_PROGRESS: 'En curso',
+  PENDING: 'Pendiente', STARTED: 'Iniciada', MISSED: 'Omitida',
+  AUTO_CLOSED: 'Cerrada automáticamente',
 };
 
 function displayValue(key: string, value: unknown, timezone?: string, row?: ReportRow) {
@@ -47,6 +53,9 @@ function displayValue(key: string, value: unknown, timezone?: string, row?: Repo
   }
   if ((key === 'effectiveAt' || key === 'endAt') && typeof value === 'string') {
     return new Intl.DateTimeFormat('es-MX', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone }).format(new Date(value));
+  }
+  if (key === 'overtime' && typeof value === 'object' && value !== null && 'status' in value) {
+    return enumLabels[String((value as { status: string }).status)] ?? String((value as { status: string }).status);
   }
   if (key === 'movementType' && typeof value === 'string' && value in movementPresentation) return movementPresentation[value as keyof typeof movementPresentation].label;
   if (typeof value === 'string' && value in enumLabels) return enumLabels[value];

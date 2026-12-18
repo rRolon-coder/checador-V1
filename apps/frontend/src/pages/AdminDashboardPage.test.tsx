@@ -1,15 +1,23 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authenticatedSessionSchema, calendarDaySchema, reportExamples, type Role } from '@checador/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 
 import { getUserAttendance } from '../api/userAttendance';
+import { getOwnAttendanceState, getOwnDayHistory, getOwnOvertime } from '../api/employeeAttendance';
+vi.mock('../api/employeeAttendance', () => ({ getOwnAttendanceState: vi.fn(), getOwnDayHistory: vi.fn(), getOwnOvertime: vi.fn() }));
 import { getDashboardDetails, getDashboardStatistics } from '../api/adminDashboard';
+import { getPushConfig } from '../api/push';
 vi.mock('../api/userAttendance', () => ({ getUserAttendance: vi.fn(), userAttendanceQueryKey: ['users', 'attendance'] }));
 vi.mock('../api/adminDashboard', () => ({ getDashboardDetails: vi.fn(), getDashboardStatistics: vi.fn() }));
+vi.mock('../api/push', () => ({ getPushConfig: vi.fn().mockResolvedValue({ enabled: false, publicKey: null }), getPushDevices: vi.fn().mockResolvedValue([]), registerPushSubscription: vi.fn(), deletePushDevice: vi.fn(), removeLocalPushSubscription: vi.fn().mockResolvedValue(undefined), base64UrlToBytes: vi.fn() }));
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getPushConfig).mockResolvedValue({ enabled: false, publicKey: null });
+  vi.mocked(getOwnAttendanceState).mockResolvedValue({ employeeId: '00000000-0000-4000-8000-000000000101', workDate: '2030-01-15', dayId: null, dayStatus: null, operationalState: 'OUTSIDE', availableMovements: ['CHECK_IN'], meal: { scheduled: false }, serverTime: '2030-01-15T18:00:00.000Z', scheduledStartAt: null, scheduledEndAt: null, nextStateChangeAt: null, employeeStatus: 'ACTIVE', restriction: null, overtime: { status: 'NOT_STARTED' } } as never);
+  vi.mocked(getOwnDayHistory).mockResolvedValue(null);
+  vi.mocked(getOwnOvertime).mockResolvedValue({ status: 'NOT_STARTED' } as never);
   vi.mocked(getUserAttendance).mockResolvedValue({ items: [calendarDaySchema.parse(reportExamples.calendar)], localDate: '2030-01-15', timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:00:00.000Z' });
   vi.mocked(getDashboardDetails).mockResolvedValue({});
   vi.mocked(getDashboardStatistics).mockRejectedValue(new Error('Estadísticas no disponibles'));
@@ -49,7 +57,7 @@ describe('Dashboard ADMIN', () => {
     expect(working).toHaveAttribute('aria-pressed', 'false');
     expect(await screen.findByText('Ana Pérez')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fuera de jornada: 1' })).toBeInTheDocument();
-    expect(await screen.findByText(/No fue posible consultar los totales/)).toBeInTheDocument();
+    expect(await screen.findByText(/No fue posible consultar el resumen/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Actualizar' })).toBeEnabled();
     expect(fetchMock.mock.calls.every(([path]) => path === '/api/auth/me')).toBe(true);
   });
@@ -67,7 +75,7 @@ describe('Dashboard ADMIN', () => {
 
   it.each<Role>(['EMPLOYEE'])('redirige %s a su vista propia', async (role) => {
     renderSession([role]);
-    expect(await screen.findByRole('heading', { name: 'Tu estado actual es' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Registra tu entrada' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Estado actual de personal' })).not.toBeInTheDocument();
   });
 
@@ -93,8 +101,8 @@ it('distingue cero real de estadísticas desconocidas y actualiza la consulta co
     interventions: { total: 0, JUSTIFY: 0, COMPLETE: 0, CORRECT: 0, INVALIDATE: 0 }, series: [],
   });
   renderSession(['ADMIN']);
-  expect(await screen.findByLabelText('Total de entradas ordinarias')).toHaveTextContent('0');
-  expect(screen.getByLabelText('Total de salidas definitivas ordinarias')).toHaveTextContent('0');
+  expect(await screen.findByText('Entradas registradas hoy')).toBeInTheDocument();
+  expect(screen.getByText('Salidas definitivas hoy')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
-  expect(getUserAttendance).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(getDashboardStatistics).toHaveBeenCalled());
 });

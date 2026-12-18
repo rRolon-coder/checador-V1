@@ -1,6 +1,6 @@
-.pwa-install-prompt { position: fixed; right: 16px; bottom: 16px; z-index: 20; display: flex; align-items: center; gap: 10px; max-width: min(420px, calc(100% - 32px)); padding: 12px 14px; border: 1px solid #d1def4; border-radius: 6px; color: #172331; background: #fff; box-shadow: 0 8px 28px #17233122; font: 400 12px/17px var(--on-time-font); }
+.pwa-install-prompt { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 20; display: flex; align-items: center; gap: 10px; max-width: min(420px, calc(100% - 32px)); padding: 12px 14px; border: 1px solid #d1def4; border-radius: 6px; color: #172331; background: #fff; box-shadow: 0 8px 28px #17233122; font: 400 12px/17px var(--on-time-font); }
 .pwa-install-prompt p { margin: 0 auto 0 0; }
 .pwa-install-prompt button { min-height: 34px; padding: 7px 12px; border: 0; border-radius: 5px; color: #fff; background: #2e59a9; font: 500 11px/15px var(--on-time-font); cursor: pointer; }
 .pwa-install-prompt button:hover { background: #263f91; }
 .pwa-install-prompt .pwa-install-dismiss { color: #2e59a9; background: #eef4fc; }
-@media (max-width: 560px) { .pwa-install-prompt { left: 16px; right: 16px; flex-wrap: wrap; } .pwa-install-prompt p { flex-basis: 100%; } }
+@media (max-width: 560px) { .pwa-install-prompt { left: 16px; right: 16px; max-width: none; flex-wrap: wrap; } .pwa-install-prompt p { flex: 1 1 100%; } }

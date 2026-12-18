@@ -30,8 +30,8 @@ it('crea sólo el perfil con el UUID de la cuenta existente', async () => {
   mount();
   fireEvent.change(await screen.findByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
   fireEvent.change(screen.getByLabelText('Nombre completo'), { target: { value: 'Nombre laboral' } });
-  fireEvent.change(screen.getByLabelText('Fecha de contratación (opcional)'), { target: { value: '2024-02-29' } });
-  fireEvent.change(screen.getByLabelText('Número de seguridad social (NSS, opcional)'), { target: { value: '01234567890' } });
+  fireEvent.change(screen.getByLabelText(/Fecha de contratación/), { target: { value: '2024-02-29' } });
+  fireEvent.change(screen.getByLabelText(/Número de seguridad social/), { target: { value: '01234567890' } });
   fireEvent.click(screen.getByRole('button', { name: 'Crear perfil' }));
   await waitFor(() => expect(createEmployee).toHaveBeenCalledWith({ employeeNumber: 'EMP-NEW', fullName: 'Nombre laboral', userId: user.id, hireDate: '2024-02-29', socialSecurityNumber: '01234567890' }, 'test-csrf'));
   expect(await screen.findByText(/Perfil laboral creado y vinculado/)).toBeInTheDocument();
@@ -61,19 +61,20 @@ it('edita fullName independientemente de displayName y conserva el perfil ante e
   vi.mocked(listEmployees).mockResolvedValue([employee]);
   vi.mocked(updateEmployee).mockRejectedValue(new TypeError('network error'));
   mount();
-  const nss = await screen.findByLabelText('Número de seguridad social (NSS)');
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar identificación laboral' }));
+  const nss = await screen.findByLabelText('NSS');
   expect(nss).toHaveAttribute('type', 'password');
   fireEvent.click(screen.getByRole('button', { name: 'Mostrar NSS' }));
   expect(nss).toHaveAttribute('type', 'text');
   fireEvent.click(screen.getByRole('button', { name: 'Ocultar NSS' }));
   expect(nss).toHaveAttribute('type', 'password');
   fireEvent.change(await screen.findByLabelText('Nombre completo'), { target: { value: 'Nombre laboral nuevo' } });
-  fireEvent.change(screen.getByLabelText('Fecha de contratación (opcional)'), { target: { value: '2024-03-01' } });
-  fireEvent.change(screen.getByLabelText('Número de seguridad social (NSS)'), { target: { value: '12345678901' } });
+  fireEvent.change(screen.getByLabelText(/Fecha de contratación/), { target: { value: '2024-03-01' } });
+  fireEvent.change(screen.getByLabelText('NSS'), { target: { value: '12345678901' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar identificación' }));
   await waitFor(() => expect(updateEmployee).toHaveBeenCalledWith(employee.id, { employeeNumber: employee.employeeNumber, fullName: 'Nombre laboral nuevo', hireDate: '2024-03-01', socialSecurityNumber: '12345678901' }, 'test-csrf'));
-  expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo confirmar');
-  expect(screen.getByLabelText('Nombre completo')).toHaveValue('Nombre laboral nuevo');
+  expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('No se pudo confirmar');
+  expect(screen.getByDisplayValue('Nombre laboral nuevo')).toBeInTheDocument();
 });
 
 it('guarda la asignación usando el UUID del trabajador y conserva el cambio programado', async () => {

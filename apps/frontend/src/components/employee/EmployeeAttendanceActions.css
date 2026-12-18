@@ -25,3 +25,12 @@
 .employee-reason-actions button:last-child:hover:not(:disabled) { background: linear-gradient(103.23deg, #263f91, #3d85c7); }
 .employee-reason-actions button:disabled { opacity: .55; cursor: not-allowed; }
 @media (min-width: 768px) { .employee-attendance-actions { margin-top: 22px; } .employee-attendance-action-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 430px) {
+  .employee-attendance-actions { width: min(100%, 331px); min-width: 0; }
+  .employee-attendance-action-list { grid-template-columns: minmax(0, 1fr); }
+  .employee-attendance-action { min-width: 0; }
+  .employee-reason-backdrop { padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .employee-reason-modal { max-height: calc(100svh - 32px - env(safe-area-inset-bottom)); overflow-y: auto; padding: 20px 16px; }
+  .employee-reason-actions { flex-wrap: wrap; }
+  .employee-reason-actions button { flex: 1 1 130px; min-width: 0; }
+}

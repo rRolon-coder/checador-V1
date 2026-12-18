@@ -163,7 +163,7 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
       <section className="employee-info-section employee-info-identification">
         <div className="employee-info-section-heading">
           <h3>Identificación laboral</h3>
-          {!identificationEditing ? <button type="button" className="employee-info-icon-button" title="Editar identificación laboral" aria-label="Editar identificación laboral" onClick={() => setIdentificationEditing(true)}><img src={editIcon} alt="" aria-hidden="true" /></button> : <button type="button" className="employee-info-inline-save" disabled={mutation.isPending} title="Guardar identificación" aria-label="Guardar identificación" onClick={() => { document.getElementById('employee-identification-form')?.requestSubmit(); }}><img src={checkCircleIcon} alt="" aria-hidden="true" /></button>}
+          {!identificationEditing ? <button type="button" className="employee-info-icon-button" title="Editar identificación laboral" aria-label="Editar identificación laboral" onClick={() => setIdentificationEditing(true)}><img src={editIcon} alt="" aria-hidden="true" /></button> : <button type="button" className="employee-info-inline-save" disabled={mutation.isPending} title="Guardar identificación" aria-label="Guardar identificación" onClick={() => { const form = document.getElementById('employee-identification-form'); if (form instanceof HTMLFormElement) form.requestSubmit(); }}><img src={checkCircleIcon} alt="" aria-hidden="true" /></button>}
         </div>
         <form id="employee-identification-form" onSubmit={event => { event.preventDefault(); run(async () => {
           const changes = {

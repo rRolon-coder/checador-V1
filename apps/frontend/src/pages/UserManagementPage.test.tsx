@@ -9,8 +9,8 @@ import { getCurrentSession } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { createUser, listUsers, resetPassword, revokeSessions, updateUser } from '../api/users';
 
-import { getEmployee, setEmployeePhone } from '../api/employeeManagement';
-vi.mock('../api/employeeManagement', () => ({ getEmployee: vi.fn(), setEmployeePhone: vi.fn() }));
+import { getEmployee, listScheduleAssignedEmployeeIds, listSchedules, setEmployeePhone } from '../api/employeeManagement';
+vi.mock('../api/employeeManagement', () => ({ getEmployee: vi.fn(), listScheduleAssignedEmployeeIds: vi.fn(), listSchedules: vi.fn(), setEmployeePhone: vi.fn() }));
 
 import { listEmployees, createEmployee, findEmployeeForUser, changeEmployeeStatus } from '../api/employees';
 
@@ -41,7 +41,10 @@ afterAll(() => {
   });
 });
 beforeEach(() => {
-  vi.mocked(listEmployees).mockResolvedValue([]);
+  vi.mocked(listEmployees).mockResolvedValue([employee]);
+  vi.mocked(listScheduleAssignedEmployeeIds).mockResolvedValue([]);
+  vi.mocked(listSchedules).mockResolvedValue([]);
+  vi.mocked(getEmployee).mockResolvedValue({ ...employee, currentSchedule: null, authorizedZones: [] });
   vi.mocked(getUserAttendance).mockResolvedValue({ items: [], localDate: '2030-01-15', timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:00:00.000Z' });
   vi.mocked(findEmployeeForUser).mockResolvedValue(null);
   vi.mocked(createEmployee).mockResolvedValue({ ...employee, status: 'ACTIVE', currentSchedule: null, authorizedZones: [] });
@@ -63,12 +66,12 @@ describe('Administración de cuentas', () => {
   it('muestra los datos de la API y combina búsqueda, rol y habilitación', async () => {
     const table = await renderPage();
     expect(await within(table).findByText(account.username)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Filtrar por rol'), { target: { value: 'AUDITOR' } });
+    await choosePageOption('Filtrar por rol', 'Auditor');
     expect(within(table).queryByText(account.username)).not.toBeInTheDocument();
     expect(within(table).getByText(secondAccount.username)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Filtrar por estado operativo'), { target: { value: 'WORKING' } });
+    await choosePageOption('Filtrar por estado operativo', 'En jornada');
     expect(screen.getByText('No hay cuentas que coincidan con los filtros.')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Filtrar por estado operativo'), { target: { value: '' } });
+    await choosePageOption('Filtrar por estado operativo', 'Todos los estados');
     fireEvent.change(screen.getByLabelText('Buscar por nombre, usuario o número'), { target: { value: 'inexistente' } });
     expect(within(table).queryByText(secondAccount.username)).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Crear nuevo usuario' })).not.toBeInTheDocument();
@@ -77,14 +80,15 @@ describe('Administración de cuentas', () => {
   it('guarda nombre, roles y habilitación con el CSRF vigente', async () => {
     await renderPage();
     fireEvent.click(await screen.findByRole('button', { name: `Editar cuenta: ${account.username}` }));
-    const dialog = screen.getByRole('dialog', { name: 'Editar usuario' });
-    fireEvent.change(within(dialog).getByLabelText('Nombre de la persona'), { target: { value: 'Nombre actualizado' } });
-    fireEvent.change(within(dialog).getByLabelText('Rol'), { target: { value: 'ADMIN,EMPLOYEE' } });
-    expect(within(dialog).getByLabelText('Nombre de usuario')).toHaveAttribute('readonly');
-    fireEvent.click(within(dialog).getByRole('switch', { name: 'Cuenta habilitada' }));
+    const dialog = await screen.findByRole('dialog', { name: account.displayName });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Editar nombre visible' }));
+    fireEvent.change(within(dialog).getByLabelText('Nombre visible de la cuenta'), { target: { value: 'Nombre actualizado' } });
+    await chooseCustomOption(dialog, 'ADMIN,EMPLOYEE');
+    expect(within(dialog).getByText(account.username)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('switch'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(updateUser).toHaveBeenCalledWith(account.id, { displayName: 'Nombre actualizado', enabled: false, roles: ['ADMIN', 'EMPLOYEE'] }, csrf));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Editar usuario' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nombre actualizado' })).not.toBeInTheDocument());
   });
 
   it('restablece contraseña temporal y limpia el campo al completar', async () => {
@@ -106,13 +110,13 @@ describe('Administración de cuentas', () => {
     let dialog = screen.getByRole('dialog', { name: 'Selecciona una opción del usuario' });
     await within(dialog).findByText('Esta cuenta no tiene un trabajador vinculado.');
     expect(within(dialog).queryByRole('option', { name: 'Baja temporal' })).not.toBeInTheDocument();
-    fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'sessions' } });
+    await chooseCustomOption(dialog, 'sessions');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => expect(revokeSessions).toHaveBeenCalledWith(secondAccount.id, csrf));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: `Administrar acceso: ${secondAccount.username}` }));
     dialog = screen.getByRole('dialog');
-    fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'access' } });
+    await chooseCustomOption(dialog, 'access');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => expect(updateUser).toHaveBeenCalledWith(secondAccount.id, { enabled: true }, csrf));
   });
@@ -126,6 +130,21 @@ async function openCreateForm() {
   fireEvent.change(within(dialog).getByLabelText('Nombre de la persona'), { target: { value: 'Nueva cuenta' } });
   fireEvent.change(within(dialog).getByLabelText('Contraseña temporal'), { target: { value: 'solo-prueba-12345' } });
   return dialog;
+}
+
+const selectOptionLabels: Record<string, string> = {
+  EMPLOYEE: 'Trabajador', 'ADMIN,EMPLOYEE': 'Administrador y Trabajador', ADMIN: 'Administrador', AUDITOR: 'Auditor',
+  SUSPENDED: 'Baja temporal', INACTIVE: 'Baja definitiva', ACTIVE: 'Reactivar trabajador',
+  access: 'Habilitar cuenta', sessions: 'Revocar sesiones',
+};
+async function chooseCustomOption(dialog: HTMLElement, value: string) {
+  const trigger = within(dialog).getByRole('combobox');
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${selectOptionLabels[value] ?? value}$`) }));
+}
+async function choosePageOption(label: string, optionLabel: string) {
+  fireEvent.click(screen.getByRole('combobox', { name: label }));
+  fireEvent.click(await screen.findByRole('option', { name: new RegExp(`^${optionLabel}$`) }));
 }
 
 describe('Creación de cuentas en modal', () => {
@@ -151,7 +170,7 @@ describe('Creación de cuentas en modal', () => {
     let complete!: (value: typeof account) => void;
     vi.mocked(createUser).mockReturnValue(new Promise((resolve) => { complete = resolve; }));
     const dialog = await openCreateForm();
-    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: selectedRole } });
+    await chooseCustomOption(dialog, selectedRole);
     expect(within(dialog).getByLabelText('Número de empleado')).toBeVisible();
     expect(within(dialog).getByLabelText('Número de empleado')).toBeRequired();
     fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP001' } });
@@ -186,7 +205,7 @@ describe('Creación de cuentas en modal', () => {
     fireEvent.change(input, { target: { value: 'nueva.cuenta' } });
     fireEvent.submit(dialog.querySelector('form')!);
     expect(createUser).not.toHaveBeenCalled();
-    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'EMPLOYEE' } });
+    await chooseCustomOption(dialog, 'EMPLOYEE');
     fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP001' } });
     fireEvent.submit(dialog.querySelector('form')!);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('No fue posible crear la cuenta');
@@ -210,7 +229,7 @@ it('valida suspensión, evita duplicados y conserva el modal ante errores', asyn
   fireEvent.click(await screen.findByRole('button', { name: `Administrar acceso: ${account.username}` }));
   const dialog = screen.getByRole('dialog');
   await within(dialog).findByText('Suspendido');
-  fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'SUSPENDED' } });
+  await chooseCustomOption(dialog, 'SUSPENDED');
   fireEvent.submit(dialog.querySelector('form')!);
   expect(changeEmployeeStatus).not.toHaveBeenCalled();
   fireEvent.change(within(dialog).getByLabelText('Motivo (obligatorio)'), { target: { value: 'Permiso' } });
@@ -232,7 +251,7 @@ it.each(['INACTIVE', 'ACTIVE'] as const)('envía %s sin fecha ni motivo y actual
   fireEvent.click(await screen.findByRole('button', { name: `Administrar acceso: ${account.username}` }));
   const dialog = screen.getByRole('dialog');
   await within(dialog).findByText('Suspendido');
-  fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: status } });
+  await chooseCustomOption(dialog, status);
   expect(within(dialog).queryByLabelText('Fecha de finalización (opcional)')).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -248,7 +267,7 @@ it('cancela sin guardar y permite suspensión sin fecha final', async () => {
   fireEvent.click(trigger);
   let dialog = screen.getByRole('dialog');
   await within(dialog).findByText('Suspendido');
-  fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'SUSPENDED' } });
+  await chooseCustomOption(dialog, 'SUSPENDED');
   fireEvent.change(within(dialog).getByLabelText('Motivo (obligatorio)'), { target: { value: 'Permiso' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
   expect(changeEmployeeStatus).not.toHaveBeenCalled();
@@ -256,7 +275,7 @@ it('cancela sin guardar y permite suspensión sin fecha final', async () => {
   fireEvent.click(trigger);
   dialog = screen.getByRole('dialog');
   await within(dialog).findByText('Suspendido');
-  fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'SUSPENDED' } });
+  await chooseCustomOption(dialog, 'SUSPENDED');
   fireEvent.change(within(dialog).getByLabelText('Motivo (obligatorio)'), { target: { value: 'Permiso' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
   await waitFor(() => expect(changeEmployeeStatus).toHaveBeenCalledWith(employee.id, { status: 'SUSPENDED', reason: 'Permiso', suspensionEndDate: null }, csrf));
@@ -265,7 +284,7 @@ it('cancela sin guardar y permite suspensión sin fecha final', async () => {
 it.each(['ADMIN', 'AUDITOR'])('crea %s sin campos ni solicitudes laborales', async (role) => {
   vi.mocked(createUser).mockResolvedValue({ ...account, roles: [role as 'ADMIN' | 'AUDITOR'] });
   const dialog = await openCreateForm();
-  fireEvent.change(within(dialog).getByLabelText('Selecciona un rol'), { target: { value: role } });
+  await chooseCustomOption(dialog, role);
   expect(within(dialog).queryByLabelText('Número de empleado')).not.toBeInTheDocument();
   fireEvent.submit(dialog.querySelector('form')!);
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -281,7 +300,7 @@ it('valida el número antes de crear la cuenta y reintenta solo el perfil tras u
     code: 'EMPLOYEE_CONFLICT', message: 'El número de trabajador o la cuenta ya están vinculados.', requestId: 'test-conflict',
   }));
   const dialog = await openCreateForm();
-  fireEvent.change(within(dialog).getByLabelText('Selecciona un rol'), { target: { value: 'EMPLOYEE' } });
+  await chooseCustomOption(dialog, 'EMPLOYEE');
   const number = within(dialog).getByLabelText('Número de empleado');
   for (const invalid of ['', '   ', 'X'.repeat(41)]) {
     fireEvent.change(number, { target: { value: invalid } });
@@ -306,7 +325,7 @@ it('recupera un alta parcial tras cerrar y recargar, y el modal reconoce las opc
   vi.mocked(createUser).mockResolvedValue(account);
   vi.mocked(createEmployee).mockRejectedValueOnce(new Error('network'));
   const dialog = await openCreateForm();
-  fireEvent.change(within(dialog).getByLabelText('Selecciona un rol'), { target: { value: 'EMPLOYEE' } });
+  await chooseCustomOption(dialog, 'EMPLOYEE');
   fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP001' } });
   fireEvent.submit(dialog.querySelector('form')!);
   await within(dialog).findByRole('alert');
@@ -327,8 +346,13 @@ it('recupera un alta parcial tras cerrar y recargar, y el modal reconoce las opc
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(createUser).toHaveBeenCalledTimes(1);
   expect(createEmployee).toHaveBeenLastCalledWith({ employeeNumber: 'EMP001', fullName: account.displayName, userId: account.id }, csrf);
+  vi.mocked(findEmployeeForUser).mockResolvedValue({ ...employee, status: 'SUSPENDED' });
   fireEvent.click(screen.getByRole('button', { name: `Administrar acceso: ${account.username}` }));
-  expect(await screen.findByRole('option', { name: 'Baja temporal' })).toBeInTheDocument();
+  const accessDialog = screen.getByRole('dialog', { name: 'Selecciona una opción del usuario' });
+  await waitFor(() => expect(findEmployeeForUser).toHaveBeenCalledWith(account.id));
+  await within(accessDialog).findByText(/Estado laboral actual:/);
+  fireEvent.click(within(accessDialog).getByRole('combobox'));
+  expect(screen.getByRole('option', { name: 'Baja temporal' })).toBeInTheDocument();
   expect(screen.getByRole('option', { name: 'Baja definitiva' })).toBeInTheDocument();
   expect(screen.queryByText('Esta cuenta no tiene un trabajador vinculado.')).not.toBeInTheDocument();
 });
@@ -337,7 +361,7 @@ it('reconcilia un perfil ya creado cuando se perdió la respuesta, sin duplicarl
   vi.mocked(createUser).mockResolvedValue(account);
   vi.mocked(createEmployee).mockRejectedValueOnce(new Error('response lost'));
   const dialog = await openCreateForm();
-  fireEvent.change(within(dialog).getByLabelText('Selecciona un rol'), { target: { value: 'EMPLOYEE' } });
+  await chooseCustomOption(dialog, 'EMPLOYEE');
   fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP001' } });
   fireEvent.submit(dialog.querySelector('form')!);
   await within(dialog).findByRole('alert');
@@ -351,9 +375,9 @@ it('reconcilia un perfil ya creado cuando se perdió la respuesta, sin duplicarl
 
 it('actualiza el campo laboral al alternar todos los roles del selector', async () => {
   const dialog = await openCreateForm();
-  const select = within(dialog).getByLabelText('Selecciona un rol');
+  const select = within(dialog).getByRole('combobox', { name: 'Selecciona un rol' });
   for (const role of ['EMPLOYEE', 'ADMIN', 'ADMIN,EMPLOYEE', 'EMPLOYEE', 'AUDITOR', 'EMPLOYEE']) {
-    fireEvent.change(select, { target: { value: role } });
+    await chooseCustomOption(dialog, role);
     expect(select).toHaveValue(role);
     if (role.split(',').includes('EMPLOYEE')) {
       const input = within(dialog).getByLabelText('Número de empleado');
@@ -406,17 +430,17 @@ it('usa el estado agrupado y lo actualiza automáticamente cada 60 segundos sin 
   const table = await renderPage();
   expect(await within(table).findByText('En jornada')).toBeInTheDocument();
   expect(within(table).getByText('Nombre laboral distinto')).toHaveAttribute('title', expect.stringContaining(account.displayName));
-  fireEvent.change(screen.getByLabelText('Filtrar por estado operativo'), { target: { value: 'WORKING' } });
+  await choosePageOption('Filtrar por estado operativo', 'En jornada');
   expect(within(table).queryByText(secondAccount.username)).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Buscar por nombre, usuario o número'), { target: { value: employee.employeeNumber } });
   expect(within(table).getByText(account.username)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Actualizar' })).not.toBeInTheDocument();
   expect(screen.queryByText(/Número y nombre laboral corresponden/)).not.toBeInTheDocument();
   vi.mocked(getUserAttendance).mockResolvedValue({ items: [{ ...day, operationalState: 'ON_PERMISSION' }], localDate: day.localDate, timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:01:00.000Z' });
-  fireEvent.change(screen.getByLabelText('Filtrar por estado operativo'), { target: { value: '' } });
+  await choosePageOption('Filtrar por estado operativo', 'Todos los estados');
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
   await waitFor(() => expect(getUserAttendance).toHaveBeenCalledTimes(2));
-  expect(await within(table).findByText('Fuera con permiso')).toBeInTheDocument();
+  expect(await within(table).findByText('En salida temporal')).toBeInTheDocument();
 });
 
 it('conserva cuentas y muestra estado desconocido si falla la consulta agrupada', async () => {
@@ -433,20 +457,19 @@ it('conserva cuentas y muestra estado desconocido si falla la consulta agrupada'
 describe('Teléfono de contacto opcional en registro', () => {
   it('muestra el teléfono para ambos roles laborales y lo oculta para ADMIN/AUDITOR', async () => {
     const dialog = await openCreateForm();
-    const role = within(dialog).getByRole('combobox', { name: 'Selecciona un rol' });
     for (const value of ['EMPLOYEE', 'ADMIN,EMPLOYEE']) {
-      fireEvent.change(role, { target: { value } });
+      await chooseCustomOption(dialog, value);
       expect(within(dialog).getByLabelText('Teléfono de contacto (opcional)')).toHaveValue('+52');
     }
     for (const value of ['ADMIN', 'AUDITOR']) {
-      fireEvent.change(role, { target: { value } });
+      await chooseCustomOption(dialog, value);
       expect(within(dialog).queryByLabelText('Teléfono de contacto (opcional)')).not.toBeInTheDocument();
     }
   });
 
   it('rechaza formato inválido antes de crear la cuenta', async () => {
     const dialog = await openCreateForm();
-    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'EMPLOYEE' } });
+    await chooseCustomOption(dialog, 'EMPLOYEE');
     fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
     fireEvent.change(within(dialog).getByLabelText('Teléfono de contacto (opcional)'), { target: { value: '555abc' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
@@ -458,7 +481,7 @@ describe('Teléfono de contacto opcional en registro', () => {
     vi.mocked(createUser).mockResolvedValue(account);
     vi.mocked(setEmployeePhone).mockRejectedValue(new TypeError('offline'));
     const dialog = await openCreateForm();
-    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'EMPLOYEE' } });
+    await chooseCustomOption(dialog, 'EMPLOYEE');
     fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
     fireEvent.change(within(dialog).getByLabelText('Teléfono de contacto (opcional)'), { target: { value: '+52 55 1234 5678' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));
@@ -477,7 +500,7 @@ describe('Teléfono de contacto opcional en registro', () => {
     vi.mocked(createUser).mockResolvedValue(account);
     vi.mocked(setEmployeePhone).mockRejectedValue(new TypeError('offline'));
     const dialog = await openCreateForm();
-    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Selecciona un rol' }), { target: { value: 'ADMIN,EMPLOYEE' } });
+    await chooseCustomOption(dialog, 'ADMIN,EMPLOYEE');
     fireEvent.change(within(dialog).getByLabelText('Número de empleado'), { target: { value: 'EMP-NEW' } });
     fireEvent.change(within(dialog).getByLabelText('Teléfono de contacto (opcional)'), { target: { value: '+525512345678' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Crear usuario' }));

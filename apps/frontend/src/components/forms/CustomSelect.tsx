@@ -88,7 +88,7 @@ export function CustomSelect({ value, options, onChange, placeholder = 'Seleccio
 
   return <div className={`custom-select ${className}`}>
     <button ref={buttonRef} type="button" role="combobox" className="custom-select-trigger" disabled={disabled} autoFocus={autoFocus} value={value}
-      aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listboxId : undefined} aria-activedescendant={open && highlighted >= 0 ? `${listboxId}-option-${highlighted}` : undefined} aria-label={ariaLabel} aria-describedby={describedBy} onClick={() => open ? closeMenu() : openMenu()} onKeyDown={onKeyDown} onChange={event => { const next = event.currentTarget.value; const option = options.find(item => item.value === next); if (option) choose(option); }}>
+      aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listboxId : undefined} aria-activedescendant={open && highlighted >= 0 ? `${listboxId}-option-${highlighted}` : undefined} aria-label={ariaLabel} aria-describedby={describedBy} aria-required={required || undefined} aria-invalid={required && !value ? true : undefined} onClick={() => open ? closeMenu() : openMenu()} onKeyDown={onKeyDown} onChange={event => { const next = event.currentTarget.value; const option = options.find(item => item.value === next); if (option) choose(option); }}>
       <span className={selected ? '' : 'custom-select-placeholder'}>{selected?.label ?? placeholder}</span>
       <span className="custom-select-chevron" aria-hidden="true">⌄</span>
     </button>

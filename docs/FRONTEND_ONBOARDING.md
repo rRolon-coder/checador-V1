@@ -1944,3 +1944,66 @@ Los filtros justified=true o false seleccionan días con al menos una incidencia
 del estado solicitado. Un día parcial puede aparecer en ambas consultas.
 Los agregados metrics incluyen coverage_PARTIAL, coverage_FULL, incident_PENDING
 e incident_JUSTIFIED. Los contadores ausentes equivalen a cero.
+
+## Auditoría integral del frontend y preparación PWA · 2026-12
+
+Se revisaron las rutas y APIs del frontend contra los contratos vigentes, la
+documentación de requerimientos y los módulos backend disponibles. No se
+modificaron backend, contratos compartidos, `vite.config.ts`, Cloudflare ni el
+service worker de configuración de Vite.
+
+### Integraciones completadas en esta revisión
+
+- Reportes: la pantalla administrativa permite seleccionar los nueve tipos
+  definidos por el contrato: `ATTENDANCE`, `PUNCTUALITY`, `TEMPORARY_EXITS`,
+  `INCIDENTS`, `INTERVENTIONS`, `MEALS`, `OVERTIME`, `WEEKLY_SUMMARY` y
+  `OVERTIME_ESTIMATES`. Las columnas y etiquetas nuevas reutilizan los datos del
+  endpoint existente; `OVERTIME_ESTIMATES` conserva la restricción administrativa
+  del backend y no recalcula importes en el navegador.
+- Correcciones administrativas: cuando el detalle contiene incidencias
+  justificadas con `justificationId`, Administración de usuarios ofrece
+  «Revocar justificación» y usa
+  `POST /api/attendance/interventions/revoke-justification`. La acción está
+  condicionada a datos reales, conserva `expectedRevision`, CSRF, confirmación e
+  invalidación de consultas; no se muestran opciones de revocación inventadas.
+- PWA: el service worker usa una nueva versión de caché y estrategia
+  network-first para navegación y recursos estáticos, con fallback del shell
+  únicamente cuando no hay red. Las respuestas `/api/` no se almacenan en caché.
+  La activación elimina cachés antiguas y mantiene la actualización mediante
+  `skipWaiting`/`clientsClaim`. Se agregaron al enrutamiento de notificaciones
+  los tipos de horas extra `OVERTIME_AVAILABLE`, `OVERTIME_LIMIT_WARNING` y
+  `OVERTIME_LIMIT_REACHED`.
+- Sin conexión: la interfaz informa que no se guardó ningún registro local y
+  permite reintentar la carga. No se creó una cola offline ni se permite
+  registrar asistencia sin confirmación del backend.
+
+### Cobertura y pendientes
+
+La manifest existente conserva el nombre ON TIME, `standalone`, `start_url` y
+`scope` raíz, además de iconos SVG de 192 y 512 px. El registro del service
+worker se realiza sólo en contexto seguro y las rutas de la SPA tienen fallback
+al shell. La instalación real en Safari iOS, Android y navegadores de escritorio,
+la actualización en dispositivos previamente instalados y la compatibilidad de
+iconos Apple deben validarse físicamente; no se consideran comprobadas por el
+build.
+
+El backend expone balances, periodos, estimaciones e historial de horas extra,
+pero el frontend todavía no tiene una pantalla administrativa independiente para
+consultar `GET /api/overtime/balances`, `GET /api/overtime/periods` y
+`GET /api/overtime/estimates`. Tampoco existe en el contrato de dashboard un
+agregado nominal independiente para horas extra: los datos disponibles llegan
+como métricas dinámicas y estados de colaboradores. Estas áreas quedan
+pendientes de una definición de producto, sin inventar tarjetas ni estadísticas.
+
+Persisten algunos desacoples de tipos del código frontend heredado en
+`EmployeeInformation.tsx`, `AttendanceHistoryPage.tsx` y `EmployeePage.tsx`.
+Requieren coordinación con los contratos actuales o una corrección localizada;
+no se ocultaron mediante casts ni se alteraron los contratos en esta revisión.
+
+La validación automatizada quedó separada así: el bundle de Vite se puede
+generar correctamente; `git diff --check` no reporta errores. El typecheck
+completo continúa bloqueado por esos errores heredados y la suite de Vitest
+contiene mocks de `UserManagementPage` que no exportan `listSchedules`, además
+de fallos derivados de ese desajuste. La validación en Safari iPhone, permisos
+de geolocalización, Web Push, instalación PWA, pérdida/recuperación de red y
+teclado móvil sigue pendiente de ejecución en dispositivos reales.

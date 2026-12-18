@@ -1,6 +1,6 @@
-const CACHE_NAME = 'on-time-static-v1';
+const CACHE_NAME = 'on-time-static-v2';
 const APP_SHELL = '/';
-const PUSH_TYPES = new Set(['MEAL_START_REMINDER', 'MEAL_RETURN_REMINDER', 'CHECK_OUT_REMINDER', 'TEST']);
+const PUSH_TYPES = new Set(['MEAL_START_REMINDER', 'MEAL_RETURN_REMINDER', 'CHECK_OUT_REMINDER', 'OVERTIME_AVAILABLE', 'OVERTIME_LIMIT_WARNING', 'OVERTIME_LIMIT_REACHED', 'TEST']);
 
 self.addEventListener('message', event => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
@@ -61,11 +61,11 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
+  event.respondWith(fetch(request).then(response => {
     if (response.ok) {
       const copy = response.clone();
       void caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
     }
     return response;
-  })));
+  }).catch(() => caches.match(request).then(response => response || Response.error())));
 });

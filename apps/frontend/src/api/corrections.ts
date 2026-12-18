@@ -1,9 +1,9 @@
 import {
   attendanceHistoryDetailSchema, justifyAttendanceRequestSchema,
   completeAttendanceRequestSchema, correctAttendanceRequestSchema,
-  invalidateAttendanceRequestSchema, type JustifyAttendanceRequest,
+  invalidateAttendanceRequestSchema, revokeJustificationRequestSchema, type JustifyAttendanceRequest,
   type CompleteAttendanceRequest, type CorrectAttendanceRequest,
-  type InvalidateAttendanceRequest,
+  type InvalidateAttendanceRequest, type RevokeJustificationRequest,
 } from '@checador/contracts';
 import { apiRequest } from './client';
 
@@ -28,4 +28,7 @@ export async function correctAttendance(input: CorrectAttendanceRequest, csrfTok
 }
 export async function invalidateAttendance(input: InvalidateAttendanceRequest, csrfToken: string) {
   return attendanceHistoryDetailSchema.parse(await apiRequest(endpoint.INVALIDATE, { method: 'POST', body: invalidateAttendanceRequestSchema.parse(input), csrfToken, notifyAuthFailure: true }));
+}
+export async function revokeJustification(input: RevokeJustificationRequest, csrfToken: string) {
+  return attendanceHistoryDetailSchema.parse(await apiRequest('/api/attendance/interventions/revoke-justification', { method: 'POST', body: revokeJustificationRequestSchema.parse(input), csrfToken, notifyAuthFailure: true }));
 }

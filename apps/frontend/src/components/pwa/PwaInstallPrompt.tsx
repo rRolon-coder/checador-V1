@@ -37,7 +37,7 @@ export function PwaInstallPrompt({ updateAvailable = false, onUpdate }: { update
     if (updateAvailable) setVisible(true);
   }, [updateAvailable]);
 
-  if (!online) return <aside className="pwa-install-prompt" role="alert"><p>Sin conexión. Necesitas internet para registrar asistencia; no se guardó ningún registro local.</p></aside>;
+  if (!online) return <aside className="pwa-install-prompt" role="alert"><p>Sin conexión. Necesitas internet para registrar asistencia; no se guardó ningún registro local.</p><button type="button" onClick={() => window.location.reload()}>Reintentar</button></aside>;
   if (!visible || isStandalone()) return null;
   if (updateAvailable) return <aside className="pwa-install-prompt" role="status"><p>Hay una actualización disponible.</p><button type="button" onClick={onUpdate}>Actualizar</button><button type="button" className="pwa-install-dismiss" onClick={() => setVisible(false)}>Más tarde</button></aside>;
   if (ios) return <aside className="pwa-install-prompt" role="status"><p>Instala ON TIME desde Safari: toca Compartir y después “Agregar a inicio”.</p><button type="button" className="pwa-install-dismiss" onClick={() => setVisible(false)}>Entendido</button></aside>;
