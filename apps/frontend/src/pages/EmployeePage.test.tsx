@@ -32,11 +32,11 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); vi.restoreAllMocks(); window.hi
 it('redirige al trabajador y navega al historial sin consultar catálogos ni inventar estados', async () => {
   const fetchSpy = vi.spyOn(globalThis, 'fetch');
   renderApp();
-  expect(await screen.findByRole('heading', { name: 'Tu estado actual es' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Registra tu entrada' })).toBeInTheDocument();
   expect(window.location.pathname).toBe('/employee');
-  expect(await screen.findByText('Fuera de jornada')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Ubicación' })).toBeInTheDocument();
   expect(await screen.findByText('No hay movimientos registrados para este día.')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Actualizar' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Actualizar' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Cambiar contraseña' })).toHaveAttribute('href', '/account/password');
   fireEvent.click(screen.getByRole('link', { name: 'Historial' }));
   expect(await screen.findByRole('heading', { name: 'Historial de asistencia' })).toBeInTheDocument();
@@ -48,6 +48,22 @@ it('redirige al trabajador y navega al historial sin consultar catálogos ni inv
   expect(screen.getByLabelText('Fecha inicial')).toHaveAttribute('max', '2030-01-31');
   expect(await screen.findByText('No se encontraron registros para estas fechas.')).toBeInTheDocument();
   expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+it('muestra el retraso real de la entrada cuando el backend la clasifica como tardía', async () => {
+  vi.mocked(getOwnDayHistory).mockResolvedValue(attendanceHistoryDetailSchema.parse({
+    ...attendanceExamples.day,
+    movements: [{
+      id: '00000000-0000-4000-8000-000000000501', dayId: attendanceExamples.day.id, type: 'CHECK_IN',
+      effectiveAt: '2030-01-15T15:27:00.000Z', receivedAt: '2030-01-15T15:27:01.000Z', recordedAt: '2030-01-15T15:27:01.000Z',
+      reason: null, latitude: '19.4', longitude: '-99.1', distanceMeters: '12', zoneId: attendanceExamples.day.zoneId,
+      zoneVersionId: '00000000-0000-4000-8000-000000000302', classification: 'LATE',
+    }],
+  }));
+  renderApp('/employee');
+  expect(await screen.findByText('27 minutos tarde')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Tu estado actual' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Entrar en jornada' })).not.toBeInTheDocument();
 });
 
 it.each<Role>(['ADMIN', 'AUDITOR'])('deniega acceso directo al historial a %s sin EMPLOYEE', async (role) => {
@@ -72,7 +88,7 @@ it('mantiene el cambio obligatorio de contraseña y después abre la vista del t
   fireEvent.change(screen.getByLabelText('Nueva contraseña'), { target: { value: 'definitiva-prueba-456' } });
   fireEvent.change(screen.getByLabelText('Confirmar nueva contraseña'), { target: { value: 'definitiva-prueba-456' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
-  expect(await screen.findByRole('heading', { name: 'Tu estado actual es' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Registra tu entrada' })).toBeInTheDocument();
 });
 
 it('permite reintentar logout sin perder la sesión ni revelar errores internos', async () => {
@@ -92,7 +108,7 @@ it('redirige después de iniciar sesión', async () => {
   fireEvent.change(await screen.findByLabelText('Usuario'), { target: { value: 'employee.test' } });
   fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'password-prueba-123' } });
   fireEvent.click(screen.getByRole('button', { name: 'Comenzar' }));
-  expect(await screen.findByRole('heading', { name: 'Tu estado actual es' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Registra tu entrada' })).toBeInTheDocument();
 });
 
 it('integra el cambio voluntario y cancela hacia el historial de origen', async () => {

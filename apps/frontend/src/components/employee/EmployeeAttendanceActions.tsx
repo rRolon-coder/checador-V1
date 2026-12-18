@@ -23,9 +23,13 @@ export function EmployeeAttendanceActions({ availableMovements, isPending, error
     setReason('');
     onMovement('TEMPORARY_EXIT', value);
   };
+  const actionLabel = (type: AttendanceMovementType) => ({
+    CHECK_IN: 'Entrar en jornada', CHECK_OUT: 'Salir de jornada', TEMPORARY_EXIT: 'Salida temporal',
+    TEMPORARY_RETURN: 'Regreso de salida temporal', MEAL_START: 'Iniciar comida', MEAL_END: 'Regresar de comida',
+  } satisfies Record<AttendanceMovementType, string>)[type];
   return <section className="employee-attendance-actions" aria-labelledby="employee-attendance-actions-title" aria-busy={isPending}>
     <h2 id="employee-attendance-actions-title">Registro de asistencia</h2>
-    {availableMovements.length ? <div className="employee-attendance-action-list">{availableMovements.map(type => <button key={type} type="button" className="employee-attendance-action" disabled={isPending} onClick={() => type === 'TEMPORARY_EXIT' ? setReasonOpen(true) : onMovement(type)}><span className="employee-attendance-action-icon"><img src={movementPresentation[type].icon} alt="" /></span><span>{isPending ? 'Registrando…' : movementPresentation[type].label}</span></button>)}</div> : <p className="employee-availability">No hay acciones disponibles para este momento.</p>}
+    {availableMovements.length ? <div className={`employee-attendance-action-list${availableMovements.length === 1 ? ' is-single' : ''}`}>{availableMovements.map(type => <button key={type} type="button" className="employee-attendance-action" disabled={isPending} onClick={() => type === 'TEMPORARY_EXIT' ? setReasonOpen(true) : onMovement(type)}>{type !== 'CHECK_IN' ? <span className="employee-attendance-action-icon"><img src={movementPresentation[type].icon} alt="" /></span> : null}<span>{isPending ? 'Registrando…' : actionLabel(type)}</span></button>)}</div> : <p className="employee-availability">No hay acciones disponibles para este momento.</p>}
     {isPending ? <p className="employee-availability" role="status">Solicitando ubicación y confirmando el movimiento…</p> : null}
     {error ? <p className="employee-error" role="alert">{employeeAttendanceError(error)}</p> : null}
     {successMovement ? <p className="employee-attendance-success" role="status">{movementPresentation[successMovement].label} registrado correctamente.</p> : null}

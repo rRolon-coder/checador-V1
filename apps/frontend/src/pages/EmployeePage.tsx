@@ -9,9 +9,11 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { logout } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import logoutIcon from '../assets/icons/log out.svg';
+import logoutIcon from '../assets/icons/employee-logout.svg';
 import menuIcon from '../assets/icons/menu-burger.svg';
-import refreshIcon from '../assets/icons/refresh.svg';
+import refreshIcon from '../assets/icons/employee-refresh.svg';
+import figmaLocationIcon from '../assets/icons/employee-location-ripple.svg';
+import figmaWorkingIcon from '../assets/icons/employee-briefcase-clock.svg';
 import '../components/admin/AdminDashboardLayout.css';
 import './EmployeePage.css';
 import { PushNotificationsSection } from '../components/employee/PushNotificationsSection';
@@ -43,11 +45,13 @@ export function EmployeeLayout() {
       {signOut.isPending ? <p role="status">Cerrando sesión…</p> : null}
       {signOut.isError ? <p className="employee-error" role="alert">{signOut.error instanceof ApiClientError
         ? signOut.error.message : 'No fue posible cerrar sesión. Intenta nuevamente.'}</p> : null}
-      {location.pathname !== '/account/password' ? <nav className="employee-tabs" aria-label="Navegación del trabajador">
-        <NavLink to="/employee" end>Estado actual</NavLink>
-        <NavLink to="/employee/history">Historial</NavLink>
-      </nav> : null}
-      <Outlet />
+      {location.pathname !== '/account/password' ? <div className="employee-workspace">
+        <nav className="employee-tabs" aria-label="Navegación del trabajador">
+          <NavLink to="/employee" end>Estado actual</NavLink>
+          <NavLink to="/employee/history">Historial</NavLink>
+        </nav>
+        <Outlet />
+      </div> : <Outlet />}
       {location.pathname !== '/account/password' ? <PushNotificationsSection /> : null}
     </main>
   </div>;
@@ -63,10 +67,19 @@ export function EmployeeStatusPage() {
   const current = state.isSuccess ? state.data : undefined;
   const personal = current && 'meal' in current ? current : undefined;
   const visual = current ? operationalStatePresentation[current.operationalState] : undefined;
+  const isEntryState = current?.operationalState === 'OUTSIDE' && current.availableMovements.includes('CHECK_IN');
+  const isWorking = current?.operationalState === 'WORKING';
+  const statusTitle = isEntryState ? 'Registra tu entrada' : 'Tu estado actual';
+  const visualColor = isWorking ? '#5fc2b7' : visual?.color;
+  const availableMovements = current ? (isWorking ? current.availableMovements.filter(type => type !== 'CHECK_IN') : current.availableMovements) : [];
   const busy = state.isFetching || day.isFetching;
   const history = current && day.isSuccess ? day.data : undefined;
   const effective = history?.effective;
   const movements = [...(effective?.movements ?? [])].sort((a, b) => a.effectiveAt.localeCompare(b.effectiveAt));
+  const checkIn = effective?.movements.find(movement => movement.type === 'CHECK_IN');
+  const lateMinutes = isWorking && checkIn?.classification === 'LATE' && effective
+    ? Math.max(0, Math.round((Date.parse(checkIn.effectiveAt) - Date.parse(effective.scheduledStartAt)) / 60000))
+    : null;
   // El contrato propio no expone la zona horaria de la instalación; se evita presentar la hora local del navegador.
   const time = (instant: string | number) => new Intl.DateTimeFormat('es-MX', {
     timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -83,25 +96,28 @@ export function EmployeeStatusPage() {
   const registerMovement = (type: AttendanceMovementType, reason?: string) => movement.mutate({ type, ...(reason === undefined ? {} : { reason }) });
   return <section className="employee-status" aria-labelledby="employee-status-title" aria-busy={busy}>
     <div className="employee-current">
-      <h1 id="employee-status-title">Tu estado actual es</h1>
-      <div className="employee-unknown" style={visual ? { color: visual.color } : undefined}>
-        {visual ? <img className="employee-state-icon" src={visual.icon} alt="" /> : <span className="employee-unknown-mark" aria-hidden="true">—</span>}
-        <p>{visual?.label ?? (state.isPending ? 'Consultando estado…' : 'Estado no disponible')}</p>
+      <h1 id="employee-status-title">{statusTitle}</h1>
+      {isEntryState ? <p className="employee-last-update">Última actualización: {current ? time(state.dataUpdatedAt) : '—'}</p> : null}
+      <div className={isEntryState ? 'employee-unknown employee-unknown-entry' : isWorking ? 'employee-unknown employee-working' : 'employee-unknown'} style={visualColor ? { color: visualColor } : undefined}>
+        {isEntryState ? <img className="employee-state-icon employee-location-icon" src={figmaLocationIcon} alt="Ubicación" />
+          : current?.operationalState === 'WORKING' ? <img className="employee-state-icon" src={figmaWorkingIcon} alt="" />
+            : visual ? <img className="employee-state-icon" src={visual.icon} alt="" /> : <span className="employee-unknown-mark" aria-hidden="true">—</span>}
+        {!isEntryState ? <p>{visual?.label ?? (state.isPending ? 'Consultando estado…' : 'Estado no disponible')}</p> : null}
+        {lateMinutes && lateMinutes > 0 ? <p className="employee-late-note">{lateMinutes === 1 ? '1 minuto tarde' : `${lateMinutes} minutos tarde`}</p> : null}
       </div>
-      <button className="employee-refresh" type="button" disabled={busy} onClick={() => void state.refetch()} aria-describedby="employee-state-availability">
-        <img src={refreshIcon} alt="" />{busy ? 'Actualizando…' : 'Actualizar'}
-      </button>
-      <p className="employee-last-update">Última actualización: {current ? time(state.dataUpdatedAt) : '—'}</p>
+      {!isEntryState ? <button className="employee-refresh" type="button" disabled={busy} onClick={() => void state.refetch()} aria-describedby="employee-state-availability">
+        <img src={refreshIcon} alt="" />{busy ? 'Actualizando…' : isWorking ? `Última actualización: ${current ? time(state.dataUpdatedAt) : '—'}` : 'Actualizar'}
+      </button> : null}
       <p id="employee-state-availability" className="employee-availability" role={state.isError ? 'alert' : 'status'}>
         {state.isError ? stateError : current ? `Fecha laboral: ${current.workDate}. ${current.dayStatus === 'COMPLETED' ? 'Jornada finalizada.' : current.dayStatus === 'INCOMPLETE' ? 'Jornada cerrada incompleta; no implica una salida registrada.' : current.dayStatus === 'OPEN' ? 'Jornada abierta.' : 'Sin jornada ordinaria registrada.'}` : 'Consultando tu jornada…'}
       </p>
       {current ? <>
         <div className="employee-schedule-summary" aria-label="Información de la jornada"><p><span>Horario laboral</span><strong>{formatScheduledTime(personal?.scheduledStartAt)} – {formatScheduledTime(personal?.scheduledEndAt)}</strong></p><p><span>Horario de comida</span><strong>{personal?.meal.scheduled ? `${formatScheduledTime(personal.meal.scheduledStartAt)} – ${formatScheduledTime(personal.meal.scheduledEndAt)}` : 'No programado'}</strong></p>{personal?.nextStateChangeAt ? <p><span>Próximo cambio</span><strong>{formatScheduledTime(personal.nextStateChangeAt)}</strong></p> : null}{personal?.restriction ? <p className="employee-error"><span>Restricción</span><strong>{personal.restriction}</strong></p> : null}</div>
-        <EmployeeAttendanceActions availableMovements={current.availableMovements} isPending={movement.isPending} error={movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} />
+        <EmployeeAttendanceActions availableMovements={availableMovements} isPending={movement.isPending} error={movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} />
       </> : null}
     </div>
     <section className="employee-day" aria-labelledby="employee-day-title">
-      <h2 id="employee-day-title">Historial del día</h2>
+      <div className="employee-day-heading"><h2 id="employee-day-title">Historial del día</h2><time dateTime={current?.workDate}>{current ? current.workDate.split('-').reverse().join('/') : '—'}</time></div>
       {!current ? <p className="employee-availability">{state.isError ? 'Historial no disponible.' : 'Consultando tu jornada…'}</p>
         : day.isPending ? <p className="employee-availability" role="status">Cargando movimientos…</p>
         : day.isError ? <p className="employee-error" role="alert">{dayError}</p>
