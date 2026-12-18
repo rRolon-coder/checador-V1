@@ -11,10 +11,10 @@ export function scheduleError(error: unknown) {
 export function useSchedules(page: number) {
   return useQuery({ queryKey: scheduleKeys.page(page), queryFn: () => getSchedulesPage(page), refetchOnMount: 'always' });
 }
-export function useScheduleDetails(id: string | null, employeesOpen = false, employeesPage = 1) {
+export function useScheduleDetails(id: string | null, _employeesOpen = false, employeesPage = 1) {
   const detail = useQuery({ queryKey: scheduleKeys.detail(id ?? ''), queryFn: () => getSchedule(id!), enabled: id !== null, refetchOnWindowFocus: false, refetchOnMount: 'always' });
   const versions = useQuery({ queryKey: scheduleKeys.versions(id ?? ''), queryFn: () => getScheduleVersions(id!), enabled: id !== null, refetchOnWindowFocus: false, refetchOnMount: 'always' });
-  const assigned = useQuery({ queryKey: [...scheduleKeys.assigned(id ?? ''), employeesPage], queryFn: () => getScheduleAssignedEmployees(id!, employeesPage), enabled: id !== null && employeesOpen, refetchOnWindowFocus: false });
+  const assigned = useQuery({ queryKey: [...scheduleKeys.assigned(id ?? ''), employeesPage], queryFn: () => getScheduleAssignedEmployees(id!, employeesPage), enabled: id !== null, refetchOnWindowFocus: false });
   return { detail, versions, assigned };
 }
 export function useSaveSchedule(id: string | null) {

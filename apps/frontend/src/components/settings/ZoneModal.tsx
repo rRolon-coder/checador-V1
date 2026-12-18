@@ -27,7 +27,7 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
   const pending = busy || save.isPending || deactivate.isPending;
   useEffect(() => { if (current && id) setDraft(zoneDraft(current)); }, [current, id]);
   useEffect(() => { const element = dialog.current; element?.showModal(); return () => element?.close(); }, []);
-  return <dialog ref={dialog} className={`create-user-modal edit-user-modal zone-modal settings-modal${id ? '' : ' zone-create-modal'}`} aria-labelledby="zone-title" aria-describedby="zone-description" onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
+  return <dialog ref={dialog} className={`create-user-modal edit-user-modal zone-modal settings-modal zone-create-modal${id ? ' zone-edit-modal' : ''}`} aria-labelledby="zone-title" aria-describedby="zone-description" onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
     <button className="settings-modal-close" type="button" aria-label="Cerrar" disabled={pending} onClick={onClose}>×</button>
     <h2 id="zone-title">{id ? 'Editar zona' : 'Nueva zona'}</h2>
     <p id="zone-description" className="settings-modal-description">{id ? 'Consulta la versión vigente y conserva el historial de la zona.' : 'Define el área donde se validará la asistencia de tus colaboradores.'}</p>
@@ -42,14 +42,14 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
     }} aria-busy={pending}>
       <fieldset className="create-user-fields" disabled={pending}>
         <legend className="create-user-sr-only">Datos de la zona</legend>
-        <label className="create-user-field">Nombre de la nueva zona<input autoFocus required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
+        <label className="create-user-field">Nombre de la zona<input autoFocus required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
         <label className="create-user-field">Descripción<textarea aria-label="Descripción (opcional)" maxLength={500} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
         <div className="zone-coordinates"><label className="create-user-field">Latitud<input required inputMode="decimal" min="-90" max="90" step="any" value={draft.latitude} onChange={event => setDraft({ ...draft, latitude: sanitizeDecimalCapture(event.target.value) })} /></label><label className="create-user-field">Longitud<input required inputMode="decimal" min="-180" max="180" step="any" value={draft.longitude} onChange={event => setDraft({ ...draft, longitude: sanitizeDecimalCapture(event.target.value) })} /></label><label className="create-user-field">Radio permitido en metros<input required inputMode="decimal" min="0" step="any" value={draft.radiusMeters} onChange={event => setDraft({ ...draft, radiusMeters: sanitizeDecimalCapture(event.target.value) })} /></label></div>
         {id ? <label className="edit-user-switch"><input role="switch" type="checkbox" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.target.checked })} /><span className="edit-user-switch-track" aria-hidden="true" /><span>Zona habilitada</span></label> : null}
       </fieldset>
-      <p className="create-user-field-hint">Las coordenadas y el radio se aplican a una zona circular. Guardar una edición crea una nueva versión y conserva el historial.</p>
-      {id && current ? <p className="create-user-field-hint">Estado actual: {current.enabled ? 'Habilitada' : 'Deshabilitada'}. Versión {current.version}, vigente desde {formatUtc(current.effectiveFrom)}.</p> : null}
-      {id ? <details><summary>Historial de versiones</summary>
+      <p className="create-user-field-hint zone-version-note">Las coordenadas y el radio se aplican a una zona circular. Guardar una edición crea una nueva versión y conserva el historial.</p>
+      {id && current ? <p className="create-user-field-hint zone-current-meta">Estado actual: {current.enabled ? 'Habilitada' : 'Deshabilitada'}. Versión {current.version}, vigente desde {formatUtc(current.effectiveFrom)}.</p> : null}
+      {id ? <details className="zone-edit-history"><summary>Historial de versiones</summary>
         {!details.versions.data?.items.length ? <p className="create-user-field-hint">No hay versiones registradas.</p> : details.versions.data.items.map(version => <article key={version.id} className="zone-version">
           <h3>Versión {version.version} · {versionState(version, effectiveCurrent)}</h3>
           <dl><div><dt>Vigencia</dt><dd>{formatUtc(version.effectiveFrom)}</dd></div><div><dt>Registrada</dt><dd>{formatUtc(version.recordedAt)}</dd></div><div><dt>Estado</dt><dd>{version.enabled ? 'Habilitada' : 'Deshabilitada'}</dd></div><div><dt>Coordenadas</dt><dd>{version.latitude}, {version.longitude}</dd></div><div><dt>Radio permitido</dt><dd>{version.radiusMeters} metros</dd></div>{version.description ? <div><dt>Descripción</dt><dd>{version.description}</dd></div> : null}</dl>
