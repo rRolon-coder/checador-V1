@@ -130,7 +130,7 @@ export function EmployeeStatusPage() {
       {current ? <>
         <div className="employee-schedule-summary" aria-label="Información de la jornada"><p><span>Horario laboral</span><strong>{formatScheduledTime(personal?.scheduledStartAt)} – {formatScheduledTime(personal?.scheduledEndAt)}</strong></p><p><span>Horario de comida</span><strong>{personal?.meal.scheduled ? `${formatScheduledTime(personal.meal.scheduledStartAt)} – ${formatScheduledTime(personal.meal.scheduledEndAt)}` : 'No programado'}</strong></p>{personal?.nextStateChangeAt ? <p><span>Próximo cambio</span><strong>{formatScheduledTime(personal.nextStateChangeAt)}</strong></p> : null}{personal?.restriction ? <p className="employee-error"><span>Restricción</span><strong>{personal.restriction}</strong></p> : null}</div>
         {isEmployeeZoneError(movement.error) ? <p className="employee-zone-error" role="alert">{lastAttemptedMovement === 'MEAL_END' ? 'Ubícate en tu zona permitida al finalizar.' : 'Ubícate en tu zona autorizada para registrar el movimiento.'}</p> : null}
-        <EmployeeAttendanceActions availableMovements={availableMovements} isPending={movement.isPending} error={isEmployeeZoneError(movement.error) ? undefined : movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} />
+        {availableMovements.length || movement.isPending || movement.error || movement.data ? <EmployeeAttendanceActions availableMovements={availableMovements} isPending={movement.isPending} error={isEmployeeZoneError(movement.error) ? undefined : movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} /> : null}
       </> : null}
     </div>
     <section className="employee-day" aria-labelledby="employee-day-title">

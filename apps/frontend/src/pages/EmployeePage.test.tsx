@@ -133,7 +133,7 @@ it('muestra permiso, movimientos administrativos y actualiza estado e historial'
     movements: [{ id: '00000000-0000-4000-8000-000000000501', type: 'TEMPORARY_EXIT', effectiveAt: '2030-01-15T18:00:00.000Z', reason: 'Asunto personal', classification: null, origin: 'ADMINISTRATIVE', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null, originalEvidence: null }],
   } }));
   renderApp('/employee');
-  expect(await screen.findByText('Fuera con permiso')).toBeInTheDocument();
+  expect(await screen.findByText('En salida temporal')).toBeInTheDocument();
   expect(await screen.findByText('Asunto personal')).toBeInTheDocument();
   expect(screen.getByText('Registro administrativo')).toBeInTheDocument();
   expect(screen.getByText('18:00 UTC')).toBeInTheDocument();
