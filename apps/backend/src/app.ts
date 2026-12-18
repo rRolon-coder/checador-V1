@@ -1,3 +1,4 @@
+import {overtimeRouter} from './modules/overtime/routes.js';
 import {pushRouter} from './modules/push/routes.js';
 import {
   healthResponseSchema,
@@ -172,6 +173,7 @@ export function createApp({
   app.use('/api/schedules', createScheduleRouter(users, schedules));
   app.use('/api/zones', createZoneRouter(users, zones));
   app.use('/api/settings', createSettingsRouter(users, settings));
+  app.use('/api',overtimeRouter(pool,users,events,attendance,environment.PUSH_ENABLED));
   app.use('/api/attendance', createAttendanceRouter(users, attendance));
   app.use('/api/attendance', createCorrectionRouter(users, attendance, corrections));
   app.use('/api/analytics', createReportRouter(users, reports));

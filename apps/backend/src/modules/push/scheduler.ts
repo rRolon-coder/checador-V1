@@ -41,7 +41,7 @@ export class PushScheduler{
   const finish=async(status:string,retry?:number,code?:string)=>transaction(this.pool,async db=>{
    const result=await db.query(`update jobs set state=case when $3::int is null then 'COMPLETED'::job_state else 'PENDING'::job_state end,
     completed_at=case when $3::int is null then now() end,run_at=coalesce(now()+$3*interval '1 second',run_at),lease_until=null,last_error=$4,updated_at=now()
-    where id=$1 and attempts=$2`,[job.id,job.attempts,retry??null,code??null]);
+    where id=$1 and attempts=$2 and state='RUNNING'`,[job.id,job.attempts,retry??null,code??null]);
    if(delivery&&result.rowCount){
     await db.query(`update push_deliveries set status=$2,updated_at=now(),last_error_code=$3,
      accepted_at=case when $2='ACCEPTED' then now() end where id=$1 and status not in ('CANCELLED','ACCEPTED')`,[delivery,status,code??null]);

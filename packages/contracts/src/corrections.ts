@@ -9,9 +9,9 @@ import {
 } from './attendance.js';
 import { idSchema, localDateSchema, paginationMetaSchema, paginationQuerySchema, utcInstantSchema } from './common.js';
 
-export const attendanceInterventionActionSchema = z.enum(['JUSTIFY', 'COMPLETE', 'CORRECT', 'INVALIDATE']);
+export const attendanceInterventionActionSchema = z.enum(['REVOKE_JUSTIFICATION','JUSTIFY', 'COMPLETE', 'CORRECT', 'INVALIDATE']);
 export const attendanceInterventionScopeSchema = z.enum(['DAY', 'MOVEMENT']);
-export const attendanceEffectiveDispositionSchema = z.enum(['ATTENDANCE', 'JUSTIFIED_ABSENCE', 'INVALIDATED']);
+export const attendanceEffectiveDispositionSchema = z.enum(['NO_RECORD','ATTENDANCE', 'JUSTIFIED_ABSENCE', 'INVALIDATED']);
 export const attendanceMovementOriginSchema = z.enum(['ORDINARY', 'ADMINISTRATIVE']);
 
 const baseInterventionRequestSchema = z.object({
@@ -32,10 +32,24 @@ export const administrativeMovementInputSchema = z.object({
   }
 });
 
+
+export const incidentRefSchema=z.strictObject({type:z.string().regex(/^[A-Z_]+$/),movementId:idSchema.nullable()});
+export type IncidentRef=z.infer<typeof incidentRefSchema>;
+export const justificationFields={
+ justificationStatus:z.enum(['NOT_APPLICABLE','NONE','PARTIAL','FULL']).optional(),
+ incidents:z.array(incidentRefSchema.extend({
+ status:z.enum(['PENDING','JUSTIFIED','RESOLVED_BY_CORRECTION']),
+ justificationId:idSchema.nullable()
+ })).optional(),
+ legacyJustificationIds:z.array(idSchema).optional()
+};
+export const revokeJustificationRequestSchema=baseInterventionRequestSchema.extend({justificationId:idSchema}).strict();
+export type RevokeJustificationRequest=z.infer<typeof revokeJustificationRequestSchema>;
 export const justifyAttendanceRequestSchema = baseInterventionRequestSchema.extend({
   scope: attendanceInterventionScopeSchema,
+  incidents:z.array(incidentRefSchema).min(1).max(50).optional(),
   movementId: idSchema.optional(),
-}).superRefine((value, context) => {
+}).strict().superRefine((value, context) => {
   if (value.scope === 'MOVEMENT' && value.movementId === undefined) {
     context.addIssue({ code: 'custom', path: ['movementId'], message: 'La intervención de movimiento requiere movementId.' });
   }
@@ -120,7 +134,7 @@ export const attendanceEffectiveDaySchema = z.object({meal:mealSchema.optional()
   movements: z.array(attendanceEffectiveMovementSchema),
 });
 
-export const attendanceHistoryDetailSchema = z.object({
+export const attendanceHistoryDetailSchema = z.object({...justificationFields,
   original: attendanceDayDetailSchema.nullable(),
   effective: attendanceEffectiveDaySchema.nullable(),
   interventions: z.array(attendanceInterventionSchema),
@@ -134,7 +148,7 @@ export const attendanceHistoryQuerySchema = paginationQuerySchema.extend({
   message: 'El intervalo de fechas no es válido.', path: ['to'],
 });
 
-export const attendanceHistorySummarySchema = z.object({originalMeal:mealSchema.nullish(),effectiveMeal:mealSchema.nullish(),
+export const attendanceHistorySummarySchema = z.object({...justificationFields,originalMeal:mealSchema.nullish(),effectiveMeal:mealSchema.nullish(),
   employeeId: idSchema,
   workDate: localDateSchema,
   originalDayId: idSchema.nullable(),

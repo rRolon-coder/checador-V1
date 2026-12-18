@@ -10,6 +10,7 @@ const jobPayloadSchema = z.object({ localDate: localDateSchema }).strict();
 
 interface ClaimedJob extends QueryResultRow {
   id: string;
+  attempts: number;
   payload: unknown;
 }
 
@@ -94,7 +95,7 @@ export class CheckpointScheduler {
            last_error = null
        from candidate
        where job.id = candidate.id
-       returning job.id, job.payload`,
+       returning job.id, job.attempts, job.payload`,
     );
     return result.rows[0] ?? null;
   }
@@ -106,14 +107,13 @@ export class CheckpointScheduler {
     try {
       const payload = jobPayloadSchema.parse(job.payload);
       await this.checkpoints.create(payload.localDate);
+      await this.scheduleMissedSuccessor(payload.localDate);
       await this.pool.query(
         `update jobs
          set state = 'COMPLETED', completed_at = now(), lease_until = null,
              updated_at = now(), last_error = null
-         where id = $1`,
-        [job.id],
+         where id=$1 and attempts=$2 and state='RUNNING'`,[job.id,job.attempts],
       );
-      await this.scheduleMissedSuccessor(payload.localDate);
       return true;
     } catch (error: unknown) {
       await this.pool.query(
@@ -121,8 +121,7 @@ export class CheckpointScheduler {
          set state = 'PENDING', run_at = now() + interval '1 minute',
              lease_until = null, updated_at = now(),
              last_error = 'CHECKPOINT_FAILED'
-         where id = $1`,
-        [job.id],
+         where id=$1 and attempts=$2 and state='RUNNING'`,[job.id,job.attempts],
       );
       this.logger.error(
         { err: error instanceof Error ? { name: error.name } : { name: 'UnknownError' } },

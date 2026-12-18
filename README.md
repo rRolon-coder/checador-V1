@@ -4,7 +4,7 @@ Para producción consultar [instalación y despliegue](docs/DEPLOYMENT.md) y [op
 
 La fase 8 agrega [extracción de evidencia para AUDITOR](docs/EVIDENCE.md).
 
-Backend implementado hasta la fase 12 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones versionadas, jornadas, movimientos, correcciones administrativas, estadísticas, reportes y checado web. El núcleo de evidencia utiliza JCS, SHA-256, Ed25519, una cadena global y checkpoints persistentes.
+Backend implementado hasta la fase 13 del sistema de control de asistencia. Incluye autenticación, cuentas, trabajadores, configuraciones versionadas, jornadas, movimientos, correcciones administrativas, estadísticas, reportes y checado web. El núcleo de evidencia utiliza JCS, SHA-256, Ed25519, una cadena global y checkpoints persistentes.
 
 ## Requisitos
 
@@ -291,3 +291,12 @@ settings iniciales, reactivaciones, permisos append-only y acceso HTTP por rol/C
 ## Fase 12 · Web Push
 
 [Configuración, suscripciones y recordatorios](docs/PUSH.md). Desactivado por defecto.
+
+
+## Fase 13
+
+[Horas extraordinarias, configuración, permisos y evidencia](docs/HORAS_EXTRA.md). Esta ampliación sustituye la exclusión anterior de horas extra.
+
+## Seguridad de dependencias
+
+Ejecutar `npm run security:audit` antes de publicar. Consultar [riesgos pendientes y comparativa de exportadores](docs/DEPENDENCY_SECURITY.md).

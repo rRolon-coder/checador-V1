@@ -51,11 +51,13 @@ Checador es una instalación independiente para una empresa pequeña. Administra
 cuentas, trabajadores y configuración histórica; la asistencia ordinaria se
 registra desde la aplicación web con ubicación autorizada. La web sirve para
 administración, consulta, reportes y extracción de evidencia según rol. No es SaaS y
-no incluye nómina, horas extra, QR/NFC ni MFA. El canal ordinario anterior de
+no incluye nómina, QR/NFC ni MFA. Las horas extraordinarias están disponibles en
+backend desde la fase 13, pero su integración visual frontend sigue pendiente. El canal ordinario anterior de
 WhatsApp quedó retirado; sus configuraciones y evidencias históricas se conservan
 para consulta y extracción, pero no se integran nuevos flujos de WhatsApp.
 
-Las fases 0, 1 y 2 y el backend de fases 3 a 8 están implementados. El frontend
+Las fases 0, 1 y 2 y el backend de fases 3 a 8 están implementados. Las fases 10 a
+15B de backend tienen contratos y APIs disponibles; el frontend
 integra cuentas, alta laboral vinculada, cambios de estado, horarios, zonas y
 consultas administrativas de historial y dashboard, con las limitaciones descritas
 en sus secciones. Las correcciones, reportes y el resto de la gestión laboral
@@ -63,7 +65,8 @@ requieren integración frontend. La extracción de evidencia de fase 8 ya está
 disponible en backend; su integración en el panel del auditor ya permite solicitar
 y descargar el ZIP. Las fases 10 a 12 de backend están disponibles como contratos
 y API; su integración visual se enumera como pendiente y no forma parte de este
-documento de implementación.
+documento de implementación. Esto incluye horas extraordinarias, analítica laboral
+y justificaciones individuales.
 Consultar `REQUIREMENTS.md` para distinguir decisiones aprobadas de propuestas.
 
 ## Pendientes arrastrados del bloque 6
@@ -304,8 +307,10 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
 
 La fase 10 añade el checado web personal; la fase 11 añade horarios de comida y
 límite ordinario semanal; la fase 12 añade suscripciones y recordatorios Web Push.
-El backend ya expone estos contratos, pero su integración visual continúa pendiente
-y no debe confundirse con funcionalidad frontend implementada.
+Las fases 13 a 15B agregan horas extraordinarias, analítica laboral y justificaciones
+individuales con revocación. El backend ya expone estos contratos, pero su
+integración visual continúa pendiente y no debe confundirse con funcionalidad
+frontend implementada.
 
 ## Funcionalidad web implementada
 
@@ -1781,3 +1786,97 @@ Contraseñas y NSS no se guardan en almacenamiento web ni se escriben en logs.
 El buscador local de Administración de usuarios tiene un límite de interfaz de
 100 caracteres, consistente con los límites de búsqueda de trabajadores y
 zonas; conserva acentos y puntuación para no alterar la búsqueda legítima.
+
+## Fase 13
+
+[Horas extraordinarias, configuración, permisos y evidencia](HORAS_EXTRA.md). Esta ampliación sustituye la exclusión anterior de horas extra.
+
+### Horas extraordinarias — API disponible, integración frontend pendiente
+
+La configuración backend permite un límite semanal opcional de horas extra
+(`weeklyOvertimeLimitMinutes`, de 1 a 1680 minutos), una ventana de inicio y
+recordatorios de disponibilidad y de límite. No se debe interpretar el límite
+ordinario semanal como límite de horas extra. El backend comienza sin trabajadores
+autorizados, sin límite semanal configurado y sin tarifa.
+
+ADMIN puede actualizar la configuración laboral mediante `POST
+/api/settings/workforce`, consultar o programar la tarifa mediante `GET/POST
+/api/settings/overtime-rate` y consultar su historial. La autorización individual
+se cambia con `PUT /api/employees/{id}/overtime/authorization`; ADMIN puede
+modificarla y ADMIN/AUDITOR pueden consultar `GET
+/api/employees/{id}/overtime/authorization/history` y el saldo de
+`GET /api/employees/{id}/overtime`.
+
+EMPLOYEE consulta `GET /api/attendance/me/overtime` y su historial. Cuando
+`availableMovements` incluye `OVERTIME_START`, registra el inicio con el mismo
+flujo de CSRF, `Idempotency-Key`, geolocalización y
+`POST /api/attendance/me/movements`. `CHECK_OUT` finaliza el periodo. ADMIN y
+AUDITOR consultan balances y periodos en `/api/overtime`; únicamente ADMIN
+consulta `/api/overtime/estimates`.
+
+Estos servicios todavía no están integrados en las pantallas frontend. No añadir
+botones, campos, saldos ni reglas locales hasta consumir los contratos vigentes;
+la disponibilidad debe depender del backend y no de la hora local del dispositivo.
+
+## Etapa 14 · Analítica laboral
+
+ADMIN y AUDITOR pueden consultar GET /api/analytics/dashboard/workers?date=2026-12-17&status=ON_MEAL&page=1&pageSize=20
+con search e incidentType opcionales. La respuesta CalendarResponse incluye workerStatus
+(WORKING, ON_PERMISSION, ON_MEAL, OVERTIME_WORKING, estado de jornada cerrada
+o categoría del calendario), incidentTypes y referencias históricas.
+
+GET /api/analytics/reports/{type} y su variante /export?format=xlsx o pdf
+aceptan también MEALS, OVERTIME, WEEKLY_SUMMARY y OVERTIME_ESTIMATES.
+Ejemplo GET /api/analytics/reports/MEALS?from=2026-12-01&to=2026-12-17&mealStatus=MISSED
+Solo ADMIN puede solicitar OVERTIME_ESTIMATES. Los importes MXN son cadenas
+decimales. employeeSubtotal y grandTotal se repiten por fila para todo el filtro.
+No sumarlos de nuevo. Los periodos activos e incompletos tienen amount nulo.
+
+Calendario, estadísticas y reportes aceptan view ORIGINAL o EFFECTIVE (predeterminada),
+mealStatus PENDING, STARTED, COMPLETED, MISSED o INCOMPLETE, overtimeStatus ACTIVE,
+COMPLETED, AUTO_CLOSED o INCOMPLETE, incidentType y booleanos hasOvertime,
+hasIncidents y justified (true o false). justified indica una justificación en el día.
+Para estadísticas usar groupBy DAY, WEEK o MONTH. localDate es el inicio del grupo.
+Las semanas empiezan el lunes. partialWeek identifica menos de siete fechas seleccionadas.
+
+metrics contiene minutos scheduledMinutes, ordinaryMinutes, mealScheduledMinutes,
+mealMinutes, permissionMinutes, overtimeMinutes, totalMinutes, lateMinutes,
+earlyMinutes y availableMinutes. El saldo utiliza el contexto desde el lunes.
+Los agregados suman valores conocidos y añaden sufijos Known y Unknown para conteos.
+Los contadores dinámicos de estados ausentes equivalen a cero. Los prefijos son
+worker_, meal_ y overtime_. Las horas fuera del horario ordinario solo se reconocen
+como extraordinarias con inicio explícito. El cálculo ordinario recorta al horario
+y descuenta una sola vez la unión de permisos y comida programada.
+La superposición parcial de comida deja la duración neta indeterminada.
+Los resultados son administrativos y no calculan nómina.
+
+## Justificaciones individuales · 15B
+
+ADMIN usa POST /api/attendance/interventions/justify con sesión y X-CSRF-Token.
+Consultar antes el historial del día o el calendario efectivo. Enviar solo type y
+movementId de cada elemento PENDING de incidents. movementId es null para una
+incidencia diaria. Ejemplo de selección parcial:
+
+    {"employeeId":"00000000-0000-4000-8000-000000000101","workDate":"2026-12-01","expectedRevision":0,"reason":"Traslado autorizado","scope":"DAY","incidents":[{"type":"LATE_ENTRY","movementId":"00000000-0000-4000-8000-000000000102"}]}
+
+Omitir incidents selecciona las pendientes actuales dentro del alcance DAY
+o MOVEMENT (este último exige movementId externo). Un día sin incidencias
+mantiene la operación documental de jornada. Las incidencias posteriores
+no se agregan a la selección. Conservar la revisión devuelta en effective.revision.
+Un 409 exige recargar y revisar la selección.
+
+POST /api/attendance/interventions/revoke-justification usa los mismos permisos.
+Enviar employeeId, workDate, expectedRevision, reason y justificationId (UUID
+de la intervención JUSTIFY). Revoca el conjunto completo. Ambos POST devuelven
+201 con el detalle del historial. La ausencia revocada queda como NO_RECORD.
+
+justificationStatus puede ser NOT_APPLICABLE, NONE, PARTIAL o FULL.
+incidents contiene status PENDING, JUSTIFIED o RESOLVED_BY_CORRECTION y
+justificationId. legacyJustificationIds identifica justificaciones históricas
+sin desglose. Evitar atribuirlas a una incidencia particular.
+En calendario justified indica cobertura completa. En el reporte INCIDENTS
+cada fila representa una incidencia vigente, con su propio indicador.
+Los filtros justified=true o false seleccionan días con al menos una incidencia
+del estado solicitado. Un día parcial puede aparecer en ambas consultas.
+Los agregados metrics incluyen coverage_PARTIAL, coverage_FULL, incident_PENDING
+e incident_JUSTIFIED. Los contadores ausentes equivalen a cero.

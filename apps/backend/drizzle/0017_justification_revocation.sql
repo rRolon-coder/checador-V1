@@ -1,0 +1,1 @@
+ALTER TYPE "public"."attendance_intervention_action" ADD VALUE 'REVOKE_JUSTIFICATION' BEFORE 'JUSTIFY';

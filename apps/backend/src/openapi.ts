@@ -1,3 +1,4 @@
+import {overtimePaths} from './modules/overtime/openapi.js';
 import {pushPaths,pushMessage} from './modules/push/openapi.js';
 import {
   apiErrorSchema,
@@ -78,6 +79,7 @@ export const openApiDocument = {
   ],
   paths: {
     ...phase3Paths,
+    ...overtimePaths,
     ...pushPaths,
     ...phase4Paths,
     ...phase6Paths,

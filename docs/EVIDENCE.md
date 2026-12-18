@@ -63,3 +63,16 @@ bajar ExcelJS a 1.7.0 con ruptura de compatibilidad. No se aplicaron fixes.
 Antes del despliegue revisar versiones disponibles y repetir las pruebas de generación
 y lectura en entorno aislado. JSZip 3.10.2 ya estaba en el lockfile y se declara
 directamente para construir el ZIP.
+
+
+## Fase 13
+
+[Horas extraordinarias, configuración, permisos y evidencia](HORAS_EXTRA.md). Esta ampliación sustituye la exclusión anterior de horas extra.
+
+## Formato 2
+
+Se conserva EVIDENCE_MANIFEST_V1 y el protocolo de eventos. Los archivos
+reportes/meals.json y reportes/overtime.json contienen filas con view ORIGINAL
+y EFFECTIVE para el periodo administrativo. Sus hashes se incluyen en files.
+Se incluyen dependencias OVERTIME_AUTO_CLOSED. Tarifas, importes y nonces
+privados quedan fuera del paquete. El resumen de asistencia conserva sus tres formatos.

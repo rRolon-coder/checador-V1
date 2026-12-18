@@ -1,3 +1,4 @@
+import {balance,startPlan,closing} from '../overtime/service.js';
 import {syncReminders} from '../push/reminders.js';
 import {assertStart,calculateMeal,mealWindow} from './meal.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -25,7 +26,7 @@ import { availableMovements, classifyCheckIn, classifyCheckOut, nextAttendanceSt
 
 const movementInputSchema = z.object({
   employeeId: z.uuid(),
-  type: z.enum(['CHECK_IN', 'TEMPORARY_EXIT', 'TEMPORARY_RETURN', 'MEAL_START','MEAL_END','CHECK_OUT']),
+  type: z.enum(['CHECK_IN', 'TEMPORARY_EXIT', 'TEMPORARY_RETURN', 'MEAL_START','MEAL_END','OVERTIME_START','CHECK_OUT']),
   effectiveAt: z.date(), receivedAt: z.date(),
   latitude: z.number().finite().min(-90).max(90), longitude: z.number().finite().min(-180).max(180),
   reason: z.string().trim().min(1).max(500).optional(),
@@ -101,8 +102,9 @@ export class AttendanceService {
     if(cutoff&&at>=cutoff)state.availableMovements=[];
     const window=await mealWindow(this.pool,employeeId,state.workDate);
     const meal=day?(await this.getDay(day.id)).meal!:calculateMeal(window,[],false,+at);
-    const next=[window.start,window.end,cutoff,Temporal.Instant.from(at.toISOString()).toZonedDateTimeISO(await getInstallationTimezone(this.pool)).add({days:1}).startOfDay().toInstant()].map(v=>v?v instanceof Date?v:new Date(v.epochMilliseconds):null).filter((v):v is Date=>!!v&&v>at).sort((a,b)=>+a-+b)[0];
-    return personalStateSchema.parse({...state,meal,nextStateChangeAt:next?.toISOString()??null,employeeStatus:status.status,serverTime:at.toISOString(),
+    const extra=await balance(this.pool,employeeId,at);
+    const next=[extra.day.scheduled_end_at,extra.closes,window.start,window.end,cutoff,Temporal.Instant.from(at.toISOString()).toZonedDateTimeISO(await getInstallationTimezone(this.pool)).add({days:1}).startOfDay().toInstant()].map(v=>v?v instanceof Date?v:new Date(v.epochMilliseconds):null).filter((v):v is Date=>!!v&&v>at).sort((a,b)=>+a-+b)[0];
+    return personalStateSchema.parse({...state,overtime:extra.info,meal,nextStateChangeAt:next?.toISOString()??null,employeeStatus:status.status,serverTime:at.toISOString(),
       scheduledStartAt:start?.toISOString()??null,scheduledEndAt:end?.toISOString()??null,
       restriction:state.availableMovements.length?null:status.status!=='ACTIVE'?'EMPLOYEE_NOT_ACTIVE':cutoff&&at>=cutoff?'ATTENDANCE_CUTOFF_REACHED':day?'ATTENDANCE_DAY_CLOSED':'WORK_SCHEDULE_NOT_APPLICABLE'});
   }
@@ -153,12 +155,17 @@ export class AttendanceService {
     const currentState=priorDay?.operational_state??'OUTSIDE';const nextState=nextAttendanceState(currentState,input.type);
     const classification=input.type==='CHECK_IN'?classifyCheckIn(input.effectiveAt,scheduledStart,settings!.entry_late_minutes):input.type==='CHECK_OUT'?classifyCheckOut(input.effectiveAt,scheduledEnd,priorDay?Number((await this.pool.query<{exit_early_minutes:number}>('select exit_early_minutes from settings_versions where id=$1',[priorDay.settings_version_id])).rows[0]?.exit_early_minutes??0):settings!.exit_early_minutes):null;
     const dayId=priorDay?.id??randomUUID();const movementId=randomUUID();
-    const references=[{type:'EMPLOYEE_STATUS_VERSION',id:status.id,hash:status.content_hash},{type:'ZONE_ASSIGNMENT',id:selected.zone.assignment_id,hash:selected.zone.assignment_hash},{type:'ZONE_VERSION',id:selected.zone.version_id,hash:selected.zone.version_hash},...(schedule&&settings?[{type:'SCHEDULE_ASSIGNMENT',id:schedule.assignment_id,hash:schedule.assignment_hash},{type:'SCHEDULE_VERSION',id:schedule.version_id,hash:schedule.version_hash},{type:'WORKFORCE_SETTINGS_VERSION',id:settings.id,hash:settings.content_hash}]:[{type:'SCHEDULE_ASSIGNMENT',id:priorDay!.schedule_assignment_id,hash:priorDay!.schedule_assignment_hash},{type:'SCHEDULE_VERSION',id:priorDay!.schedule_version_id,hash:priorDay!.schedule_version_hash},{type:'WORKFORCE_SETTINGS_VERSION',id:priorDay!.settings_version_id,hash:priorDay!.settings_version_hash}])];
+    const plan=input.type==='OVERTIME_START'?await startPlan(this.pool,input.employeeId,input.effectiveAt):null;
+    const finish=input.type==='CHECK_OUT'?await closing(this.pool,dayId,input.effectiveAt):null;
+    if(priorDay&&input.effectiveAt>=scheduledEnd&&['TEMPORARY_EXIT','MEAL_START'].includes(input.type)&&!(await closing(this.pool,dayId,input.effectiveAt)))throw new ApiError(409,'OVERTIME_INVALID_STATE','Finaliza la jornada o inicia horas extra.');
+    const references=[...(plan?[{type:'OVERTIME_AUTHORIZATION',id:plan.authorization,hash:plan.hash},{type:'OVERTIME_RATE_COMMITMENT',id:plan.rate,hash:plan.commitment}]:[]),{type:'EMPLOYEE_STATUS_VERSION',id:status.id,hash:status.content_hash},{type:'ZONE_ASSIGNMENT',id:selected.zone.assignment_id,hash:selected.zone.assignment_hash},{type:'ZONE_VERSION',id:selected.zone.version_id,hash:selected.zone.version_hash},...(schedule&&settings?[{type:'SCHEDULE_ASSIGNMENT',id:schedule.assignment_id,hash:schedule.assignment_hash},{type:'SCHEDULE_VERSION',id:schedule.version_id,hash:schedule.version_hash},{type:'WORKFORCE_SETTINGS_VERSION',id:settings.id,hash:settings.content_hash}]:[{type:'SCHEDULE_ASSIGNMENT',id:priorDay!.schedule_assignment_id,hash:priorDay!.schedule_assignment_hash},{type:'SCHEDULE_VERSION',id:priorDay!.schedule_version_id,hash:priorDay!.schedule_version_hash},{type:'WORKFORCE_SETTINGS_VERSION',id:priorDay!.settings_version_id,hash:priorDay!.settings_version_hash}])];
     try{
-      const appended=await this.integrity.append({eventType:`ATTENDANCE_${input.type}`,employeeId:input.employeeId,effectiveAt:input.effectiveAt,actor:input.web?{type:'USER',userId:input.web.userId}:{type:'SYSTEM',userId:null},source:input.web?'EMPLOYEE':'SYSTEM',references,data:{...(input.web?{channel:'WEB',accuracyMeters:input.web.accuracy}:{}),attendanceDayId:dayId,movementId,movementType:input.type,receivedAt:input.receivedAt.toISOString(),reason:input.reason??null,latitude:decimal(input.latitude,8),longitude:decimal(input.longitude,8),distanceMeters:decimal(selected.distance,3),classification}},async(client,event)=>{
+      const appended=await this.integrity.append({eventType:`ATTENDANCE_${input.type}`,employeeId:input.employeeId,effectiveAt:input.effectiveAt,actor:input.web?{type:'USER',userId:input.web.userId}:{type:'SYSTEM',userId:null},source:input.web?'EMPLOYEE':'SYSTEM',references,data:{...(plan?{authorizedUntil:plan.until,authorizedMinutes:plan.minutes}:{}),...(finish?{overtime:finish}:{}),...(input.web?{channel:'WEB',accuracyMeters:input.web.accuracy}:{}),attendanceDayId:dayId,movementId,movementType:input.type,receivedAt:input.receivedAt.toISOString(),reason:input.reason??null,latitude:decimal(input.latitude,8),longitude:decimal(input.longitude,8),distanceMeters:decimal(selected.distance,3),classification}},async(client,event)=>{
         await client.query('select id from employees where id=$1 for update',[input.employeeId]);if(input.web && !(await client.query('select id from employees where id=$1 and user_id=$2',[input.employeeId,input.web.userId])).rowCount)throw new ApiError(403,'EMPLOYEE_ACCOUNT_NOT_LINKED','Vinculación modificada.');
         const lockedStatus=await this.status(client,input.employeeId,input.effectiveAt);if(lockedStatus.id!==status.id)throw new ApiError(409,'EMPLOYEE_STATUS_CONFLICT','El estado laboral cambió durante la operación.');
         const lockedDay=await this.day(client,input.employeeId,workDate,true);if((priorDay?.revision??null)!==(lockedDay?.revision??null))throw new ApiError(409,'ATTENDANCE_CONFLICT','La jornada cambió durante la operación.');
+        if(plan&&!(await client.query("select id from employee_overtime_authorization_versions where employee_id=$1 order by effective_from desc,recorded_at desc limit 1",[input.employeeId])).rows.some((r:{id:string})=>r.id===plan.authorization))throw new ApiError(409,'OVERTIME_NOT_AUTHORIZED','La autorización cambió.');
+        if(plan&&JSON.stringify(plan)!==JSON.stringify(await startPlan(client,input.employeeId,input.effectiveAt)))throw new ApiError(409,'ATTENDANCE_CONFLICT','Cambió el saldo o la autorización.');
         if(lockedDay){const last=(await client.query<{effective_at:Date}>('select effective_at from attendance_movements where attendance_day_id=$1 order by effective_at desc,recorded_at desc,id desc limit 1',[lockedDay.id])).rows[0];if(last&&input.effectiveAt.getTime()<last.effective_at.getTime())throw new ApiError(409,'ATTENDANCE_CHRONOLOGY_CONFLICT','El movimiento no puede ser anterior al último movimiento aceptado.');}
         const currentZones=await this.zones(client,input.employeeId,input.effectiveAt);const lockedZone=this.selectZone(currentZones,input.latitude,input.longitude,priorDay?.zone_id);if(lockedZone.zone.assignment_id!==selected.zone.assignment_id||lockedZone.zone.version_id!==selected.zone.version_id)throw new ApiError(409,'ATTENDANCE_CONFIGURATION_CONFLICT','La autorización geográfica cambió durante la operación.');
         if(input.type==='CHECK_IN'){
@@ -170,6 +177,20 @@ export class AttendanceService {
           await client.query(`update attendance_days set operational_state=$2,status=$3,closed_at=$4,revision=revision+1,updated_at=$5 where id=$1`,[dayId,nextState,input.type==='CHECK_OUT'?'COMPLETED':'OPEN',input.type==='CHECK_OUT'?input.effectiveAt:null,event.payload.recordedAt]);
         }
         await client.query(`insert into attendance_movements(id,attendance_day_id,event_id,movement_type,effective_at,received_at,recorded_at,reason,latitude,longitude,distance_meters,zone_id,zone_version_id,zone_version_hash,zone_assignment_id,zone_assignment_hash,employee_status_version_id,employee_status_version_hash,classification,source,idempotency_key,actor_user_id,accuracy_meters,request_hash)values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,[movementId,dayId,event.payload.eventId,input.type,input.effectiveAt,input.receivedAt,event.payload.recordedAt,input.reason??null,decimal(input.latitude,8),decimal(input.longitude,8),decimal(selected.distance,3),selected.zone.zone_id,selected.zone.version_id,selected.zone.version_hash,selected.zone.assignment_id,selected.zone.assignment_hash,status.id,status.content_hash,classification,input.web?"EMPLOYEE":"SYSTEM",input.idempotencyKey??null,input.web?.userId??null,input.web?.accuracy??null,input.web?.hash??null]);
+        if(plan){
+          await client.query("insert into attendance_overtime_periods(id,attendance_day_id,employee_id,start_movement_id,started_at,authorized_until,ordinary_cutoff,status,authorized_minutes,authorization_version_id,settings_version_id,rate_version_id) values($1,$2,$3,$4,$5,$6,$7,'ACTIVE',$8,$9,$10,$11)",[randomUUID(),dayId,input.employeeId,movementId,input.effectiveAt,plan.until,cutoff,plan.minutes,plan.authorization,priorDay!.settings_version_id,plan.rate]);
+          await client.query('update attendance_days set cutoff_at=$2 where id=$1',[dayId,plan.until]);
+          await client.query("update jobs set state='COMPLETED',lease_until=null,completed_at=now() where logical_key=$1",['attendance-auto-close:'+dayId]);
+          await client.query("insert into jobs(kind,logical_key,payload,run_at) values('ATTENDANCE_AUTO_CLOSE',$1,$2,$3)",['overtime-close:'+dayId,{attendanceDayId:dayId},plan.until]);
+        }
+        if(finish)await client.query("update attendance_overtime_periods set status='COMPLETED',ended_at=$2,recognized_minutes=$3,permission_minutes=$4,closing_event_id=$5 where id=$1",[finish.periodId,input.effectiveAt,finish.recognizedMinutes,finish.permissionMinutes,event.payload.eventId]);
+        if(input.type==='CHECK_IN'){
+          const b=await balance(client,input.employeeId,input.effectiveAt);
+          if(b.eligible&&b.closes&&b.closes>cutoff){
+            await client.query('update attendance_days set cutoff_at=$2 where id=$1',[dayId,b.closes]);
+            await client.query("update jobs set run_at=$2,state='PENDING',lease_until=null where logical_key=$1 and state<>'COMPLETED'",['attendance-auto-close:'+dayId,b.closes]);
+          }
+        }
         await client.query(`insert into attendance_event_refs(event_id,attendance_day_id,movement_id,event_kind,effective_at,recorded_at)values($1,$2,$3,'MOVEMENT',$4,$5)`,[event.payload.eventId,dayId,movementId,input.effectiveAt,event.payload.recordedAt]);if(this.push)await syncReminders(client,dayId);return movementId;
       });
       const row=(await this.pool.query<MovementRow>('select * from attendance_movements where id=$1',[appended.result])).rows[0];if(!row)throw new Error('Attendance movement missing after commit');return this.mapMovement(row);
@@ -182,6 +203,10 @@ export class AttendanceService {
     if(day?.status==='OPEN'&&day.operational_state==='WORKING'&&labor.status==='ACTIVE'){
       const w=await mealWindow(this.pool,employeeId,workDate);
       if(w.start&&w.end&&at>=w.start&&at<w.end&&!(await this.getDay(day.id)).meal?.startedAt)movements.unshift('MEAL_START');
+    }
+    if(day?.status==='OPEN'&&day.operational_state==='WORKING'&&at>=day.scheduled_end_at){
+      const b=await balance(this.pool,employeeId,at);
+      if(b.info.status!=='ACTIVE')movements=b.info.canStart?['OVERTIME_START','CHECK_OUT']:['CHECK_OUT'];
     }
     if(day&&at>=day.cutoff_at)movements=[];
     return attendanceStateSchema.parse({employeeId,workDate,dayId:day?.id??null,dayStatus:day?.status??null,operationalState:day?.operational_state??'OUTSIDE',availableMovements:movements});}

@@ -1,5 +1,5 @@
 import {
-  calendarQuerySchema,
+  dashboardWorkersQuerySchema,calendarQuerySchema,
   dashboardStatisticsQuerySchema,
   operationalDashboardQuerySchema,
   reportExportQuerySchema,
@@ -15,6 +15,8 @@ import type { ReportService } from './report-service.js';
 
 export function createReportRouter(users:UserService,reports:ReportService){
   const router=Router();router.use(requireAuthentication(users));router.use(requireRoles('ADMIN','AUDITOR'));
+  router.get('/dashboard/workers',async(req,res,next)=>{try{const q=dashboardWorkersQuerySchema.parse(req.query);res.json(await reports.calendar({...q,from:q.date,to:q.date,view:'EFFECTIVE'}))}catch(error){next(error)}});
+  router.param('type',(req,res,next,value)=>value==='OVERTIME_ESTIMATES'?requireRoles('ADMIN')(req,res,next):next());
   router.get('/calendar',async(req,res,next)=>{try{res.json(await reports.calendar(calendarQuerySchema.parse(req.query)));}catch(error){next(error);}});
   router.get('/dashboard/operational',async(req,res,next)=>{try{const query=operationalDashboardQuerySchema.parse(req.query);res.json(await reports.operational(query.date));}catch(error){next(error);}});
   router.get('/dashboard/statistics',async(req,res,next)=>{try{res.json(await reports.statistics(dashboardStatisticsQuerySchema.parse(req.query)));}catch(error){next(error);}});

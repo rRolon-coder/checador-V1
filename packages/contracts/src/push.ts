@@ -8,7 +8,7 @@ export const pushDeviceSchema=z.object({id:z.uuid(),deviceLabel:z.string().nulla
 export const pushListSchema=z.object({items:z.array(pushDeviceSchema)});
 export const pushConfigSchema=z.object({enabled:z.boolean(),publicKey:z.string().nullable()});
 export const pushMessageSchema=z.strictObject({
- version:z.literal(1),type:z.enum(['MEAL_START_REMINDER','MEAL_RETURN_REMINDER','CHECK_OUT_REMINDER','TEST']),
+ version:z.literal(1),type:z.enum(['MEAL_START_REMINDER','MEAL_RETURN_REMINDER','CHECK_OUT_REMINDER','OVERTIME_AVAILABLE','OVERTIME_LIMIT_WARNING','OVERTIME_LIMIT_REACHED','TEST']),
  title:z.string(),body:z.string(),url:z.literal('/attendance'),tag:z.string(),expiresAt:z.iso.datetime()
 });
 export type PushMessage=z.infer<typeof pushMessageSchema>;
