@@ -21,7 +21,7 @@ export function SensitiveNssField({ id, label, value, onChange, hint, resetKey }
     <label htmlFor={id}>{label}</label>
     <div className="create-user-sensitive-input">
       <input id={id} type={visible ? 'text' : 'password'} inputMode="numeric" pattern="[0-9]{11}" maxLength={11}
-        autoComplete="off" value={value} onChange={event => onChange(event.target.value.replace(/[^0-9]/g, ''))} />
+        autoComplete="off" value={value} onChange={event => onChange(event.target.value.replace(/[^0-9]/g, '').slice(0, 11))} />
       <button type="button" className="create-user-sensitive-toggle" aria-label={visible ? 'Ocultar NSS' : 'Mostrar NSS'} aria-controls={id}
         onClick={() => setVisible(current => !current)}>
         <img src={passwordEye} alt="" aria-hidden="true" />

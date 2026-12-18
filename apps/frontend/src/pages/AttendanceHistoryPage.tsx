@@ -12,6 +12,7 @@ import chevronIcon from '../assets/icons/chevron-down.svg';
 import './AttendanceHistoryPage.css';
 import { AttendanceCorrectionModal } from '../components/admin/AttendanceCorrectionModal';
 import { MealSummary } from '../components/attendance/MealSummary';
+import { CustomSelect } from '../components/forms/CustomSelect';
 
 export function AttendanceHistoryPage() {
   const [startDate, setStartDate] = useState('');
@@ -58,14 +59,8 @@ export function AttendanceHistoryPage() {
       </div>
     </div>
     <div className="attendance-history-filters" role="group" aria-label="Filtros del historial" aria-describedby="attendance-history-availability">
-      <select aria-label="Trabajador" disabled={!employees.isSuccess} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
-        <option value="">Todos los trabajadores</option>
-        {employees.data?.map((employee) => <option key={employee.id} value={employee.id}>{employee.fullName} · {employee.employeeNumber}</option>)}
-      </select>
-      <div className="attendance-history-type-filter"><select aria-label="Tipo de movimiento" disabled defaultValue="" aria-describedby="attendance-history-type-limit">
-        <option value="">Tipo de movimiento</option>
-        {attendanceMovementTypeSchema.options.map((type) => <option key={type} value={type}>{movementPresentation[type].label}</option>)}
-      </select><span id="attendance-history-type-limit">Próximamente disponible</span></div>
+      <CustomSelect aria-label="Trabajador" disabled={!employees.isSuccess} value={employeeId} onChange={setEmployeeId} options={[{ value: '', label: 'Todos los trabajadores' }, ...(employees.data?.map(employee => ({ value: employee.id, label: `${employee.fullName} · ${employee.employeeNumber}` })) ?? [])]} />
+      <div className="attendance-history-type-filter"><CustomSelect aria-label="Tipo de movimiento" disabled value="" describedBy="attendance-history-type-limit" options={[{ value: '', label: 'Tipo de movimiento' }, ...attendanceMovementTypeSchema.options.map(type => ({ value: type, label: movementPresentation[type].label }))]} /><span id="attendance-history-type-limit">Próximamente disponible</span></div>
       <div className="attendance-history-dates">
         <label className="attendance-history-date">
           <span><img src={calendarIcon} alt="" />Fecha inicial</span>

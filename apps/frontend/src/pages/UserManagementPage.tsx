@@ -27,6 +27,9 @@ import { EmployeeInformation } from '../components/admin/EmployeeInformation';
 import { EmployeeStatusModal } from '../components/admin/EmployeeStatusModal';
 import './UserManagementPage.css';
 import '../components/admin/EditUserModal.css';
+import { PasswordField } from '../components/forms/PasswordField';
+import { SEARCH_CAPTURE_MAX_LENGTH } from '../components/forms/inputRestrictions';
+import { CustomSelect } from '../components/forms/CustomSelect';
 
 function errorMessage(error: unknown): string | null {
   if (error instanceof ApiClientError) return error.message;
@@ -125,13 +128,8 @@ function UserEditor({ user, action, onClose }: {
             <input id="edit-user-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} required />
           </div>
           <label className="create-user-roles edit-user-role">Rol
-            <select value={roles.includes('ADMIN') && roles.includes('EMPLOYEE') ? 'ADMIN,EMPLOYEE' : roles.join(',')}
-              onChange={(event) => setRoles(event.target.value.split(',') as Role[])} required>
-              <option value="ADMIN">Administrador</option>
-              <option value="AUDITOR">Auditor</option>
-              <option value="EMPLOYEE">Trabajador</option>
-              <option value="ADMIN,EMPLOYEE">Administrador y Trabajador</option>
-            </select>
+            <CustomSelect value={roles.includes('ADMIN') && roles.includes('EMPLOYEE') ? 'ADMIN,EMPLOYEE' : roles.join(',')}
+              onChange={(value) => setRoles(value.split(',') as Role[])} required options={[{ value: 'ADMIN', label: 'Administrador' }, { value: 'AUDITOR', label: 'Auditor' }, { value: 'EMPLOYEE', label: 'Trabajador' }, { value: 'ADMIN,EMPLOYEE', label: 'Administrador y Trabajador' }]} />
           </label>
           <div className="edit-user-access">
             <label className="edit-user-switch">
@@ -191,13 +189,8 @@ function UserEditor({ user, action, onClose }: {
       {action === 'password' ? <div className="users-editor-fields">
         <label>
           Nueva contraseña temporal
-          <input
-            type="password"
-            minLength={12}
-            autoComplete="new-password"
-            value={temporaryPassword}
-            onChange={(event) => setTemporaryPassword(event.target.value)}
-          />
+          <PasswordField id="reset-user-temporary-password" label="Nueva contraseña temporal" className="create-user-field" autoComplete="new-password"
+            value={temporaryPassword} onChange={setTemporaryPassword} minLength={12} maxLength={128} />
         </label>
         <button
           type="button"
@@ -271,21 +264,15 @@ export function UserManagementPage() {
           <label className="users-search">
             <span className="users-sr-only">Buscar por nombre, usuario o número</span>
             <img src={searchIcon} alt="" />
-            <input type="search" placeholder="Buscar empleado..." disabled={!employeeDataReady} value={search} onChange={(event) => setSearch(event.target.value)} />
+            <input type="search" placeholder="Buscar empleado..." disabled={!employeeDataReady} value={search} maxLength={SEARCH_CAPTURE_MAX_LENGTH} autoComplete="off" spellCheck={false} aria-label="Buscar por nombre, usuario o número" onChange={(event) => setSearch(event.target.value)} />
           </label>
           <label className="users-select">
             <span className="users-sr-only">Filtrar por rol</span>
-            <select value={role} onChange={(event) => setRole(event.target.value)}>
-              <option value="">Todos los roles</option>
-              {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+            <CustomSelect value={role} onChange={setRole} options={[{ value: '', label: 'Todos los roles' }, ...Object.entries(roleLabels).map(([value, label]) => ({ value, label }))]} />
           </label>
           <label className="users-select">
             <span className="users-sr-only">Filtrar por estado operativo</span>
-            <select disabled={!attendanceReady} value={status} onChange={(event) => setStatus(event.target.value)}>
-              <option value="">Todos los estados</option>
-              {Object.entries(operationalStatePresentation).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
-            </select>
+            <CustomSelect disabled={!attendanceReady} value={status} onChange={setStatus} options={[{ value: '', label: 'Todos los estados' }, ...Object.entries(operationalStatePresentation).map(([value, { label }]) => ({ value, label }))]} />
           </label>
           <button className="users-register" type="button" ref={registration} onClick={() => setCreating(true)}>
             <img src={addIcon} alt="" />Registrar usuario

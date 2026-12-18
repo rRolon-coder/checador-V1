@@ -5,6 +5,7 @@ import { useDeactivateZone, useSaveZone, useZoneDetails, zoneError } from './use
 import '../admin/CreateUserModal.css';
 import '../admin/EditUserModal.css';
 import { ConfirmationModal } from '../feedback/ConfirmationModal';
+import { sanitizeDecimalCapture } from '../forms/inputRestrictions';
 
 function formatUtc(value: string) { return `${new Date(value).toLocaleString('es-MX', { timeZone: 'UTC' })} UTC`; }
 function versionState(version: ZoneVersion, current: ZoneVersion | undefined) {
@@ -43,7 +44,7 @@ export function ZoneModal({ id, initial, onClose, onSaved }: { id: string | null
         <legend className="create-user-sr-only">Datos de la zona</legend>
         <label className="create-user-field">Nombre de la nueva zona<input autoFocus required maxLength={120} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
         <label className="create-user-field">Descripción<textarea aria-label="Descripción (opcional)" maxLength={500} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
-        <div className="zone-coordinates"><label className="create-user-field">Latitud<input required inputMode="decimal" value={draft.latitude} onChange={event => setDraft({ ...draft, latitude: event.target.value })} /></label><label className="create-user-field">Longitud<input required inputMode="decimal" value={draft.longitude} onChange={event => setDraft({ ...draft, longitude: event.target.value })} /></label><label className="create-user-field">Radio permitido en metros<input required inputMode="decimal" value={draft.radiusMeters} onChange={event => setDraft({ ...draft, radiusMeters: event.target.value })} /></label></div>
+        <div className="zone-coordinates"><label className="create-user-field">Latitud<input required inputMode="decimal" min="-90" max="90" step="any" value={draft.latitude} onChange={event => setDraft({ ...draft, latitude: sanitizeDecimalCapture(event.target.value) })} /></label><label className="create-user-field">Longitud<input required inputMode="decimal" min="-180" max="180" step="any" value={draft.longitude} onChange={event => setDraft({ ...draft, longitude: sanitizeDecimalCapture(event.target.value) })} /></label><label className="create-user-field">Radio permitido en metros<input required inputMode="decimal" min="0" step="any" value={draft.radiusMeters} onChange={event => setDraft({ ...draft, radiusMeters: sanitizeDecimalCapture(event.target.value) })} /></label></div>
         {id ? <label className="edit-user-switch"><input role="switch" type="checkbox" checked={draft.enabled} onChange={event => setDraft({ ...draft, enabled: event.target.checked })} /><span className="edit-user-switch-track" aria-hidden="true" /><span>Zona habilitada</span></label> : null}
       </fieldset>
       <p className="create-user-field-hint">Las coordenadas y el radio se aplican a una zona circular. Guardar una edición crea una nueva versión y conserva el historial.</p>

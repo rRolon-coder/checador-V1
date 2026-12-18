@@ -8,6 +8,7 @@ import { ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import logo from '../assets/LogoPrincipal.svg';
 import passwordEye from '../assets/icons/password-eye.svg';
+import { sanitizeUsernameCapture } from '../components/forms/inputRestrictions';
 import './LoginPage.css';
 
 export function LoginPage() {
@@ -51,7 +52,9 @@ export function LoginPage() {
               spellCheck={false}
               placeholder="Ingresa usuario..."
               value={username}
-              onChange={(event) => setUsername(event.target.value)}
+              onChange={(event) => setUsername(sanitizeUsernameCapture(event.target.value))}
+              minLength={3}
+              maxLength={64}
               required
             />
           </label>
@@ -65,6 +68,7 @@ export function LoginPage() {
                 placeholder="Ingresa contraseña..."
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
+                maxLength={128}
                 required
               />
             </label>

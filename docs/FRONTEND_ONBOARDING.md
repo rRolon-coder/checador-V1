@@ -1740,3 +1740,44 @@ asistencia ni introducen registros offline.
 ## Fase 12 · Web Push
 
 [Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.
+
+### Validación transversal de formularios
+
+Los formularios reutilizan la validación de `@checador/contracts` antes de cada
+mutación; el backend continúa siendo la autoridad definitiva. Los límites
+aplicados en la interfaz que están respaldados por los contratos actuales son:
+
+- Contraseñas: entre 12 y 128 caracteres; no se eliminan espacios ni caracteres
+  especiales.
+- Usuario: entre 3 y 64 caracteres, en minúsculas, con `a-z`, dígitos, punto,
+  guion bajo y guion.
+- NSS: string opcional de exactamente 11 dígitos cuando se proporciona.
+- Nombre de cuenta: 1 a 120; nombre laboral: 1 a 160; número de empleado: 1 a
+  40; no se filtran acentos, ñ, diéresis, apóstrofes ni guiones porque el
+  contrato no restringe el alfabeto.
+- Zonas: nombre hasta 120, descripción hasta 500, latitud entre -90 y 90,
+  longitud entre -180 y 180 y radio mayor que cero.
+- Motivos: 500 caracteres para cambios de estado/salidas temporales y 1000 para
+  intervenciones administrativas.
+
+El teléfono no se limita a 10 dígitos: los contratos actuales soportan captura
+internacional (`phone` de 8 a 32 caracteres y teléfono efectivo E.164 de 8 a
+15 dígitos más `+`). La interfaz elimina caracteres no compatibles, conserva
+signos/separadores internacionales y vuelve a validar la forma E.164 antes de
+enviar; no trunca teléfonos existentes silenciosamente.
+
+`PasswordField` centraliza los tres campos de cambio de contraseña, creación y
+restablecimiento de contraseña. Usa `type=password` por defecto, un ojo
+accesible independiente por campo y `autocomplete` nativo. `SensitiveNssField`
+mantiene el NSS como string, lo oculta por defecto, filtra pegado/captura a 11
+dígitos y permite revelarlo explícitamente. No se implementó el destello del
+último carácter: mantener un control nativo evita romper selección, cursor,
+gestores de contraseñas y accesibilidad; el último carácter permanece oculto
+hasta que el usuario pulsa el ojo.
+
+Las restricciones de captura se aplican en `onChange`, por lo que cubren
+teclado móvil, autocompletado y pegado, sin bloquear navegación o selección.
+Contraseñas y NSS no se guardan en almacenamiento web ni se escriben en logs.
+El buscador local de Administración de usuarios tiene un límite de interfaz de
+100 caracteres, consistente con los límites de búsqueda de trabajadores y
+zonas; conserva acentos y puntuación para no alterar la búsqueda legítima.

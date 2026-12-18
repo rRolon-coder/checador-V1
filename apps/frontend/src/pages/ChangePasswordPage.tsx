@@ -10,6 +10,7 @@ import logo from '../assets/LogoPrincipal.svg';
 import './LoginPage.css';
 import './ChangePasswordPage.css';
 import './UserManagementPage.css';
+import { PasswordField } from '../components/forms/PasswordField';
 
 export function ChangePasswordPage() {
   const auth = useAuth();
@@ -63,38 +64,9 @@ export function ChangePasswordPage() {
         </> : null}
         <h1 id="change-password-title">Cambiar contraseña</h1>
         <p className="change-password-help">La contraseña debe contener entre 12 y 128 caracteres.</p>
-        <label className={employeeView ? 'employee-password-field' : 'login-field'}>
-          Contraseña actual
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
-            required
-          />
-        </label>
-        <label className={employeeView ? 'employee-password-field' : 'login-field'}>
-          Nueva contraseña
-          <input
-            type="password"
-            autoComplete="new-password"
-            minLength={12}
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            required
-          />
-        </label>
-        <label className={employeeView ? 'employee-password-field' : 'login-field'}>
-          Confirmar nueva contraseña
-          <input
-            type="password"
-            autoComplete="new-password"
-            minLength={12}
-            value={confirmation}
-            onChange={(event) => setConfirmation(event.target.value)}
-            required
-          />
-        </label>
+        <PasswordField id="change-current-password" label="Contraseña actual" className={employeeView ? 'employee-password-field' : 'login-field'} value={currentPassword} onChange={setCurrentPassword} autoComplete="current-password" maxLength={128} required />
+        <PasswordField id="change-new-password" label="Nueva contraseña" className={employeeView ? 'employee-password-field' : 'login-field'} value={newPassword} onChange={setNewPassword} autoComplete="new-password" minLength={12} maxLength={128} required />
+        <PasswordField id="change-password-confirmation" label="Confirmar nueva contraseña" className={employeeView ? 'employee-password-field' : 'login-field'} value={confirmation} onChange={setConfirmation} autoComplete="new-password" minLength={12} maxLength={128} required />
         {localError === null && serverError === null ? null : (
           <p className="login-error" role="alert">{localError ?? serverError}</p>
         )}

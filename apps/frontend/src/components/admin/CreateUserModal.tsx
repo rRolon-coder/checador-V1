@@ -8,6 +8,9 @@ import { getEmployee, setEmployeePhone } from '../../api/employeeManagement';
 import { useAuth } from '../../auth/AuthContext';
 import { SensitiveNssField } from './SensitiveNssField';
 import './CreateUserModal.css';
+import { PasswordField } from '../forms/PasswordField';
+import { sanitizePhoneCapture, sanitizeUsernameCapture } from '../forms/inputRestrictions';
+import { CustomSelect } from '../forms/CustomSelect';
 
 function employeeWriteError(error: unknown) {
   return error instanceof ApiClientError && error.response.code === 'EMPLOYEE_NSS_CONFLICT'
@@ -134,7 +137,7 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
           <div className="create-user-field">
             <label htmlFor="create-user-username">Nombre de usuario</label>
             <input id="create-user-username" disabled={!!createdUser} autoFocus={!existingUser} autoComplete="off" placeholder="Ej. worker01" value={username}
-              onChange={(event) => setUsername(event.target.value)} minLength={3} maxLength={64}
+              onChange={(event) => setUsername(sanitizeUsernameCapture(event.target.value))} minLength={3} maxLength={64}
               aria-describedby="create-user-username-hint" required />
             <p id="create-user-username-hint" className="create-user-field-hint">
               Identificador único para iniciar sesión. No podrá modificarse posteriormente.
@@ -151,19 +154,13 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
           </div>
           {!createdUser ? <label>
             <span className="create-user-sr-only">Contraseña temporal</span>
-            <input type="password" autoComplete="new-password" placeholder="Ingresa contraseña de usuario"
-              value={temporaryPassword} onChange={(event) => setTemporaryPassword(event.target.value)}
-              minLength={12} maxLength={128} aria-describedby="create-user-password-hint" required />
+            <PasswordField id="create-user-temporary-password" label="Contraseña temporal" className="create-user-field" autoComplete="new-password"
+              value={temporaryPassword} onChange={setTemporaryPassword} minLength={12} maxLength={128}
+              describedBy="create-user-password-hint" required />
           </label> : null}
           <label className="create-user-roles">
             <span className="create-user-sr-only">Selecciona un rol</span>
-            <select disabled={!!createdUser} value={roles.join(',')} onChange={(event) => setRoles(event.target.value ? event.target.value.split(',') as Role[] : [])} required>
-              <option value="" disabled>Selecciona un rol</option>
-              <option value="ADMIN">Administrador</option>
-              <option value="AUDITOR">Auditor</option>
-              <option value="EMPLOYEE">Trabajador</option>
-              <option value="ADMIN,EMPLOYEE">Administrador y Trabajador</option>
-            </select>
+            <CustomSelect disabled={!!createdUser} value={roles.join(',')} onChange={(value) => setRoles(value ? value.split(',') as Role[] : [])} required options={[{ value: '', label: 'Selecciona un rol', disabled: true }, { value: 'ADMIN', label: 'Administrador' }, { value: 'AUDITOR', label: 'Auditor' }, { value: 'EMPLOYEE', label: 'Trabajador' }, { value: 'ADMIN,EMPLOYEE', label: 'Administrador y Trabajador' }]} />
           </label>
           {needsEmployee ? <><div className="create-user-field">
             <label htmlFor="create-user-employee-number">Número de empleado</label>
@@ -182,7 +179,7 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
           <div className="create-user-field">
             <label htmlFor="create-user-phone">Teléfono de contacto (opcional)</label>
             <input id="create-user-phone" name="employeePhone" type="tel" autoComplete="tel" value={phone}
-              onChange={event => setPhone(event.target.value)} maxLength={32} placeholder="+52" aria-describedby="create-user-phone-hint create-user-phone-optional" />
+              onChange={event => setPhone(sanitizePhoneCapture(event.target.value))} maxLength={32} inputMode="tel" pattern="[+0-9()\s-]*" placeholder="+52" aria-describedby="create-user-phone-hint create-user-phone-optional" />
             <p id="create-user-phone-hint" className="create-user-field-hint">Dato de contacto opcional del trabajador.</p>
             <p id="create-user-phone-optional" className="create-user-field-hint">Puedes cambiar el código de país. Si lo dejas vacío o sólo con +52, podrás vincularlo después en Editar usuario → Información laboral.</p>
           </div></> : null}

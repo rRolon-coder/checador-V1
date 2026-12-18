@@ -7,6 +7,8 @@ import { createEmployee, listEmployees } from '../../api/employees';
 import { getEmployee, updateEmployee, linkEmployee, setEmployeePhone, listSchedules, listZones, getScheduleAssignments, getEmployeeStatusHistory, getEmployeePhoneHistory, getEmployeeConfigurationSnapshot, getEmployeeZoneHistory, setEmployeeSchedule, setEmployeeZone } from '../../api/employeeManagement';
 import { useAuth } from '../../auth/AuthContext';
 import { SensitiveNssField } from './SensitiveNssField';
+import { sanitizePhoneCapture } from '../forms/inputRestrictions';
+import { CustomSelect } from '../forms/CustomSelect';
 
 const laborStatusLabels = { ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' } as const;
 
@@ -77,7 +79,7 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
     </form>
   );
   const input = (label: string, value: string, set: (value: string) => void, maxLength: number, placeholder?: string) => (
-    <label className="create-user-field">{label}<input value={value} onChange={event => set(event.target.value)} maxLength={maxLength} placeholder={placeholder} required /></label>
+    <label className="create-user-field">{label}<input value={value} onChange={event => set(label.startsWith('Nuevo teléfono') ? sanitizePhoneCapture(event.target.value) : event.target.value)} maxLength={maxLength} placeholder={placeholder} required inputMode={label.startsWith('Nuevo teléfono') ? 'tel' : undefined} pattern={label.startsWith('Nuevo teléfono') ? '[+0-9()\\s-]*' : undefined} /></label>
   );
   if (employees.isPending || (linked && detail.isPending)) return <p role="status">Cargando información laboral…</p>;
   if (employees.isError || (linked && detail.isError)) return <div role="alert"><p>No se pudo consultar el perfil laboral.</p><button type="button" onClick={() => { void employees.refetch(); if (linked) void detail.refetch(); }}>Reintentar</button></div>;
@@ -107,10 +109,7 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
         await createEmployee(input, csrf); setNumber(null); setName(null); setHireDate(undefined); setSocialSecurityNumber(undefined); return 'Perfil laboral creado y vinculado. Puedes configurar las demás secciones.';
       }, 'Crear perfil')}
       {form('Vincular perfil existente', <label className="create-user-roles">Perfil sin cuenta
-        <select required value={selected} onChange={event => setSelected(event.target.value)}>
-          <option value="">Selecciona un perfil</option>
-          {employees.data?.filter(item => item.userId === null).map(item => <option key={item.id} value={item.id}>{item.employeeNumber} · {item.fullName}</option>)}
-        </select>
+        <CustomSelect required value={selected} onChange={setSelected} options={[{ value: '', label: 'Selecciona un perfil' }, ...(employees.data?.filter(item => item.userId === null).map(item => ({ value: item.id, label: `${item.employeeNumber} · ${item.fullName}` })) ?? [])]} />
         {!employees.data?.some(item => item.userId === null) ? <p>No hay perfiles sin cuenta disponibles.</p> : null}
       </label>, async () => {
         const all = await listEmployees();
@@ -147,14 +146,14 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
       </>, async () => { const value = bindEmployeePhoneRequestSchema.parse({ phone }); await setEmployeePhone(employee.id, value.phone, csrf); setPhone(''); return 'Teléfono guardado.'; }, 'Guardar teléfono')}
       <section className="employee-info-section"><h3>Horario laboral</h3><p>Vigente: {employee.currentSchedule?.name ?? 'Sin horario asignado'}</p>
         {schedules.isPending ? <p>Cargando horarios…</p> : schedules.isError ? <p role="alert">No se pudieron consultar horarios. <button type="button" onClick={() => void schedules.refetch()}>Reintentar</button></p> : form('Asignación', <>
-          <label className="create-user-roles">Horario<select required value={schedule} onChange={event => setSchedule(event.target.value)}><option value="">Selecciona una opción</option><option value="remove">Sin horario (retirar asignación)</option>{schedules.data?.filter(s => s.currentVersion?.enabled).map(s => <option key={s.id} value={s.id}>{s.currentVersion?.name}</option>)}</select></label>
+          <label className="create-user-roles">Horario<CustomSelect required value={schedule} onChange={setSchedule} options={[{ value: '', label: 'Selecciona una opción' }, { value: 'remove', label: 'Sin horario (retirar asignación)' }, ...(schedules.data?.filter(s => s.currentVersion?.enabled).map(s => ({ value: s.id, label: s.currentVersion?.name ?? 'Horario' })) ?? [])]} /></label>
           {!schedules.data?.some(s => s.currentVersion?.enabled) ? <p>No hay horarios habilitados. Su creación se realiza fuera de este modal.</p> : null}
           <p className="create-user-field-hint">El servidor determina la vigencia. Una modificación puede aplicar desde el día siguiente.</p>
         </>, async () => { const latest = (await getScheduleAssignments(employee.id)).items[0]; if (latest && latest.scheduleId === (schedule === 'remove' ? null : schedule)) return `La asignación ya está registrada desde ${latest.effectiveFromDate}.`; const result = await setEmployeeSchedule(employee.id, schedule === 'remove' ? '' : schedule, csrf); return `Asignación guardada. Vigente desde ${result.effectiveFromDate}.`; }, 'Guardar asignación')}
       </section>
       <section className="employee-info-section"><h3>Zonas autorizadas</h3>
         {employee.authorizedZones.length ? <ul>{employee.authorizedZones.map(z => <li key={z.zoneId}>{z.name} <button type="button" disabled={mutation.isPending} onClick={() => run(async () => { await setEmployeeZone(employee.id, z.zoneId, false, csrf); return 'Autorización de zona retirada.'; })}>Retirar</button></li>)}</ul> : <p>Sin zonas autorizadas.</p>}
-        {zones.isPending ? <p>Cargando zonas…</p> : zones.isError ? <p role="alert">No se pudieron consultar zonas. <button type="button" onClick={() => void zones.refetch()}>Reintentar</button></p> : form('Autorizar zona', <label className="create-user-roles">Zona<select value={zone} required onChange={event => setZone(event.target.value)}><option value="">Selecciona una zona</option>{zones.data?.filter(z => z.currentVersion?.enabled && !employee.authorizedZones.some(a => a.zoneId === z.id)).map(z => <option key={z.id} value={z.id}>{z.currentVersion?.name}</option>)}</select>{!zones.data?.some(z => z.currentVersion?.enabled) ? <p>No hay zonas habilitadas. Su creación se realiza fuera de este modal.</p> : null}</label>, async () => { await setEmployeeZone(employee.id, zone, true, csrf); setZone(''); return 'Zona autorizada.'; }, 'Autorizar zona')}
+        {zones.isPending ? <p>Cargando zonas…</p> : zones.isError ? <p role="alert">No se pudieron consultar zonas. <button type="button" onClick={() => void zones.refetch()}>Reintentar</button></p> : form('Autorizar zona', <label className="create-user-roles">Zona<CustomSelect value={zone} required onChange={setZone} options={[{ value: '', label: 'Selecciona una zona' }, ...(zones.data?.filter(z => z.currentVersion?.enabled && !employee.authorizedZones.some(a => a.zoneId === z.id)).map(z => ({ value: z.id, label: z.currentVersion?.name ?? 'Zona' })) ?? [])]} />{!zones.data?.some(z => z.currentVersion?.enabled) ? <p>No hay zonas habilitadas. Su creación se realiza fuera de este modal.</p> : null}</label>, async () => { await setEmployeeZone(employee.id, zone, true, csrf); setZone(''); return 'Zona autorizada.'; }, 'Autorizar zona')}
       </section>
       <section className="employee-info-section employee-history-section">
         <h3>Historial laboral</h3>

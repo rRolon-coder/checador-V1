@@ -7,6 +7,7 @@ import { revokeSessions, updateUser } from '../../api/users';
 import { useAuth } from '../../auth/AuthContext';
 import accessIcon from '../../assets/icons/Accions/fluent_person-delete-20-filled-blue.svg';
 import './EmployeeStatusModal.css';
+import { CustomSelect } from '../forms/CustomSelect';
 
 type Action = '' | 'SUSPENDED' | 'INACTIVE' | 'ACTIVE' | 'access' | 'sessions';
 const statusLabels = { ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' };
@@ -82,18 +83,9 @@ export function EmployeeStatusModal({ user, onClose, onCompleteEmployee }: { use
         <legend className="users-sr-only">Operación sobre el trabajador o la cuenta</legend>
         <label className="employee-status-select">
           <span className="users-sr-only">Selecciona una opción para el usuario</span>
-          <select autoFocus required value={action} onChange={(event) => {
-            setAction(event.target.value as Action); setReason(''); setEndDate(''); setValidationError(null); mutation.reset();
-          }}>
-            <option value="" disabled hidden>Selecciona una opción para el usuario</option>
-            {employee && !employeeQuery.isError ? <>
-              <option value="SUSPENDED">Baja temporal</option>
-              <option value="INACTIVE">Baja definitiva</option>
-              {employee.status !== 'ACTIVE' ? <option value="ACTIVE">Reactivar trabajador</option> : null}
-            </> : null}
-            <option value="access">{user.enabled ? 'Deshabilitar cuenta' : 'Habilitar cuenta'}</option>
-            <option value="sessions">Revocar sesiones</option>
-          </select>
+          <CustomSelect autoFocus required value={action} onChange={(value) => {
+            setAction(value as Action); setReason(''); setEndDate(''); setValidationError(null); mutation.reset();
+          }} options={[{ value: '', label: 'Selecciona una opción para el usuario', disabled: true }, ...(employee && !employeeQuery.isError ? [{ value: 'SUSPENDED', label: 'Baja temporal' }, { value: 'INACTIVE', label: 'Baja definitiva' }, ...(employee.status !== 'ACTIVE' ? [{ value: 'ACTIVE', label: 'Reactivar trabajador' }] : [])] : []), { value: 'access', label: user.enabled ? 'Deshabilitar cuenta' : 'Habilitar cuenta' }, { value: 'sessions', label: 'Revocar sesiones' }]} />
         </label>
         {laborAction ? <>
           <label htmlFor="employee-status-reason">Motivo {action === 'SUSPENDED' ? '(obligatorio)' : '(opcional)'}</label>

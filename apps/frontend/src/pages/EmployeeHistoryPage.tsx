@@ -10,6 +10,7 @@ import { MealSummary } from '../components/attendance/MealSummary';
 import refreshIcon from '../assets/icons/refresh.svg';
 import calendarIcon from '../assets/icons/calendar-days.svg';
 import './EmployeeHistoryPage.css';
+import { CustomSelect } from '../components/forms/CustomSelect';
 
 export function EmployeeHistoryPage() {
   const { session } = useAuth();
@@ -37,9 +38,7 @@ export function EmployeeHistoryPage() {
       </button>
     </div>
     <div className="employee-filters" role="group" aria-label="Filtros del historial">
-      <div className="employee-history-type"><select aria-label="Tipo de movimiento" disabled defaultValue="" aria-describedby="employee-history-type-note"><option value="">Tipo de movimiento</option>
-        {Object.entries(movementPresentation).map(([value, visual]) => <option key={value} value={value}>{visual.label}</option>)}
-      </select><small id="employee-history-type-note">Próximamente disponible</small></div>
+      <div className="employee-history-type"><CustomSelect aria-label="Tipo de movimiento" disabled value="" describedBy="employee-history-type-note" options={[{ value: '', label: 'Tipo de movimiento' }, ...Object.entries(movementPresentation).map(([value, visual]) => ({ value, label: visual.label }))]} /><small id="employee-history-type-note">Próximamente disponible</small></div>
       <div className="employee-dates">
         {[
           { label: 'Fecha inicial', value: startDate, change: setStartDate, min: undefined, max: endDate || undefined },

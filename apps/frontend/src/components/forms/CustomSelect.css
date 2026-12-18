@@ -1,0 +1,25 @@
+.custom-select { position: relative; min-width: 0; width: 100%; font-family: "Poppins", sans-serif; }
+.custom-select-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 38px;
+  padding: 10px 30px 10px 10px; border: 0; border-radius: 4px; background: #fff url('../../assets/icons/chevron-down.svg') no-repeat right 10px center / 10px; color: #4A90E2; font: inherit; text-align: left;
+}
+.custom-select-trigger:hover { background: #fff; }
+.custom-select-trigger:focus-visible { outline: 2px solid var(--admin-blue, #4797e3); outline-offset: 2px; }
+.custom-select-trigger:disabled { cursor: not-allowed; opacity: .65; }
+.custom-select-placeholder { color: #4A90E2; }
+.custom-select-chevron { display: none; }
+.custom-select-menu {
+  position: fixed; z-index: 20; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none;
+  border-radius: 4px; background: #fff; box-shadow: 0 4px 12px #17233126; color: #26364a; font: 400 12px/18px "Poppins", sans-serif;
+}
+.custom-select-menu li { padding: 9px 10px; cursor: pointer; }
+.custom-select-menu li:hover, .custom-select-menu li.is-highlighted, .custom-select-menu li.is-selected { background: #F1F8FF; color: #26364a; }
+.custom-select-menu li.is-disabled { cursor: not-allowed; opacity: .55; }
+.custom-select-required { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+
+.users-select .custom-select-trigger { min-height: 30px; padding-block: 5px; }
+.create-user-roles .custom-select-trigger,
+.employee-status-select .custom-select-trigger { min-height: 42px; box-shadow: 2px 2px 6px #00000017; color: #4A90E2; font-weight: 500; }
+.attendance-history-filters .custom-select-trigger { min-height: 35px; color: #4a90e2; font-weight: 500; }
+.employee-filters .custom-select-trigger { min-height: 44px; color: #4A90E2; font-weight: 500; }
+.reports-filters .custom-select-trigger { min-height: 42px; border: 1px solid #b9c7d5; border-radius: 8px; }
