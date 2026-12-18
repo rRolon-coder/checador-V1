@@ -25,7 +25,9 @@
 .employee-unknown-mark { display: grid; place-items: center; width: 149px; height: 149px; font-size: 64px; font-weight: 400; }
 .employee-unknown p { font-size: 18px; font-weight: 500; }
 .employee-working p { color: #5fc2b7; }
+.employee-meal p { color: #df9f64; }
 .employee-working .employee-late-note { margin: 0; color: #cf5d5d; font-size: 12px; font-weight: 500; }
+.employee-zone-error { margin: 12px auto 0; max-width: 34ch; color: #cf5d5d; font-size: 12px; line-height: 1.4; }
 .employee-state-icon { width: 149px; height: 149px; object-fit: contain; }
 .employee-location-icon { width: 130px; height: 130px; }
 .employee-page .employee-refresh { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 38px; border: 1px solid #4797e3; background: white; color: #4797e3; border-radius: 15px; font: 400 10px/1.4 var(--on-time-font); letter-spacing: -.1px; padding: 8px 18px; }
@@ -124,3 +126,12 @@
 .employee-day-movements li p { margin-top: 8px; }
 .employee-movement-origin { color: var(--admin-muted); font-size: 11px; }
 .employee-day .employee-timezone-note { font-size: 11px; padding-block: 12px; }
+.employee-meal-reminder-backdrop { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; padding: 20px; background: #a3a3a3aa; }
+.employee-meal-reminder-modal { box-sizing: border-box; width: min(353px, 100%); display: flex; flex-direction: column; gap: 29px; padding: 19px 18px; background: #fff; color: #30579f; font-family: var(--on-time-font); }
+.employee-meal-reminder-content { display: flex; align-items: center; gap: 12px; }
+.employee-meal-reminder-content img { flex: 0 0 auto; width: 20px; height: 17px; object-fit: contain; }
+.employee-meal-reminder-content h2 { flex: 1; min-width: 0; margin: 0; color: #30579f; font: 500 14px/1.35 var(--on-time-font); }
+.employee-meal-reminder-modal > button { width: 100%; min-height: 36px; padding: 10px; border: 0; border-radius: 4px; background: #4797e3; color: #fff; font: 500 12px/16px var(--on-time-font); cursor: pointer; }
+.employee-meal-reminder-modal > button:hover:not(:disabled), .employee-meal-reminder-modal > button:active:not(:disabled) { background: #3d85c7; }
+.employee-meal-reminder-modal > button:focus-visible { outline: 2px solid var(--admin-heading); outline-offset: 3px; }
+@media (min-width: 768px) { .employee-meal-reminder-backdrop { padding: 32px; } }

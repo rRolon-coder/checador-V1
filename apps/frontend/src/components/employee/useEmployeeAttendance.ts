@@ -5,6 +5,12 @@ import { ApiClientError } from '../../api/client';
 import { createWebMovementAttempt, getPersonalAttendanceState, registerOwnMovement, type WebMovementAttempt } from '../../api/employeeAttendance';
 import { EmployeeGeolocationError, getCurrentEmployeeLocation } from '../../api/employeeGeolocation';
 
+const zoneErrorCodes = new Set(['OUTSIDE_AUTHORIZED_ZONE', 'ATTENDANCE_ZONE_MISMATCH']);
+
+export function isEmployeeZoneError(error: unknown): boolean {
+  return error instanceof ApiClientError && zoneErrorCodes.has(error.response.code);
+}
+
 export function employeeAttendanceError(error: unknown) {
   if (error instanceof EmployeeGeolocationError) return error.message;
   if (error instanceof ApiClientError) {

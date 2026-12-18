@@ -5,7 +5,7 @@ import { cleanup } from '@testing-library/react';
 import { employeeExamples, employeeDetailSchema, publicUserSchema } from '@checador/contracts';
 import { EmployeeInformation } from './EmployeeInformation';
 import { createEmployee, listEmployees } from '../../api/employees';
-import { getEmployee, getScheduleAssignments, linkEmployee, listSchedules, listZones, updateEmployee } from '../../api/employeeManagement';
+import { getEmployee, getScheduleAssignments, linkEmployee, listSchedules, listZones, setEmployeeSchedule, updateEmployee } from '../../api/employeeManagement';
 
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ session: { csrfToken: 'test-csrf' } }) }));
 vi.mock('../../api/employees', () => ({ createEmployee: vi.fn(), listEmployees: vi.fn() }));
@@ -74,4 +74,23 @@ it('edita fullName independientemente de displayName y conserva el perfil ante e
   await waitFor(() => expect(updateEmployee).toHaveBeenCalledWith(employee.id, { employeeNumber: employee.employeeNumber, fullName: 'Nombre laboral nuevo', hireDate: '2024-03-01', socialSecurityNumber: '12345678901' }, 'test-csrf'));
   expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo confirmar');
   expect(screen.getByLabelText('Nombre completo')).toHaveValue('Nombre laboral nuevo');
+});
+
+it('guarda la asignación usando el UUID del trabajador y conserva el cambio programado', async () => {
+  const scheduleId = '00000000-0000-4000-8000-000000000201';
+  const assignmentId = '00000000-0000-4000-8000-000000000202';
+  let persisted = false;
+  vi.mocked(listEmployees).mockResolvedValue([employee]);
+  vi.mocked(listSchedules).mockResolvedValue([{ id: scheduleId, createdAt: '2030-01-01T00:00:00.000Z', currentVersion: { id: '00000000-0000-4000-8000-000000000203', scheduleId, version: 1, name: 'Horario nuevo', enabled: true, effectiveFromDate: '2030-01-01', recordedAt: '2030-01-01T00:00:00.000Z', actorId: null, contentHash: 'a'.repeat(64), days: [{ weekday: 1, isWorkday: true, startTime: '09:00', endTime: '18:00', mealStartTime: '13:00', mealEndTime: '14:00' }] } }] as never);
+  const assignment = { id: assignmentId, employeeId: employee.id, scheduleId, action: 'ASSIGN' as const, effectiveFromDate: '2030-01-02', recordedAt: '2030-01-01T00:00:00.000Z', actorId: user.id, contentHash: 'b'.repeat(64) };
+  vi.mocked(getScheduleAssignments).mockImplementation(() => Promise.resolve({ items: persisted ? [assignment] : [] }));
+  vi.mocked(setEmployeeSchedule).mockImplementation(async () => { persisted = true; return assignment; });
+  mount();
+  const select = await screen.findByRole('combobox', { name: /Horario laboral/ });
+  fireEvent.click(select);
+  fireEvent.click(await screen.findByRole('option', { name: 'Horario nuevo' }));
+  expect(screen.getByText('13:00 – 14:00')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar horario' }));
+  await waitFor(() => expect(setEmployeeSchedule).toHaveBeenCalledWith(employee.id, scheduleId, 'test-csrf'));
+  expect(await screen.findByText(/Programada desde 2030-01-02/)).toBeInTheDocument();
 });

@@ -40,6 +40,7 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const employees = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees, staleTime: 0, refetchOnWindowFocus: false });
   const linked = employees.data?.find(employee => employee.userId === user.id);
   const detail = useQuery({ queryKey: ['employees', 'detail', linked?.id], queryFn: () => getEmployee(linked!.id), enabled: Boolean(linked), refetchOnWindowFocus: false });
+  const scheduleAssignments = useQuery({ queryKey: ['employees', 'schedule-history', linked?.id], queryFn: () => getScheduleAssignments(linked!.id), enabled: Boolean(linked), staleTime: 0, refetchOnWindowFocus: false });
   const schedules = useQuery({ queryKey: ['employee-management', 'schedules'], queryFn: listSchedules, enabled: Boolean(linked) });
   const zones = useQuery({ queryKey: ['employee-management', 'zones'], queryFn: listZones, enabled: Boolean(linked) });
   const refresh = async () => {
@@ -48,6 +49,8 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
       client.invalidateQueries({ queryKey: ['users'] }),
       client.invalidateQueries({ queryKey: ['employee-attendance'] }),
       client.invalidateQueries({ queryKey: ['admin-attendance'] }),
+      client.invalidateQueries({ queryKey: ['employee-management', 'schedules'] }),
+      client.invalidateQueries({ queryKey: ['employees', 'schedule-history'] }),
     ]);
   };
   const mutation = useMutation({
@@ -62,8 +65,17 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   };
   const csrf = session!.csrfToken;
   const employee = detail.data;
-  const assignedSchedule = schedules.data?.find(item => item.id === employee?.currentSchedule?.scheduleId)?.currentVersion;
-  const mealRanges = [...new Set((assignedSchedule?.days ?? []).filter(day => day.isWorkday && day.mealStartTime && day.mealEndTime).map(day => `${day.mealStartTime} – ${day.mealEndTime}`))];
+  const latestScheduleAssignment = scheduleAssignments.data?.items[0];
+  const programmedSchedule = employee && latestScheduleAssignment && latestScheduleAssignment.scheduleId !== employee.currentSchedule?.scheduleId
+    ? latestScheduleAssignment : null;
+  const persistedScheduleValue = programmedSchedule
+    ? programmedSchedule.scheduleId ?? 'remove'
+    : employee?.currentSchedule?.scheduleId ?? '';
+  const selectedScheduleId = schedule || persistedScheduleValue;
+  const selectedSchedule = selectedScheduleId && selectedScheduleId !== 'remove'
+    ? schedules.data?.find(item => item.id === selectedScheduleId)?.currentVersion
+    : undefined;
+  const mealRanges = [...new Set((selectedSchedule?.days ?? []).filter(day => day.isWorkday && day.mealStartTime && day.mealEndTime).map(day => `${day.mealStartTime} – ${day.mealEndTime}`))];
   const mealSchedule = mealRanges.length === 1 ? mealRanges[0] : mealRanges.length > 1 ? 'Varía según el día' : 'Sin horario de comida';
   const form = (title: string, children: ReactNode, save: () => Promise<string>, label: string) => (
     <form className="employee-info-section" onSubmit={event => { event.preventDefault(); run(save); }}>
@@ -149,11 +161,12 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
       <div className="employee-info-edit-grid">
       <section className="employee-info-edit-card">
         {schedules.isPending ? <p>Cargando horarios…</p> : schedules.isError ? <p role="alert">No se pudieron consultar horarios. <button type="button" onClick={() => void schedules.refetch()}>Reintentar</button></p> : form('Horario laboral', <>
-          <label className="create-user-roles"><span className="employee-info-visually-hidden">Horario laboral</span><CustomSelect required value={schedule || employee.currentSchedule?.scheduleId || ''} onChange={setSchedule} options={[{ value: '', label: 'Selecciona una opción' }, { value: 'remove', label: 'Sin horario (retirar asignación)' }, ...(schedules.data?.filter(s => s.currentVersion?.enabled).map(s => ({ value: s.id, label: s.currentVersion?.name ?? 'Horario' })) ?? [])]} /></label>
+          <label className="create-user-roles"><span className="employee-info-visually-hidden">Horario laboral</span><CustomSelect required value={schedule || persistedScheduleValue} onChange={setSchedule} options={[{ value: '', label: 'Selecciona una opción' }, { value: 'remove', label: 'Sin horario (retirar asignación)' }, ...(schedules.data?.filter(s => s.currentVersion?.enabled).map(s => ({ value: s.id, label: s.currentVersion?.name ?? 'Horario' })) ?? [])]} /></label>
+          {programmedSchedule ? <p className="create-user-field-hint">Cambio programado desde {programmedSchedule.effectiveFromDate}: {programmedSchedule.scheduleId ? schedules.data?.find(item => item.id === programmedSchedule.scheduleId)?.currentVersion?.name ?? 'Horario seleccionado' : 'sin horario'}.</p> : null}
           <div className="employee-info-meal"><span>Horario de comida</span><output>{mealSchedule}</output></div>
           {!schedules.data?.some(s => s.currentVersion?.enabled) ? <p>No hay horarios habilitados. Su creación se realiza fuera de este modal.</p> : null}
           <p className="create-user-field-hint">El servidor determina la vigencia. Una modificación puede aplicar desde el día siguiente.</p>
-        </>, async () => { const nextSchedule = schedule || employee.currentSchedule?.scheduleId || ''; const latest = (await getScheduleAssignments(employee.id)).items[0]; if (latest && latest.scheduleId === (nextSchedule === 'remove' ? null : nextSchedule)) return `La asignación ya está registrada desde ${latest.effectiveFromDate}.`; const result = await setEmployeeSchedule(employee.id, nextSchedule === 'remove' ? '' : nextSchedule, csrf); setSchedule(''); return `Asignación guardada. Vigente desde ${result.effectiveFromDate}.`; }, 'Guardar horario')}
+        </>, async () => { const nextSchedule = schedule || persistedScheduleValue || ''; const latest = (await getScheduleAssignments(employee.id)).items[0]; if (latest && latest.scheduleId === (nextSchedule === 'remove' ? null : nextSchedule)) return `La asignación ya está registrada desde ${latest.effectiveFromDate}.`; const result = await setEmployeeSchedule(employee.id, nextSchedule === 'remove' ? '' : nextSchedule, csrf); setSchedule(''); return `Asignación guardada. ${result.effectiveFromDate > new Date().toISOString().slice(0, 10) ? 'Programada' : 'Vigente'} desde ${result.effectiveFromDate}.`; }, 'Guardar horario')}
       </section>
       <section className="employee-info-edit-card">
         {zones.isPending ? <p>Cargando zonas…</p> : zones.isError ? <p role="alert">No se pudieron consultar zonas. <button type="button" onClick={() => void zones.refetch()}>Reintentar</button></p> : <>{form('Zonas autorizadas', <label className="create-user-roles"><span className="employee-info-visually-hidden">Agregar zona nueva</span><CustomSelect value={zone} required onChange={setZone} options={[{ value: '', label: 'Agregar zona nueva' }, ...(zones.data?.filter(z => z.currentVersion?.enabled && !employee.authorizedZones.some(a => a.zoneId === z.id)).map(z => ({ value: z.id, label: z.currentVersion?.name ?? 'Zona' })) ?? [])]} />{!zones.data?.some(z => z.currentVersion?.enabled) ? <p>No hay zonas habilitadas. Su creación se realiza fuera de este modal.</p> : null}</label>, async () => { await setEmployeeZone(employee.id, zone, true, csrf); setZone(''); return 'Zona autorizada.'; }, 'Guardar zona')}{employee.authorizedZones.length ? <ul>{employee.authorizedZones.map(z => <li key={z.zoneId}><span>{z.name}</span><button type="button" className="employee-info-remove-zone" disabled={mutation.isPending} title={`Retirar zona ${z.name}`} aria-label={`Retirar zona ${z.name}`} onClick={() => { if (window.confirm(`¿Retirar la zona ${z.name}?`)) run(async () => { await setEmployeeZone(employee.id, z.zoneId, false, csrf); return 'Autorización de zona retirada.'; }); }}>×</button></li>)}</ul> : <p>Sin zonas autorizadas.</p>}</>}

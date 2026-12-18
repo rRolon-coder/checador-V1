@@ -1,8 +1,8 @@
 import { getOwnAttendanceState, getOwnDayHistory } from '../api/employeeAttendance';
 import type { AttendanceMovementType } from '@checador/contracts';
 import { EmployeeAttendanceActions } from '../components/employee/EmployeeAttendanceActions';
-import { useRegisterEmployeeMovement } from '../components/employee/useEmployeeAttendance';
-import { useEffect } from 'react';
+import { isEmployeeZoneError, useRegisterEmployeeMovement } from '../components/employee/useEmployeeAttendance';
+import { useEffect, useState } from 'react';
 import { operationalStatePresentation, movementPresentation } from '../presentation/attendance';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -14,6 +14,8 @@ import menuIcon from '../assets/icons/menu-burger.svg';
 import refreshIcon from '../assets/icons/employee-refresh.svg';
 import figmaLocationIcon from '../assets/icons/employee-location-ripple.svg';
 import figmaWorkingIcon from '../assets/icons/employee-briefcase-clock.svg';
+import mealReminderIcon from '../assets/icons/employee-meal-reminder.svg';
+import mealStateIcon from '../assets/icons/employee-meal-state.svg';
 import '../components/admin/AdminDashboardLayout.css';
 import './EmployeePage.css';
 import { PushNotificationsSection } from '../components/employee/PushNotificationsSection';
@@ -69,8 +71,9 @@ export function EmployeeStatusPage() {
   const visual = current ? operationalStatePresentation[current.operationalState] : undefined;
   const isEntryState = current?.operationalState === 'OUTSIDE' && current.availableMovements.includes('CHECK_IN');
   const isWorking = current?.operationalState === 'WORKING';
+  const isOnMeal = current?.operationalState === 'ON_MEAL';
   const statusTitle = isEntryState ? 'Registra tu entrada' : 'Tu estado actual';
-  const visualColor = isWorking ? '#5fc2b7' : visual?.color;
+  const visualColor = isWorking ? '#5fc2b7' : isOnMeal ? '#df9f64' : visual?.color;
   const availableMovements = current ? (isWorking ? current.availableMovements.filter(type => type !== 'CHECK_IN') : current.availableMovements) : [];
   const busy = state.isFetching || day.isFetching;
   const history = current && day.isSuccess ? day.data : undefined;
@@ -80,6 +83,10 @@ export function EmployeeStatusPage() {
   const lateMinutes = isWorking && checkIn?.classification === 'LATE' && effective
     ? Math.max(0, Math.round((Date.parse(checkIn.effectiveAt) - Date.parse(effective.scheduledStartAt)) / 60000))
     : null;
+  const mealAvailable = availableMovements.includes('MEAL_START');
+  const mealReminderKey = current ? `on-time:meal-reminder:${current.employeeId}:${current.workDate}` : null;
+  const [mealReminderOpen, setMealReminderOpen] = useState(false);
+  const [lastAttemptedMovement, setLastAttemptedMovement] = useState<AttendanceMovementType | null>(null);
   // El contrato propio no expone la zona horaria de la instalación; se evita presentar la hora local del navegador.
   const time = (instant: string | number) => new Intl.DateTimeFormat('es-MX', {
     timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -92,15 +99,24 @@ export function EmployeeStatusPage() {
     const timer = window.setTimeout(() => { void state.refetch(); }, delay);
     return () => window.clearTimeout(timer);
   }, [personal?.nextStateChangeAt, personal?.serverTime, state.refetch]);
+  useEffect(() => {
+    if (!mealAvailable || !mealReminderKey || window.sessionStorage.getItem(mealReminderKey)) return;
+    window.sessionStorage.setItem(mealReminderKey, 'shown');
+    setMealReminderOpen(true);
+  }, [mealAvailable, mealReminderKey]);
   const formatScheduledTime = (instant: string | null | undefined) => instant ? time(instant) : 'No configurado';
-  const registerMovement = (type: AttendanceMovementType, reason?: string) => movement.mutate({ type, ...(reason === undefined ? {} : { reason }) });
+  const registerMovement = (type: AttendanceMovementType, reason?: string) => {
+    setLastAttemptedMovement(type);
+    movement.mutate({ type, ...(reason === undefined ? {} : { reason }) });
+  };
   return <section className="employee-status" aria-labelledby="employee-status-title" aria-busy={busy}>
     <div className="employee-current">
       <h1 id="employee-status-title">{statusTitle}</h1>
       {isEntryState ? <p className="employee-last-update">Última actualización: {current ? time(state.dataUpdatedAt) : '—'}</p> : null}
-      <div className={isEntryState ? 'employee-unknown employee-unknown-entry' : isWorking ? 'employee-unknown employee-working' : 'employee-unknown'} style={visualColor ? { color: visualColor } : undefined}>
+      <div className={isEntryState ? 'employee-unknown employee-unknown-entry' : isWorking ? 'employee-unknown employee-working' : isOnMeal ? 'employee-unknown employee-meal' : 'employee-unknown'} style={visualColor ? { color: visualColor } : undefined}>
         {isEntryState ? <img className="employee-state-icon employee-location-icon" src={figmaLocationIcon} alt="Ubicación" />
           : current?.operationalState === 'WORKING' ? <img className="employee-state-icon" src={figmaWorkingIcon} alt="" />
+            : isOnMeal ? <img className="employee-state-icon" src={mealStateIcon} alt="" />
             : visual ? <img className="employee-state-icon" src={visual.icon} alt="" /> : <span className="employee-unknown-mark" aria-hidden="true">—</span>}
         {!isEntryState ? <p>{visual?.label ?? (state.isPending ? 'Consultando estado…' : 'Estado no disponible')}</p> : null}
         {lateMinutes && lateMinutes > 0 ? <p className="employee-late-note">{lateMinutes === 1 ? '1 minuto tarde' : `${lateMinutes} minutos tarde`}</p> : null}
@@ -113,7 +129,8 @@ export function EmployeeStatusPage() {
       </p>
       {current ? <>
         <div className="employee-schedule-summary" aria-label="Información de la jornada"><p><span>Horario laboral</span><strong>{formatScheduledTime(personal?.scheduledStartAt)} – {formatScheduledTime(personal?.scheduledEndAt)}</strong></p><p><span>Horario de comida</span><strong>{personal?.meal.scheduled ? `${formatScheduledTime(personal.meal.scheduledStartAt)} – ${formatScheduledTime(personal.meal.scheduledEndAt)}` : 'No programado'}</strong></p>{personal?.nextStateChangeAt ? <p><span>Próximo cambio</span><strong>{formatScheduledTime(personal.nextStateChangeAt)}</strong></p> : null}{personal?.restriction ? <p className="employee-error"><span>Restricción</span><strong>{personal.restriction}</strong></p> : null}</div>
-        <EmployeeAttendanceActions availableMovements={availableMovements} isPending={movement.isPending} error={movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} />
+        {isEmployeeZoneError(movement.error) ? <p className="employee-zone-error" role="alert">{lastAttemptedMovement === 'MEAL_END' ? 'Ubícate en tu zona permitida al finalizar.' : 'Ubícate en tu zona autorizada para registrar el movimiento.'}</p> : null}
+        <EmployeeAttendanceActions availableMovements={availableMovements} isPending={movement.isPending} error={isEmployeeZoneError(movement.error) ? undefined : movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} />
       </> : null}
     </div>
     <section className="employee-day" aria-labelledby="employee-day-title">
@@ -138,6 +155,7 @@ export function EmployeeStatusPage() {
           </ol>}
         </>}
     </section>
+    {mealReminderOpen ? <div className="employee-meal-reminder-backdrop" role="presentation"><section className="employee-meal-reminder-modal" role="dialog" aria-modal="true" aria-labelledby="employee-meal-reminder-title"><div className="employee-meal-reminder-content"><img src={mealReminderIcon} alt="" /><h2 id="employee-meal-reminder-title">Recuerda no saltar tu horario de comida</h2></div><button type="button" onClick={() => setMealReminderOpen(false)}>Cerrar</button></section></div> : null}
   </section>;
 }
 
