@@ -21,6 +21,11 @@ import './EmployeePage.css';
 import { PushNotificationsSection } from '../components/employee/PushNotificationsSection';
 import { removeLocalPushSubscription } from '../api/push';
 
+function filterEmployeeAvailableMovements(movements: AttendanceMovementType[], scheduledEndAt: string | null | undefined, serverTime: string | null | undefined, overtimeIsActive: boolean) {
+  const scheduledEndReached = Boolean(scheduledEndAt && serverTime && Date.parse(serverTime) >= Date.parse(scheduledEndAt));
+  return movements.filter(type => type !== 'CHECK_OUT' || overtimeIsActive || scheduledEndReached);
+}
+
 export function EmployeeLayout() {
   const { session, setSession } = useAuth();
   const location = useLocation();
@@ -69,16 +74,21 @@ export function EmployeeStatusPage() {
   const movement = useRegisterEmployeeMovement();
   const current = state.isSuccess ? state.data : undefined;
   const personal = current && 'meal' in current ? current : undefined;
-  const visual = current ? operationalStatePresentation[current.operationalState] : undefined;
-  const isEntryState = current?.operationalState === 'OUTSIDE' && current.availableMovements.includes('CHECK_IN');
+  const timing = current && 'serverTime' in current ? current as unknown as { serverTime: string; scheduledEndAt: string | null; nextStateChangeAt: string | null } : undefined;
+  const overtimeInfo = overtime.data;
+  const isFinishedState = current?.dayStatus === 'COMPLETED' || current?.dayStatus === 'INCOMPLETE';
+  const isEntryState = !isFinishedState && current?.operationalState === 'OUTSIDE' && current.availableMovements.includes('CHECK_IN');
   const isWorking = current?.operationalState === 'WORKING';
   const isOnMeal = current?.operationalState === 'ON_MEAL';
-  const statusTitle = isEntryState ? 'Registra tu entrada' : 'Tu estado actual';
-  const visualColor = isWorking ? '#5fc2b7' : isOnMeal ? '#df9f64' : visual?.color;
-  const availableMovements = current ? (isWorking ? current.availableMovements.filter(type => type !== 'CHECK_IN') : current.availableMovements) : [];
-  const overtimeInfo = overtime.data;
-  const overtimeCanStart = availableMovements.includes('OVERTIME_START');
+  const overtimeCanStart = current?.availableMovements.includes('OVERTIME_START') ?? false;
   const overtimeIsActive = overtimeInfo?.status === 'ACTIVE';
+  const overtimeAvailabilityState = overtimeCanStart && !overtimeIsActive;
+  const visual = current ? operationalStatePresentation[current.operationalState] : undefined;
+  const statusTitle = isEntryState ? 'Registra tu entrada' : 'Tu estado actual';
+  const visualColor = isFinishedState ? '#c25f5f' : overtimeAvailabilityState ? '#c25f5f' : isWorking ? '#5fc2b7' : isOnMeal ? '#df9f64' : visual?.color;
+  const availableMovements = current ? (isWorking ? current.availableMovements.filter(type => type !== 'CHECK_IN') : current.availableMovements) : [];
+  const visibleAvailableMovements = filterEmployeeAvailableMovements(availableMovements, timing?.scheduledEndAt, timing?.serverTime, overtimeIsActive);
+  const canRenderOvertimeAction = availableMovements.includes('OVERTIME_START');
   const busy = state.isFetching || day.isFetching;
   const history = current && day.isSuccess ? day.data : undefined;
   const effective = history?.effective;
@@ -98,11 +108,17 @@ export function EmployeeStatusPage() {
   const stateError = state.error instanceof ApiClientError ? state.error.message : 'No fue posible consultar tu estado. Intenta actualizar.';
   const dayError = day.error instanceof ApiClientError ? day.error.message : 'No fue posible consultar los movimientos. Intenta actualizar.';
   useEffect(() => {
-    if (!personal?.nextStateChangeAt) return;
-    const delay = Math.max(0, Date.parse(personal.nextStateChangeAt) - Date.parse(personal.serverTime)) + 50;
-    const timer = window.setTimeout(() => { void state.refetch(); }, delay);
+    if (!timing?.serverTime) return;
+    const now = Date.parse(timing.serverTime);
+    const refreshTargets = [timing.nextStateChangeAt, timing.scheduledEndAt]
+      .filter((value): value is string => value !== null)
+      .map(value => Date.parse(value))
+      .filter(value => value > now);
+    if (!refreshTargets.length) return;
+    const delay = Math.min(...refreshTargets) - now + 50;
+    const timer = window.setTimeout(() => { void Promise.all([state.refetch(), overtime.refetch()]); }, delay);
     return () => window.clearTimeout(timer);
-  }, [personal?.nextStateChangeAt, personal?.serverTime, state.refetch]);
+  }, [timing?.nextStateChangeAt, timing?.scheduledEndAt, timing?.serverTime, state.refetch, overtime.refetch]);
   useEffect(() => {
     if (!mealAvailable || !mealReminderKey || window.sessionStorage.getItem(mealReminderKey)) return;
     window.sessionStorage.setItem(mealReminderKey, 'shown');
@@ -118,25 +134,26 @@ export function EmployeeStatusPage() {
     <div className="employee-current">
       <h1 id="employee-status-title">{statusTitle}</h1>
       {isEntryState ? <p className="employee-last-update">Última actualización: {current ? time(state.dataUpdatedAt) : '—'}</p> : null}
-      <div className={isEntryState ? 'employee-unknown employee-unknown-entry' : isWorking ? 'employee-unknown employee-working' : isOnMeal ? 'employee-unknown employee-meal' : 'employee-unknown'} style={visualColor ? { color: visualColor } : undefined}>
+      <div className={isEntryState ? 'employee-unknown employee-unknown-entry' : isFinishedState ? 'employee-unknown employee-finished' : overtimeAvailabilityState ? 'employee-unknown employee-overtime-available' : isWorking ? 'employee-unknown employee-working' : isOnMeal ? 'employee-unknown employee-meal' : 'employee-unknown'} style={visualColor ? { color: visualColor } : undefined}>
         {isEntryState ? <img className="employee-state-icon employee-location-icon" src={figmaLocationIcon} alt="Ubicación" />
-          : current?.operationalState === 'WORKING' ? <img className="employee-state-icon" src={figmaWorkingIcon} alt="" />
+          : isFinishedState || overtimeAvailabilityState ? <img className="employee-state-icon" src={operationalStatePresentation.OUTSIDE.icon} alt="" />
+            : current?.operationalState === 'WORKING' ? <img className="employee-state-icon" src={figmaWorkingIcon} alt="" />
             : isOnMeal ? <img className="employee-state-icon" src={mealStateIcon} alt="" />
             : visual ? <img className="employee-state-icon" src={visual.icon} alt="" /> : <span className="employee-unknown-mark" aria-hidden="true">—</span>}
-        {!isEntryState ? <p>{visual?.label ?? (state.isPending ? 'Consultando estado…' : 'Estado no disponible')}</p> : null}
+        {!isEntryState ? <p>{isFinishedState || overtimeAvailabilityState ? 'Fin de jornada' : visual?.label ?? (state.isPending ? 'Consultando estado…' : 'Estado no disponible')}</p> : null}
         {lateMinutes && lateMinutes > 0 ? <p className="employee-late-note">{lateMinutes === 1 ? '1 minuto tarde' : `${lateMinutes} minutos tarde`}</p> : null}
       </div>
       {!isEntryState ? <button className="employee-refresh" type="button" disabled={busy} onClick={() => void state.refetch()} aria-describedby="employee-state-availability">
-        <img src={refreshIcon} alt="" />{busy ? 'Actualizando…' : isWorking ? `Última actualización: ${current ? time(state.dataUpdatedAt) : '—'}` : 'Actualizar'}
+        <img src={refreshIcon} alt="" />{busy ? 'Actualizando…' : isFinishedState || isWorking ? `Última actualización: ${current ? time(timing?.serverTime ?? state.dataUpdatedAt) : '—'}` : 'Actualizar'}
       </button> : null}
       <p id="employee-state-availability" className="employee-availability" role={state.isError ? 'alert' : 'status'}>
-        {state.isError ? stateError : current ? `Fecha laboral: ${current.workDate}. ${current.dayStatus === 'COMPLETED' ? 'Jornada finalizada.' : current.dayStatus === 'INCOMPLETE' ? 'Jornada cerrada incompleta; no implica una salida registrada.' : current.dayStatus === 'OPEN' ? 'Jornada abierta.' : 'Sin jornada ordinaria registrada.'}` : 'Consultando tu jornada…'}
+        {state.isError ? stateError : isFinishedState ? current?.dayStatus === 'INCOMPLETE' ? 'Jornada cerrada automáticamente; no se registró una salida definitiva.' : 'Para registrar tu siguiente asistencia espera tu siguiente turno laboral.' : current ? `Fecha laboral: ${current.workDate}. ${current.dayStatus === 'OPEN' ? 'Jornada abierta.' : 'Sin jornada ordinaria registrada.'}` : 'Consultando tu jornada…'}
       </p>
       {current ? <>
-        <div className="employee-schedule-summary" aria-label="Información de la jornada"><p><span>Horario laboral</span><strong>{formatScheduledTime(personal?.scheduledStartAt)} – {formatScheduledTime(personal?.scheduledEndAt)}</strong></p><p><span>Horario de comida</span><strong>{personal?.meal.scheduled ? `${formatScheduledTime(personal.meal.scheduledStartAt)} – ${formatScheduledTime(personal.meal.scheduledEndAt)}` : 'No programado'}</strong></p>{personal?.nextStateChangeAt ? <p><span>Próximo cambio</span><strong>{formatScheduledTime(personal.nextStateChangeAt)}</strong></p> : null}{personal?.restriction ? <p className="employee-error"><span>Restricción</span><strong>{personal.restriction}</strong></p> : null}</div>
-        {(overtimeCanStart || overtimeIsActive) ? <section className="employee-overtime-summary" aria-labelledby="employee-overtime-title"><h2 id="employee-overtime-title">{overtimeIsActive ? 'Horas extra en curso' : 'Horas extra disponibles'}</h2>{overtimeCanStart && !overtimeIsActive ? <p><span>Disponible hoy</span><strong>{formatMinutes(overtimeInfo?.availableTodayMinutes)}</strong></p> : null}{overtimeIsActive ? <><p><span>Inicio</span><strong>{formatScheduledTime(overtimeInfo?.startedAt)}</strong></p><p><span>Finaliza a más tardar</span><strong>{formatScheduledTime(overtimeInfo?.authorizedUntil)}</strong></p>{overtimeInfo?.recognizedMinutes != null ? <p><span>Tiempo reconocido</span><strong>{formatMinutes(overtimeInfo.recognizedMinutes)}</strong></p> : null}</> : null}</section> : null}
+        {!isFinishedState ? <div className="employee-schedule-summary" aria-label="Información de la jornada"><p><span>Horario laboral</span><strong>{formatScheduledTime(personal?.scheduledStartAt)} – {formatScheduledTime(personal?.scheduledEndAt)}</strong></p><p><span>Horario de comida</span><strong>{personal?.meal.scheduled ? `${formatScheduledTime(personal.meal.scheduledStartAt)} – ${formatScheduledTime(personal.meal.scheduledEndAt)}` : 'No programado'}</strong></p>{personal?.nextStateChangeAt ? <p><span>Próximo cambio</span><strong>{formatScheduledTime(personal.nextStateChangeAt)}</strong></p> : null}{personal?.restriction ? <p className="employee-error"><span>Restricción</span><strong>{personal.restriction}</strong></p> : null}</div> : null}
+        {!isFinishedState && (overtimeCanStart || overtimeIsActive) ? <section className="employee-overtime-summary" aria-labelledby="employee-overtime-title"><h2 id="employee-overtime-title">{overtimeIsActive ? 'Horas extras en curso' : 'Horas extras'}</h2>{overtimeCanStart && !overtimeIsActive ? <p><span>Disponible hoy</span><strong>{formatMinutes(overtimeInfo?.availableTodayMinutes)}</strong></p> : null}{overtimeIsActive ? <><p><span>Inicio</span><strong>{formatScheduledTime(overtimeInfo?.startedAt)}</strong></p><p><span>Finaliza a más tardar</span><strong>{formatScheduledTime(overtimeInfo?.authorizedUntil)}</strong></p>{overtimeInfo?.recognizedMinutes != null ? <p><span>Tiempo reconocido</span><strong>{formatMinutes(overtimeInfo.recognizedMinutes)}</strong></p> : null}</> : null}</section> : null}
         {isEmployeeZoneError(movement.error) ? <p className="employee-zone-error" role="alert">{lastAttemptedMovement === 'MEAL_END' ? 'Ubícate en tu zona permitida al finalizar.' : 'Ubícate en tu zona autorizada para registrar el movimiento.'}</p> : null}
-        {availableMovements.length || movement.isPending || movement.error || movement.data ? <EmployeeAttendanceActions availableMovements={availableMovements} overtimeAvailableMinutes={overtimeInfo?.availableTodayMinutes} isPending={movement.isPending} error={isEmployeeZoneError(movement.error) ? undefined : movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} /> : null}
+        {!isFinishedState && (visibleAvailableMovements.length || movement.isPending || movement.error || movement.data) ? <EmployeeAttendanceActions availableMovements={visibleAvailableMovements} overtimeAvailableMinutes={canRenderOvertimeAction ? overtimeInfo?.availableTodayMinutes : undefined} isPending={movement.isPending} error={isEmployeeZoneError(movement.error) ? undefined : movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} /> : null}
       </> : null}
     </div>
     <section className="employee-day" aria-labelledby="employee-day-title">

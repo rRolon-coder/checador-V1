@@ -25,6 +25,8 @@
 .employee-unknown-mark { display: grid; place-items: center; width: 149px; height: 149px; font-size: 64px; font-weight: 400; }
 .employee-unknown p { font-size: 18px; font-weight: 500; }
 .employee-working p { color: #5fc2b7; }
+.employee-overtime-available p { color: #c25f5f; }
+.employee-finished p { color: #c25f5f; }
 .employee-meal p { color: #df9f64; }
 .employee-working .employee-late-note { margin: 0; color: #cf5d5d; font-size: 12px; font-weight: 500; }
 .employee-zone-error { margin: 12px auto 0; max-width: 34ch; color: #cf5d5d; font-size: 12px; line-height: 1.4; }

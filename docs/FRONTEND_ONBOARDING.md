@@ -799,7 +799,12 @@ interpreta como ausencia de historial. Los demás errores no se convierten en va
 
 WORKING/ON_PERMISSION/ON_MEAL/OUTSIDE usan la representación visual compartida. dayStatus
 OPEN/COMPLETED/INCOMPLETE se explica por separado; sin jornada no se inventa salida
-ni falta. Se muestran movimientos efectivos, motivos, justificaciones y procedencia;
+ni falta. Cuando dayStatus es COMPLETED o INCOMPLETE se muestra la variante de jornada
+finalizada dentro de Estado actual: `COMPLETED` indica cierre confirmado y `INCOMPLETE`
+indica cierre automático sin inventar una salida definitiva. Antes de mostrar acciones,
+el frontend conserva la disponibilidad devuelta por el backend y oculta CHECK_OUT hasta
+que serverTime alcance scheduledEndAt, salvo un periodo de horas extra activo.
+Se muestran movimientos efectivos, motivos, justificaciones y procedencia;
 los invalidados permanecen identificados. No se reconstruye el estado operativo
 con correcciones ni se infiere el estado laboral desde movimientos disponibles.
 Suspendidos consultan según autorización backend; INACTIVE y cuentas sin vínculo

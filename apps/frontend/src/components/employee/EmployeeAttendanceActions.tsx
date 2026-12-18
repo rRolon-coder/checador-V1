@@ -28,9 +28,9 @@ export function EmployeeAttendanceActions({ availableMovements, overtimeAvailabl
   };
   const actionLabel = (type: AttendanceMovementType) => ({
     CHECK_IN: 'Entrar en jornada', CHECK_OUT: 'Finalizar jornada', TEMPORARY_EXIT: 'Registrar salida temporal',
-    TEMPORARY_RETURN: 'Finalizar salida temporal', MEAL_START: 'Tomar almuerzo', MEAL_END: 'Finalizar almuerzo', OVERTIME_START: 'Realizar horas extra',
+    TEMPORARY_RETURN: 'Finalizar salida temporal', MEAL_START: 'Tomar almuerzo', MEAL_END: 'Finalizar almuerzo', OVERTIME_START: 'Realizar horas extras',
   } satisfies Record<AttendanceMovementType, string>)[type];
-  const overtimeLabel = overtimeAvailableMinutes == null ? actionLabel('OVERTIME_START') : `Realizar horas extra (${Math.floor(overtimeAvailableMinutes / 60)} h${overtimeAvailableMinutes % 60 ? ` ${overtimeAvailableMinutes % 60} min` : ''})`;
+  const overtimeLabel = overtimeAvailableMinutes == null ? actionLabel('OVERTIME_START') : `Realizar horas extras (+${Math.floor(overtimeAvailableMinutes / 60)} h${overtimeAvailableMinutes % 60 ? ` ${overtimeAvailableMinutes % 60} min` : ''})`;
   return <section className="employee-attendance-actions" aria-labelledby="employee-attendance-actions-title" aria-busy={isPending}>
     <h2 id="employee-attendance-actions-title">Registro de asistencia</h2>
     {availableMovements.length ? <div className={`employee-attendance-action-list${availableMovements.length === 1 ? ' is-single' : ''}`}>{orderedMovements.map(type => <button key={type} type="button" className={`employee-attendance-action${type === 'TEMPORARY_EXIT' || type === 'TEMPORARY_RETURN' ? ' is-secondary' : ''}${type === 'MEAL_START' ? ' is-meal' : ''}${type === 'OVERTIME_START' ? ' is-overtime' : ''}`} disabled={isPending} onClick={() => type === 'TEMPORARY_EXIT' ? setReasonOpen(true) : onMovement(type)}><span>{isPending ? 'Registrando…' : type === 'OVERTIME_START' ? overtimeLabel : actionLabel(type)}</span></button>)}</div> : null}
