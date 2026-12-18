@@ -57,3 +57,20 @@ La repetición de npm audit --omit=dev confirmó los [ocho avisos de fase 8](EVI
 ## Fase 12 · Web Push
 
 [Configuración, suscripciones y recordatorios](PUSH.md). Desactivado por defecto.
+
+### Actualizaciones de instalaciones antiguas
+
+Detener todos los escritores y conservar un respaldo cifrado de datos e identidad.
+En 0009 o 0010, antes de aplicar 0011, ejecutar con el migrador
+`psql -X -v ON_ERROR_STOP=1 -f infrastructure/production/preflight-0011.sql`
+sobre la conexión verificada. Cualquier fila requiere detener la actualización.
+Revisar también inbox DEAD y jobs WHATSAPP completados. Archivar las colas
+cifradas y reconciliar movimientos con sus folios antes de decidir con el
+responsable qué hacer con cada pendiente. No marcar mensajes como entregados
+para forzar el paso ni borrar tareas automáticamente. La 0011 retira las tablas
+operativas incluso si el diagnóstico está vacío. Ensayar primero en una copia.
+
+El arranque requiere el valor REVOKE_JUSTIFICATION de 0017 antes de escuchar
+HTTP o iniciar workers. Es un marcador mínimo, no verifica todo el esquema.
+Actualizar ese control al introducir otra migración obligatoria. Ver
+[pruebas de actualización y recuperación](RELIABILITY_15D.md).

@@ -180,7 +180,7 @@ export class AttendanceService {
         if(plan){
           await client.query("insert into attendance_overtime_periods(id,attendance_day_id,employee_id,start_movement_id,started_at,authorized_until,ordinary_cutoff,status,authorized_minutes,authorization_version_id,settings_version_id,rate_version_id) values($1,$2,$3,$4,$5,$6,$7,'ACTIVE',$8,$9,$10,$11)",[randomUUID(),dayId,input.employeeId,movementId,input.effectiveAt,plan.until,cutoff,plan.minutes,plan.authorization,priorDay!.settings_version_id,plan.rate]);
           await client.query('update attendance_days set cutoff_at=$2 where id=$1',[dayId,plan.until]);
-          await client.query("update jobs set state='COMPLETED',completed_at=now() where logical_key=$1",['attendance-auto-close:'+dayId]);
+          await client.query("update jobs set state='COMPLETED',lease_until=null,completed_at=now() where logical_key=$1",['attendance-auto-close:'+dayId]);
           await client.query("insert into jobs(kind,logical_key,payload,run_at) values('ATTENDANCE_AUTO_CLOSE',$1,$2,$3)",['overtime-close:'+dayId,{attendanceDayId:dayId},plan.until]);
         }
         if(finish)await client.query("update attendance_overtime_periods set status='COMPLETED',ended_at=$2,recognized_minutes=$3,permission_minutes=$4,closing_event_id=$5 where id=$1",[finish.periodId,input.effectiveAt,finish.recognizedMinutes,finish.permissionMinutes,event.payload.eventId]);
@@ -188,7 +188,7 @@ export class AttendanceService {
           const b=await balance(client,input.employeeId,input.effectiveAt);
           if(b.eligible&&b.closes&&b.closes>cutoff){
             await client.query('update attendance_days set cutoff_at=$2 where id=$1',[dayId,b.closes]);
-            await client.query('update jobs set run_at=$2 where logical_key=$1',['attendance-auto-close:'+dayId,b.closes]);
+            await client.query("update jobs set run_at=$2,state='PENDING',lease_until=null where logical_key=$1 and state<>'COMPLETED'",['attendance-auto-close:'+dayId,b.closes]);
           }
         }
         await client.query(`insert into attendance_event_refs(event_id,attendance_day_id,movement_id,event_kind,effective_at,recorded_at)values($1,$2,$3,'MOVEMENT',$4,$5)`,[event.payload.eventId,dayId,movementId,input.effectiveAt,event.payload.recordedAt]);if(this.push)await syncReminders(client,dayId);return movementId;

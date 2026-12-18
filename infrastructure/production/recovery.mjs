@@ -95,8 +95,9 @@ try {
     if (!/^\d+$/.test(retention)) throw new Error();
     archive('db', data, keyFile, dir, Number(retention));
   } else if (operation === 'identity') {
-    const [envFile, pemFile, dir, keyFile] = args;
+    const [envFile, pemFile, dir, keyFile, vapidFile] = args;
     const data = { env: read(envFile,'base64'), pem: read(pemFile,'base64') };
+    if (vapidFile) data.vapid = read(vapidFile,'base64');
     archive('identity', Buffer.from(JSON.stringify(data)), keyFile, dir, 0);
   } else if (operation === 'restore') {
     await restore(decrypt('db', args[0], args[1]));
@@ -105,6 +106,7 @@ try {
     mkdirSync(args[2], { mode: 0o700 });
     write(join(args[2],'production.env'), Buffer.from(data.env,'base64'));
     write(join(args[2],'signing.pem'), Buffer.from(data.pem,'base64'));
+    if (data.vapid) write(join(args[2],'vapid.key'), Buffer.from(data.vapid,'base64'));
   } else throw new Error();
   log({ result: 'ok' });
 } catch {

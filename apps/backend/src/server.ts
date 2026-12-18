@@ -51,6 +51,14 @@ if (environment.NODE_ENV === 'production') {
     process.exit(1);
   }
 }
+try {
+  // Marker introduced by 0017. Runtime has no access to Drizzle's journal.
+  await pool.query("select 'REVOKE_JUSTIFICATION'::public.attendance_intervention_action");
+} catch {
+  logger.fatal('Esquema no disponible o incompatible. Revisar conexión y migraciones antes de iniciar.');
+  await pool.end();
+  process.exit(1);
+}
 const server = app.listen(environment.PORT, environment.HOST, () => {
   logger.info(
     { host: environment.HOST, port: environment.PORT },

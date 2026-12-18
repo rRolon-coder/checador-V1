@@ -42,7 +42,7 @@ export function overtimeRouter(pool:Pool,users:UserService,events:IntegrityEvent
    if(b.day.status==='OPEN'){
     if(b.eligible&&b.closes&&b.closes>b.day.cutoff_at){
      await db.query('update attendance_days set cutoff_at=$2,revision=revision+1 where id=$1',[b.day.id,b.closes]);
-     await db.query('update jobs set run_at=$2 where logical_key=$1',['attendance-auto-close:'+b.day.id,b.closes]);
+     await db.query("update jobs set run_at=$2,state='PENDING',lease_until=null where logical_key=$1 and state<>'COMPLETED'",['attendance-auto-close:'+b.day.id,b.closes]);
     }
     if(push)await syncReminders(db,b.day.id);
    }
