@@ -1,8 +1,9 @@
 .attendance-history { font: 400 12px/18px var(--on-time-font); }
 .attendance-history-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-left: 7px; min-height: 30px; }
 .attendance-history-actions { display: flex; gap: 31px; }
-.admin-dashboard .attendance-history-actions .attendance-history-manage { width: auto; background: white; color: var(--admin-blue); border: 1px solid var(--admin-blue); }
-.admin-dashboard .attendance-history-actions .attendance-history-manage:hover { background: #f1f8ff; }
+.admin-dashboard .attendance-history-actions .attendance-history-manage { width: 220px; min-height: 35px; padding: 10px; border: 0; border-radius: 4px; color: #fff; background: #4797e3; }
+.admin-dashboard .attendance-history-actions .attendance-history-manage:hover:not(:disabled) { background: #3d85c7; }
+.attendance-history-manage img { width: 14px; height: 14px; flex: none; object-fit: contain; }
 .admin-dashboard .attendance-history-actions button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 161px; min-height: 30px; padding: 6px 10px; border: 0; border-radius: 0; font: 500 12px/18px var(--on-time-font); }
 .attendance-history-clear { background: var(--on-time-surface); color: var(--admin-blue); }
 .attendance-history-clear:hover { background: #e5e7eb; }
@@ -36,6 +37,7 @@
 @media (max-width: 767px) {
   .attendance-history-heading { flex-direction: column; padding: 0; gap: 20px; }
   .attendance-history-actions { width: 100%; gap: 12px; }
+  .admin-dashboard .attendance-history-actions .attendance-history-manage { width: auto; }
   .admin-dashboard .attendance-history-actions button { flex: 1; width: auto; min-height: 44px; }
   .attendance-history-filters { grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 24px 0; }
   .attendance-history-filters select { height: 44px; font-size: 16px; }
@@ -89,7 +91,6 @@
 .attendance-correction-history ul { margin: 0; padding-left: 18px; }
 .attendance-correction-history p { margin: 0; color: var(--admin-muted); }
 .attendance-correction-invalid { color: var(--admin-muted); text-decoration: line-through; }
-.attendance-history-type-filter > span { display: block; margin-top: 4px; color: var(--admin-muted); font-size: 10px; line-height: 15px; }
 .attendance-history-empty:empty { display: none; }
 .attendance-history-pagination { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: auto; padding-top: 24px; color: #2e4ba9; font: 400 12px/18px var(--on-time-font); }
 .admin-dashboard .attendance-history-pagination button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 1px solid #4594dd; border-radius: 4px; background: white; color: #2e4ba9; }
@@ -111,4 +112,52 @@
   .attendance-correction-action-picker > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .attendance-correction-modal .edit-user-actions { flex-wrap: wrap; }
   .attendance-correction-modal .edit-user-actions button { flex: 1; min-width: 0; }
+}
+
+/* Gestionar asistencia: shared layout for the five Figma states. */
+.attendance-correction-modal,
+.attendance-correction-modal.attendance-correction-modal-expanded {
+  width: min(720px, calc(100% - 32px));
+  max-height: calc(100svh - 32px);
+  padding: 35px 44px 30px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.attendance-correction-title { display: flex; align-items: center; gap: 10px; margin: 0 0 50px; }
+.attendance-correction-title img { width: 20px; height: 20px; flex: none; object-fit: contain; filter: brightness(0) saturate(100%) invert(32%) sepia(27%) saturate(1420%) hue-rotate(180deg) brightness(88%) contrast(91%); }
+.admin-dashboard .attendance-correction-modal .attendance-correction-title h2 { margin: 0; color: #30579f; font: 500 20px/24px var(--on-time-font); }
+.attendance-correction-search-title { margin: 0 0 18px; color: #30579f; font: 500 16px/20px var(--on-time-font); }
+.attendance-correction-description { margin: 0 0 44px; color: #7b9094; font: 500 12px/18px var(--on-time-font); }
+.attendance-correction-modal .create-user-fields { gap: 18px; }
+.attendance-correction-modal .create-user-field { gap: 9px; color: #30579f; font: 500 12px/17px var(--on-time-font); }
+.attendance-correction-modal .create-user-field input,
+.attendance-correction-modal .create-user-field textarea { box-sizing: border-box; width: 100%; border: 1px solid #cddbf6; border-radius: 4px; background: #fff; color: #5a6b6d; font: 500 16px/20px var(--on-time-font); }
+.attendance-correction-modal .create-user-field input { height: 38px; padding: 8px 12px; }
+.attendance-correction-modal .create-user-field textarea { min-height: 148px; padding: 8px 12px; resize: vertical; }
+.attendance-correction-modal .custom-select-trigger { min-height: 38px; padding: 8px 32px 8px 12px; border: 1px solid #cddbf6; border-radius: 4px; color: #5a6b6d; background-color: #fff; font: 500 16px/20px var(--on-time-font); }
+.attendance-correction-modal .attendance-correction-action-picker { display: grid; gap: 18px; margin-top: 0; }
+.attendance-correction-modal .attendance-correction-label { margin: 0; color: #30579f; font: 500 16px/20px var(--on-time-font); }
+.attendance-correction-modal .attendance-correction-action-picker > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.attendance-correction-modal .attendance-correction-action-picker button { min-height: 38px; padding: 10px; border: 1px solid #4797e3; border-radius: 4px; color: #4797e3; background: #fff; font: 500 12px/18px var(--on-time-font); }
+.attendance-correction-modal .attendance-correction-action-picker button img { width: 12px; height: 12px; }
+.attendance-correction-modal .attendance-correction-action-picker button img { filter: brightness(0) saturate(100%) invert(45%) sepia(59%) saturate(1083%) hue-rotate(176deg) brightness(95%) contrast(88%); }
+.attendance-correction-modal .attendance-correction-action-picker button.is-selected img { filter: none; }
+.attendance-correction-modal .attendance-correction-action-picker button.is-selected { border-color: #4797e3; color: #fff; background: #4797e3; }
+.attendance-correction-modal .attendance-correction-history { max-height: 112px; overflow-y: auto; margin: 0 0 18px; padding: 8px 12px; border: 1px solid #cddbf6; border-radius: 4px; background: #fff; }
+.attendance-correction-modal .attendance-correction-history h3 { margin-bottom: 3px; font-size: 12px; }
+.attendance-correction-modal .attendance-correction-history ul { margin: 0; }
+.attendance-correction-modal .attendance-correction-history li { margin: 2px 0; font-size: 11px; line-height: 15px; }
+.attendance-correction-modal .attendance-correction-history .meal-summary { display: none; }
+.attendance-correction-modal .edit-user-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 42px; margin-top: 42px; }
+.attendance-correction-modal .edit-user-actions button { width: 100%; min-height: 38px; padding: 10px; border: 0; border-radius: 0; font: 500 12px/18px var(--on-time-font); }
+.attendance-correction-modal .edit-user-actions button:first-child { color: #4594dd; background: #fff; box-shadow: 0 2px 1px #00000017; }
+.attendance-correction-modal .edit-user-actions button:last-child { color: #fff; background: #4797e3; box-shadow: none; }
+.attendance-correction-modal .edit-user-actions button:first-child:hover:not(:disabled) { color: #4594dd; background: #f1f8ff; }
+.attendance-correction-modal .edit-user-actions button:last-child:hover:not(:disabled) { background: #347bc5; }
+@media (max-width: 767px) {
+  .attendance-correction-modal,
+  .attendance-correction-modal.attendance-correction-modal-expanded { width: calc(100% - 24px); padding: 28px 24px 24px; }
+  .attendance-correction-title { margin-bottom: 32px; }
+  .attendance-correction-modal .attendance-correction-action-picker > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .attendance-correction-modal .edit-user-actions { gap: 12px; margin-top: 28px; }
 }

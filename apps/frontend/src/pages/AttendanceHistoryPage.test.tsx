@@ -35,7 +35,7 @@ it('consulta jornadas reales, conserva columnas y limpia fechas', async () => {
   expect(within(table).getAllByRole('row')).toHaveLength(1);
   expect(await screen.findByText('No se encontraron registros de asistencia')).toBeInTheDocument();
   expect(screen.getByRole('combobox', { name: 'Trabajador' })).toBeEnabled();
-  expect(screen.getByRole('combobox', { name: 'Tipo de movimiento' })).toBeDisabled();
+  expect(screen.getByRole('combobox', { name: 'Tipo de movimiento' })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Aplicar filtros' })).toBeEnabled();
   expect(screen.queryByRole('navigation', { name: 'Paginación de jornadas' })).not.toBeInTheDocument();
   const start = screen.getByLabelText('Fecha inicial');
