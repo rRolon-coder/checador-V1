@@ -1,4 +1,5 @@
 .employee-push { margin-top: 16px; padding: 16px; border: 1px solid #d1def4; border-radius: 4px; background: #fff; }
+.employee-push-menu { position: absolute; z-index: 3; top: calc(100% + 52px); left: 0; width: min(250px, calc(100vw - 34px)); margin: 0; padding: 12px; box-shadow: var(--admin-shadow); }
 .employee-push h2 { margin: 0 0 6px; color: var(--admin-heading); font: 600 16px/22px var(--on-time-font); }
 .employee-push p { margin: 6px 0; color: var(--admin-muted); font: 400 12px/18px var(--on-time-font); }
 .employee-push-actions, .employee-push-devices li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

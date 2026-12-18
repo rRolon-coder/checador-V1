@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiClientError } from '../../api/client';
-import { base64UrlToBytes, deletePushDevice, getPushConfig, getPushDevices, registerPushSubscription, removeLocalPushSubscription, sendPushTest } from '../../api/push';
+import { base64UrlToBytes, deletePushDevice, getPushConfig, getPushDevices, registerPushSubscription, removeLocalPushSubscription } from '../../api/push';
 import { useAuth } from '../../auth/AuthContext';
 import './PushNotificationsSection.css';
 
@@ -48,20 +48,19 @@ export function PushNotificationsSection() {
     onSuccess: async () => { setFeedback('Dispositivo eliminado.'); await client.invalidateQueries({ queryKey: ['employee-push', 'devices'] }); },
     onError: error => setFeedback(messageFor(error)),
   });
-  const test = useMutation({ mutationFn: (id: string) => sendPushTest(id, session!.csrfToken), onSuccess: () => setFeedback('Notificación de prueba encolada. Puede tardar unos segundos.'), onError: error => setFeedback(messageFor(error)) });
+  const localDeviceId = window.localStorage.getItem(deviceIdKey);
+  const localDevice = devices.data?.find(device => device.id === localDeviceId);
 
-  if (config.isPending) return <section className="employee-push panel" aria-label="Notificaciones"><h2>Notificaciones</h2><p>Consultando disponibilidad…</p></section>;
-  if (config.isError) return <section className="employee-push panel" aria-label="Notificaciones"><h2>Notificaciones</h2><p role="alert">{messageFor(config.error)}</p></section>;
-  if (!config.data?.enabled || !config.data.publicKey) return <section className="employee-push panel" aria-label="Notificaciones"><h2>Notificaciones</h2><p>Las notificaciones no están disponibles actualmente.</p></section>;
-  if (!supported) return <section className="employee-push panel" aria-label="Notificaciones"><h2>Notificaciones</h2><p>{/iphone|ipad|ipod/i.test(navigator.userAgent) && !isInstalled() ? 'Instala ON TIME en la pantalla de inicio para activar Web Push en iOS.' : 'Este navegador requiere HTTPS, una PWA instalada y soporte de Web Push para activar notificaciones.'}</p></section>;
-  return <section className="employee-push panel" aria-labelledby="employee-push-title">
+  if (config.isPending) return <section className="employee-push employee-push-menu" aria-label="Notificaciones"><h2>Notificaciones</h2><p>Consultando disponibilidad…</p></section>;
+  if (config.isError) return <section className="employee-push employee-push-menu" aria-label="Notificaciones"><h2>Notificaciones</h2><p role="alert">{messageFor(config.error)}</p></section>;
+  if (!config.data?.enabled || !config.data.publicKey) return <section className="employee-push employee-push-menu" aria-label="Notificaciones"><h2>Notificaciones</h2><p>Las notificaciones no están disponibles actualmente.</p></section>;
+  if (!supported) return <section className="employee-push employee-push-menu" aria-label="Notificaciones"><h2>Notificaciones</h2><p>{/iphone|ipad|ipod/i.test(navigator.userAgent) && !isInstalled() ? 'Instala ON TIME en la pantalla de inicio para activar Web Push.' : 'Este navegador no permite activar notificaciones.'}</p></section>;
+  return <section className="employee-push employee-push-menu" aria-labelledby="employee-push-title">
     <h2 id="employee-push-title">Notificaciones</h2>
-    <p className="employee-push-hint">Actívalas sólo si deseas recibir recordatorios de comida y salida. El registro de asistencia funciona independientemente.</p>
-    <p>Permiso: {permission === 'granted' ? 'concedido' : permission === 'denied' ? 'denegado' : 'pendiente'}</p>
-    {permission === 'denied' ? <p role="alert">El permiso fue denegado. Actívalo desde la configuración del navegador.</p> : null}
+    <p className="employee-push-hint">Recordatorios de comida, salida y horas extra.</p>
+    {permission === 'denied' ? <p role="alert">Activa el permiso desde la configuración del navegador.</p> : null}
     {feedback ? <p role="status">{feedback}</p> : null}
-    <div className="employee-push-actions"><button type="button" disabled={activate.isPending || permission === 'denied'} onClick={() => activate.mutate()}>{activate.isPending ? 'Activando…' : 'Activar en este dispositivo'}</button>{devices.data?.length ? <span>{devices.data.length} dispositivo{devices.data.length === 1 ? '' : 's'} registrado{devices.data.length === 1 ? '' : 's'}</span> : null}</div>
+    <div className="employee-push-actions"><button type="button" disabled={activate.isPending || remove.isPending || permission === 'denied'} onClick={() => localDevice ? remove.mutate(localDevice.id) : activate.mutate()}>{activate.isPending ? 'Activando…' : remove.isPending ? 'Desactivando…' : localDevice ? 'Desactivar notificaciones' : 'Activar notificaciones'}</button></div>
     {devices.isError ? <p role="alert">{messageFor(devices.error)}</p> : null}
-    {devices.data?.length ? <ul className="employee-push-devices">{devices.data.map(device => <li key={device.id}><span>{device.deviceLabel ?? 'Dispositivo sin nombre'}<small>{device.lastSuccessAt ? `Último envío aceptado: ${new Date(device.lastSuccessAt).toLocaleString('es-MX')}` : 'Sin envíos aceptados'}</small></span><span><button type="button" disabled={remove.isPending || test.isPending} onClick={() => test.mutate(device.id)}>Probar</button><button type="button" disabled={remove.isPending || test.isPending} onClick={() => remove.mutate(device.id)}>Eliminar</button></span></li>)}</ul> : <p>No hay dispositivos registrados.</p>}
   </section>;
 }

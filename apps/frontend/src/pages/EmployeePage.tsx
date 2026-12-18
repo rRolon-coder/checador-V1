@@ -41,6 +41,7 @@ export function EmployeeLayout() {
         <details className="employee-menu">
           <summary aria-label="Menú de cuenta"><img src={menuIcon} alt="" /></summary>
           <Link to="/account/password" state={{ from: location.pathname }}>Cambiar contraseña</Link>
+          {location.pathname !== '/account/password' ? <PushNotificationsSection /> : null}
         </details>
         <p>Hola, {session?.user.displayName}</p>
         <button type="button" aria-label="Cerrar sesión" title="Cerrar sesión" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
@@ -59,7 +60,6 @@ export function EmployeeLayout() {
         </nav>
         <Outlet />
       </div> : <Outlet />}
-      {location.pathname !== '/account/password' ? <PushNotificationsSection /> : null}
     </main>
   </div>;
 }
