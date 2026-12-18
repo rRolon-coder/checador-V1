@@ -7,6 +7,7 @@ import mealStateIcon from '../assets/icons/employee-meal-state.svg';
 import mealMovementIcon from '../assets/icons/employee-briefcase-meal.svg';
 import temporaryPermissionIcon from '../assets/icons/employee-temporary-permission.svg';
 import temporaryExitIcon from '../assets/icons/employee-temporary-exit.svg';
+import overtimeIcon from '../assets/icons/employee-overtime.svg';
 
 type AttendancePresentation = { label: string; icon: string; color: string };
 export type MealPresentation = z.infer<typeof mealSchema>;
@@ -41,4 +42,5 @@ export const movementPresentation: Record<AttendanceMovementType, AttendancePres
   MEAL_START: { label: 'Inicio de comida', icon: mealMovementIcon, color: '#DF9F64' },
   MEAL_END: { label: 'Regreso de comida', icon: mealMovementIcon, color: '#DF9F64' },
   CHECK_OUT: { label: 'Salida definitiva', icon: outsideIcon, color: '#CF5D5D' },
+  OVERTIME_START: { label: 'Inicio de horas extra', icon: overtimeIcon, color: '#7B9094' },
 };

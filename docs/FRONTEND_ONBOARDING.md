@@ -52,7 +52,10 @@ cuentas, trabajadores y configuración histórica; la asistencia ordinaria se
 registra desde la aplicación web con ubicación autorizada. La web sirve para
 administración, consulta, reportes y extracción de evidencia según rol. No es SaaS y
 no incluye nómina, QR/NFC ni MFA. Las horas extraordinarias están disponibles en
-backend desde la fase 13, pero su integración visual frontend sigue pendiente. El canal ordinario anterior de
+backend desde la fase 13 y el frontend ya integra su configuración general, tarifas,
+autorizaciones individuales desde Administración de usuarios y el inicio de horas
+extra desde la vista del trabajador; la administración de periodos y reportes sigue
+pendiente. El canal ordinario anterior de
 WhatsApp quedó retirado; sus configuraciones y evidencias históricas se conservan
 para consulta y extracción, pero no se integran nuevos flujos de WhatsApp.
 
@@ -60,8 +63,10 @@ Las fases 0, 1 y 2 y el backend de fases 3 a 8 están implementados. Las fases 1
 15B de backend tienen contratos y APIs disponibles; el frontend
 integra cuentas, alta laboral vinculada, cambios de estado, horarios, zonas y
 consultas administrativas de historial y dashboard, con las limitaciones descritas
-en sus secciones. Las correcciones, reportes y el resto de la gestión laboral
-requieren integración frontend. La extracción de evidencia de fase 8 ya está
+en sus secciones. La configuración general, tarifas, autorizaciones individuales y el
+inicio de horas extra del trabajador ya están integrados; la gestión de periodos,
+analítica, correcciones, reportes y el resto de la gestión laboral requiere integración
+frontend. La extracción de evidencia de fase 8 ya está
 disponible en backend; su integración en el panel del auditor ya permite solicitar
 y descargar el ZIP. Las fases 10 a 12 de backend están disponibles como contratos
 y API; su integración visual se enumera como pendiente y no forma parte de este
@@ -308,9 +313,9 @@ son reportes administrativos, no paquetes formales de evidencia de fase 8.
 La fase 10 añade el checado web personal; la fase 11 añade horarios de comida y
 límite ordinario semanal; la fase 12 añade suscripciones y recordatorios Web Push.
 Las fases 13 a 15B agregan horas extraordinarias, analítica laboral y justificaciones
-individuales con revocación. El backend ya expone estos contratos, pero su
-integración visual continúa pendiente y no debe confundirse con funcionalidad
-frontend implementada.
+individuales con revocación. El backend ya expone estos contratos; el frontend integra
+la configuración, tarifas, autorización individual y el inicio de horas extra, mientras
+que la gestión completa de periodos, la analítica y las justificaciones continúan pendientes.
 
 ## Funcionalidad web implementada
 
@@ -1791,7 +1796,7 @@ zonas; conserva acentos y puntuación para no alterar la búsqueda legítima.
 
 [Horas extraordinarias, configuración, permisos y evidencia](HORAS_EXTRA.md). Esta ampliación sustituye la exclusión anterior de horas extra.
 
-### Horas extraordinarias — API disponible, integración frontend pendiente
+### Horas extraordinarias — configuración y vista del trabajador integradas
 
 La configuración backend permite un límite semanal opcional de horas extra
 (`weeklyOvertimeLimitMinutes`, de 1 a 1680 minutos), una ventana de inicio y
@@ -1814,9 +1819,41 @@ flujo de CSRF, `Idempotency-Key`, geolocalización y
 AUDITOR consultan balances y periodos en `/api/overtime`; únicamente ADMIN
 consulta `/api/overtime/estimates`.
 
-Estos servicios todavía no están integrados en las pantallas frontend. No añadir
-botones, campos, saldos ni reglas locales hasta consumir los contratos vigentes;
-la disponibilidad debe depender del backend y no de la hora local del dispositivo.
+La configuración general ya integra `weeklyOvertimeLimitMinutes` como horas y
+minutos, la opción contractual `null` para “sin límite”, el límite diario fijo de
+240 minutos y los cuatro campos de recordatorios de horas extra. Se envía junto
+con la configuración laboral existente mediante `POST /api/settings/workforce` y
+aparece en las versiones históricas y programadas.
+
+La sección de tarifas también integra `GET/POST /api/settings/overtime-rate` y
+`GET /api/settings/overtime-rate/history`: muestra la tarifa vigente, permite
+registrarla como cadena decimal MXN con dos decimales y conserva las versiones
+anteriores o programadas. La tarifa se aplica desde el siguiente día local y
+`RATE_CONFLICT` se muestra sin cerrar ni duplicar la operación.
+
+La edición de cada trabajador integra `GET /api/employees/{id}/overtime`, la
+activación o desactivación inmediata mediante `PUT
+/api/employees/{id}/overtime/authorization` y el historial de autorizaciones.
+Utiliza el identificador del trabajador vinculado, no el de la cuenta, y conserva
+CSRF, estados de carga, errores e invalidación de TanStack Query. La UI muestra el
+límite diario fijo, el límite semanal, el consumo y el saldo que entrega el backend;
+no calcula disponibilidad localmente.
+
+La vista del trabajador consulta `GET /api/attendance/me/overtime` y presenta la
+disponibilidad o el periodo activo cuando el balance lo entrega. El botón de inicio
+se renderiza exclusivamente cuando `availableMovements` incluye `OVERTIME_START` y
+registra el movimiento con el flujo existente de CSRF, geolocalización e idempotencia.
+El historial del día traduce `OVERTIME_START` mediante el icono SVG exportado de Figma.
+Los movimientos deben depender del backend y de `availableMovements`. El backend actual
+conserva el límite semanal previo cuando recibe `null`, por lo que eliminar un límite
+ya guardado requiere un ajuste backend pendiente.
+
+El modal de registro de usuario permite solicitar la autorización individual de
+horas extra únicamente cuando se crea o completa un trabajador. La cuenta y el
+trabajador se crean primero mediante sus endpoints existentes; después se usa
+`PUT /api/employees/{id}/overtime/authorization` con el ID del trabajador. Si ese
+último paso falla, la interfaz informa el éxito parcial y permite reintentar sólo
+la autorización, sin crear nuevamente la cuenta ni el trabajador.
 
 ## Etapa 14 · Analítica laboral
 

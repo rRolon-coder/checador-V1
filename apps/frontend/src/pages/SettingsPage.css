@@ -42,6 +42,9 @@
 .settings-number-field { display: flex; align-items: center; gap: 8px; }
 .settings-number-field input { min-width: 0; flex: 1; }
 .settings-number-field small { color: #6d8792; white-space: nowrap; }
+.settings-readonly-value { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; color: #71849a; font: 400 12px/18px var(--on-time-font); }
+.settings-readonly-value strong { color: #2e4ba9; font-weight: 600; white-space: nowrap; }
+.settings-config-card fieldset fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .settings-toggle { display: flex; align-items: center; gap: 8px; color: #263f56; }
 .settings-toggle input { width: auto; accent-color: #2e4ba9; }
 .settings-weekly-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1481,6 +1484,41 @@
   }
 }
 
+/* Configuración general: columnas estables para la configuración ordinaria,
+   horas extra, recordatorios y tarifas. */
+.settings-page .settings-config-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 22px 36px;
+}
+.settings-page .settings-config-column {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+.settings-page .settings-config-column > .create-user-field-hint { margin: -7px 0 0; }
+.settings-page .settings-config-column > fieldset { width: 100%; min-width: 0; }
+.settings-page .settings-config-card > .settings-installation-note,
+.settings-page .settings-config-card > .create-user-actions { grid-column: 1 / -1; }
+.settings-rate-editor { display: grid; gap: 12px; min-width: 0; }
+.settings-rate-editor .create-user-field { width: min(100%, 320px); }
+.settings-rate-status { margin: 0; color: #71849a; font: 400 11px/17px var(--on-time-font); }
+.settings-rate-actions { display: flex; justify-content: flex-start; }
+.settings-rate-actions button { min-width: 150px; }
+.settings-rate-history { margin: 0; border-top: 1px solid #edf1f6; }
+.settings-rate-history summary { padding: 8px 0; color: #2e4ba9; font: 500 11px/17px var(--on-time-font); cursor: pointer; }
+.settings-rate-history ul { display: grid; gap: 5px; margin: 0; padding: 0 0 4px; list-style: none; }
+.settings-rate-history li { display: flex; justify-content: space-between; gap: 12px; color: #71849a; font: 400 11px/17px var(--on-time-font); }
+.settings-rate-history li span:first-child { color: #34495e; font-weight: 600; }
+@media (max-width: 820px) {
+  .settings-page .settings-config-card { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .settings-page .settings-config-column { gap: 14px; }
+  .settings-page .settings-config-card > .settings-installation-note,
+  .settings-page .settings-config-card > .create-user-actions { grid-column: auto; }
+}
+
 /* Horarios laborales: tarjetas compactas alineadas con la referencia final. */
 .settings-page .schedules-toolbar {
   align-items: center;
@@ -2080,4 +2118,40 @@
   .settings-page .schedule-edit-modal > details .users-table th,
   .settings-page .schedule-edit-modal > details .users-table td { padding-inline: 5px; }
   .settings-page .schedule-edit-modal > details .schedule-version ul { grid-template-columns: 1fr; }
+}
+
+/* Última capa de Configuración general: evita que reglas históricas basadas en
+   nth-child vuelvan a desalinear las nuevas secciones. */
+.settings-page .settings-config-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto;
+  align-items: start;
+  gap: 22px 36px;
+}
+.settings-page .settings-config-column {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  width: 100%;
+}
+.settings-page .settings-config-column > .create-user-field-hint { margin: -7px 0 0; }
+.settings-page .settings-config-column > fieldset { width: 100%; min-width: 0; }
+.settings-page .settings-config-card > .settings-installation-note,
+.settings-page .settings-config-card > .create-user-actions { grid-column: 1 / -1; }
+.settings-rate-editor { display: grid; gap: 12px; min-width: 0; }
+.settings-rate-editor .create-user-field { width: min(100%, 320px); }
+.settings-rate-status { margin: 0; color: #71849a; font: 400 11px/17px var(--on-time-font); }
+.settings-rate-actions { display: flex; justify-content: flex-start; }
+.settings-rate-actions button { min-width: 150px; }
+.settings-rate-history { margin: 0; border-top: 1px solid #edf1f6; }
+.settings-rate-history summary { padding: 8px 0; color: #2e4ba9; font: 500 11px/17px var(--on-time-font); cursor: pointer; }
+.settings-rate-history ul { display: grid; gap: 5px; margin: 0; padding: 0 0 4px; list-style: none; }
+.settings-rate-history li { display: flex; justify-content: space-between; gap: 12px; color: #71849a; font: 400 11px/17px var(--on-time-font); }
+.settings-rate-history li span:first-child { color: #34495e; font-weight: 600; }
+@media (max-width: 820px) {
+  .settings-page .settings-config-card { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .settings-page .settings-config-card > .settings-installation-note,
+  .settings-page .settings-config-card > .create-user-actions { grid-column: auto; }
 }

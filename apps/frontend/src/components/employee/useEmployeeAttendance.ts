@@ -62,6 +62,7 @@ export function useRegisterEmployeeMovement() {
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ['employee-attendance'] }),
+        client.invalidateQueries({ queryKey: ['employee-overtime'] }),
         client.invalidateQueries({ queryKey: ['employee-day'] }),
         client.invalidateQueries({ queryKey: ['attendance'] }),
       ]);

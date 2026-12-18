@@ -6,19 +6,19 @@ import './EmployeeAttendanceActions.css';
 
 type EmployeeAttendanceActionsProps = {
   availableMovements: AttendanceMovementType[];
+  overtimeAvailableMinutes?: number | undefined;
   isPending: boolean;
   error: unknown;
-  successMovement?: AttendanceMovementType;
+  successMovement?: AttendanceMovementType | undefined;
   onMovement: (type: AttendanceMovementType, reason?: string) => void;
 };
 
-export function EmployeeAttendanceActions({ availableMovements, isPending, error, successMovement, onMovement }: EmployeeAttendanceActionsProps) {
+export function EmployeeAttendanceActions({ availableMovements, overtimeAvailableMinutes, isPending, error, successMovement, onMovement }: EmployeeAttendanceActionsProps) {
   const [reasonOpen, setReasonOpen] = useState(false);
   const [reason, setReason] = useState('');
   const temporaryExit = availableMovements.includes('TEMPORARY_EXIT');
-  const orderedMovements: AttendanceMovementType[] = availableMovements.includes('TEMPORARY_EXIT') && availableMovements.includes('MEAL_START')
-    ? ['TEMPORARY_EXIT', 'MEAL_START', ...availableMovements.filter(type => type !== 'TEMPORARY_EXIT' && type !== 'MEAL_START')]
-    : availableMovements;
+  const order: AttendanceMovementType[] = ['OVERTIME_START', 'TEMPORARY_EXIT', 'MEAL_START', 'MEAL_END', 'TEMPORARY_RETURN', 'CHECK_OUT', 'CHECK_IN'];
+  const orderedMovements = [...availableMovements].sort((left, right) => order.indexOf(left) - order.indexOf(right));
   const submitTemporaryExit = () => {
     const value = reason.trim();
     if (!value) return;
@@ -28,11 +28,12 @@ export function EmployeeAttendanceActions({ availableMovements, isPending, error
   };
   const actionLabel = (type: AttendanceMovementType) => ({
     CHECK_IN: 'Entrar en jornada', CHECK_OUT: 'Finalizar jornada', TEMPORARY_EXIT: 'Registrar salida temporal',
-    TEMPORARY_RETURN: 'Finalizar salida temporal', MEAL_START: 'Tomar almuerzo', MEAL_END: 'Finalizar almuerzo',
+    TEMPORARY_RETURN: 'Finalizar salida temporal', MEAL_START: 'Tomar almuerzo', MEAL_END: 'Finalizar almuerzo', OVERTIME_START: 'Realizar horas extra',
   } satisfies Record<AttendanceMovementType, string>)[type];
+  const overtimeLabel = overtimeAvailableMinutes == null ? actionLabel('OVERTIME_START') : `Realizar horas extra (${Math.floor(overtimeAvailableMinutes / 60)} h${overtimeAvailableMinutes % 60 ? ` ${overtimeAvailableMinutes % 60} min` : ''})`;
   return <section className="employee-attendance-actions" aria-labelledby="employee-attendance-actions-title" aria-busy={isPending}>
     <h2 id="employee-attendance-actions-title">Registro de asistencia</h2>
-    {availableMovements.length ? <div className={`employee-attendance-action-list${availableMovements.length === 1 ? ' is-single' : ''}`}>{orderedMovements.map(type => <button key={type} type="button" className={`employee-attendance-action${type === 'TEMPORARY_EXIT' ? ' is-secondary' : ''}${type === 'MEAL_START' ? ' is-meal' : ''}`} disabled={isPending} onClick={() => type === 'TEMPORARY_EXIT' ? setReasonOpen(true) : onMovement(type)}>{type !== 'CHECK_IN' && type !== 'TEMPORARY_EXIT' && type !== 'MEAL_START' && type !== 'MEAL_END' && type !== 'CHECK_OUT' ? <span className="employee-attendance-action-icon"><img src={movementPresentation[type].icon} alt="" /></span> : null}<span>{isPending ? 'Registrando…' : actionLabel(type)}</span></button>)}</div> : null}
+    {availableMovements.length ? <div className={`employee-attendance-action-list${availableMovements.length === 1 ? ' is-single' : ''}`}>{orderedMovements.map(type => <button key={type} type="button" className={`employee-attendance-action${type === 'TEMPORARY_EXIT' ? ' is-secondary' : ''}${type === 'MEAL_START' ? ' is-meal' : ''}${type === 'OVERTIME_START' ? ' is-overtime' : ''}`} disabled={isPending} onClick={() => type === 'TEMPORARY_EXIT' ? setReasonOpen(true) : onMovement(type)}>{type !== 'CHECK_IN' && type !== 'TEMPORARY_EXIT' && type !== 'MEAL_START' && type !== 'MEAL_END' && type !== 'CHECK_OUT' && type !== 'OVERTIME_START' ? <span className="employee-attendance-action-icon"><img src={movementPresentation[type].icon} alt="" /></span> : null}<span>{isPending ? 'Registrando…' : type === 'OVERTIME_START' ? overtimeLabel : actionLabel(type)}</span></button>)}</div> : null}
     {isPending ? <p className="employee-availability" role="status">Solicitando ubicación y confirmando el movimiento…</p> : null}
     {error ? <p className="employee-error" role="alert">{employeeAttendanceError(error)}</p> : null}
     {successMovement ? <p className="employee-attendance-success" role="status">{movementPresentation[successMovement].label} registrado correctamente.</p> : null}

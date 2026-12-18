@@ -1,4 +1,4 @@
-import { getOwnAttendanceState, getOwnDayHistory } from '../api/employeeAttendance';
+import { getOwnAttendanceState, getOwnDayHistory, getOwnOvertime } from '../api/employeeAttendance';
 import type { AttendanceMovementType } from '@checador/contracts';
 import { EmployeeAttendanceActions } from '../components/employee/EmployeeAttendanceActions';
 import { isEmployeeZoneError, useRegisterEmployeeMovement } from '../components/employee/useEmployeeAttendance';
@@ -65,6 +65,7 @@ export function EmployeeStatusPage() {
     queryFn: () => getOwnAttendanceState(session!.user), enabled: Boolean(session), retry: false, staleTime: 0, gcTime: 0 });
   const day = useQuery({ queryKey: ['employee-day', session?.user.id, state.data?.employeeId, state.data?.workDate, state.dataUpdatedAt],
     queryFn: () => getOwnDayHistory(state.data!), enabled: state.isSuccess && !state.isFetching, refetchOnWindowFocus: false, retry: false });
+  const overtime = useQuery({ queryKey: ['employee-overtime', session?.user.id], queryFn: getOwnOvertime, enabled: Boolean(session), refetchOnWindowFocus: false, retry: false, staleTime: 0, gcTime: 0 });
   const movement = useRegisterEmployeeMovement();
   const current = state.isSuccess ? state.data : undefined;
   const personal = current && 'meal' in current ? current : undefined;
@@ -75,6 +76,9 @@ export function EmployeeStatusPage() {
   const statusTitle = isEntryState ? 'Registra tu entrada' : 'Tu estado actual';
   const visualColor = isWorking ? '#5fc2b7' : isOnMeal ? '#df9f64' : visual?.color;
   const availableMovements = current ? (isWorking ? current.availableMovements.filter(type => type !== 'CHECK_IN') : current.availableMovements) : [];
+  const overtimeInfo = overtime.data;
+  const overtimeCanStart = availableMovements.includes('OVERTIME_START');
+  const overtimeIsActive = overtimeInfo?.status === 'ACTIVE';
   const busy = state.isFetching || day.isFetching;
   const history = current && day.isSuccess ? day.data : undefined;
   const effective = history?.effective;
@@ -105,6 +109,7 @@ export function EmployeeStatusPage() {
     setMealReminderOpen(true);
   }, [mealAvailable, mealReminderKey]);
   const formatScheduledTime = (instant: string | null | undefined) => instant ? time(instant) : 'No configurado';
+  const formatMinutes = (minutes: number | null | undefined) => minutes == null ? 'No disponible' : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
   const registerMovement = (type: AttendanceMovementType, reason?: string) => {
     setLastAttemptedMovement(type);
     movement.mutate({ type, ...(reason === undefined ? {} : { reason }) });
@@ -129,8 +134,9 @@ export function EmployeeStatusPage() {
       </p>
       {current ? <>
         <div className="employee-schedule-summary" aria-label="Información de la jornada"><p><span>Horario laboral</span><strong>{formatScheduledTime(personal?.scheduledStartAt)} – {formatScheduledTime(personal?.scheduledEndAt)}</strong></p><p><span>Horario de comida</span><strong>{personal?.meal.scheduled ? `${formatScheduledTime(personal.meal.scheduledStartAt)} – ${formatScheduledTime(personal.meal.scheduledEndAt)}` : 'No programado'}</strong></p>{personal?.nextStateChangeAt ? <p><span>Próximo cambio</span><strong>{formatScheduledTime(personal.nextStateChangeAt)}</strong></p> : null}{personal?.restriction ? <p className="employee-error"><span>Restricción</span><strong>{personal.restriction}</strong></p> : null}</div>
+        {(overtimeCanStart || overtimeIsActive) ? <section className="employee-overtime-summary" aria-labelledby="employee-overtime-title"><h2 id="employee-overtime-title">{overtimeIsActive ? 'Horas extra en curso' : 'Horas extra disponibles'}</h2>{overtimeCanStart && !overtimeIsActive ? <p><span>Disponible hoy</span><strong>{formatMinutes(overtimeInfo?.availableTodayMinutes)}</strong></p> : null}{overtimeIsActive ? <><p><span>Inicio</span><strong>{formatScheduledTime(overtimeInfo?.startedAt)}</strong></p><p><span>Finaliza a más tardar</span><strong>{formatScheduledTime(overtimeInfo?.authorizedUntil)}</strong></p>{overtimeInfo?.recognizedMinutes != null ? <p><span>Tiempo reconocido</span><strong>{formatMinutes(overtimeInfo.recognizedMinutes)}</strong></p> : null}</> : null}</section> : null}
         {isEmployeeZoneError(movement.error) ? <p className="employee-zone-error" role="alert">{lastAttemptedMovement === 'MEAL_END' ? 'Ubícate en tu zona permitida al finalizar.' : 'Ubícate en tu zona autorizada para registrar el movimiento.'}</p> : null}
-        {availableMovements.length || movement.isPending || movement.error || movement.data ? <EmployeeAttendanceActions availableMovements={availableMovements} isPending={movement.isPending} error={isEmployeeZoneError(movement.error) ? undefined : movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} /> : null}
+        {availableMovements.length || movement.isPending || movement.error || movement.data ? <EmployeeAttendanceActions availableMovements={availableMovements} overtimeAvailableMinutes={overtimeInfo?.availableTodayMinutes} isPending={movement.isPending} error={isEmployeeZoneError(movement.error) ? undefined : movement.error} successMovement={movement.data?.movement.type} onMovement={registerMovement} /> : null}
       </> : null}
     </div>
     <section className="employee-day" aria-labelledby="employee-day-title">

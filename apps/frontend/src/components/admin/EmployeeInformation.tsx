@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createEmployeeRequestSchema, updateEmployeeRequestSchema, bindEmployeePhoneRequestSchema, type PublicUser } from '@checador/contracts';
 import { ZodError } from 'zod';
 import { ApiClientError } from '../../api/client';
 import { createEmployee, listEmployees } from '../../api/employees';
 import { getEmployee, updateEmployee, linkEmployee, setEmployeePhone, listSchedules, listZones, getScheduleAssignments, setEmployeeSchedule, setEmployeeZone } from '../../api/employeeManagement';
+import { getEmployeeOvertime, getEmployeeOvertimeAuthorizationHistory, setEmployeeOvertimeAuthorization } from '../../api/overtime';
+import { getOvertimeRate, settingsKeys } from '../../api/settings';
 import { useAuth } from '../../auth/AuthContext';
 import { SensitiveNssField } from './SensitiveNssField';
 import { sanitizePhoneCapture } from '../forms/inputRestrictions';
@@ -21,6 +23,11 @@ function employeeErrorMessage(error: unknown) {
   return 'No se pudo confirmar la operación. Revisa los datos actualizados antes de reintentar.';
 }
 
+function minutesLabel(value: number | null) {
+  if (value === null) return 'Sin límite';
+  return `${Math.floor(value / 60)} h ${value % 60} min`;
+}
+
 export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy: (busy: boolean) => void }) {
   const { session } = useAuth();
   const client = useQueryClient();
@@ -32,6 +39,8 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const [phoneEditing, setPhoneEditing] = useState(false);
   const [phoneError, setPhoneError] = useState('');
   const [identificationEditing, setIdentificationEditing] = useState(false);
+  const [overtimeEditing, setOvertimeEditing] = useState(false);
+  const [overtimeEnabledDraft, setOvertimeEnabledDraft] = useState(false);
   const [selected, setSelected] = useState('');
   const [schedule, setSchedule] = useState('');
   const [zone, setZone] = useState('');
@@ -43,6 +52,9 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const scheduleAssignments = useQuery({ queryKey: ['employees', 'schedule-history', linked?.id], queryFn: () => getScheduleAssignments(linked!.id), enabled: Boolean(linked), staleTime: 0, refetchOnWindowFocus: false });
   const schedules = useQuery({ queryKey: ['employee-management', 'schedules'], queryFn: listSchedules, enabled: Boolean(linked) });
   const zones = useQuery({ queryKey: ['employee-management', 'zones'], queryFn: listZones, enabled: Boolean(linked) });
+  const overtime = useQuery({ queryKey: ['employees', 'overtime', linked?.id], queryFn: () => getEmployeeOvertime(linked!.id), enabled: Boolean(linked), staleTime: 0, refetchOnWindowFocus: false, retry: false });
+  const overtimeAuthorizationHistory = useQuery({ queryKey: ['employees', 'overtime', 'authorization-history', linked?.id], queryFn: () => getEmployeeOvertimeAuthorizationHistory(linked!.id), enabled: Boolean(linked), staleTime: 0, refetchOnWindowFocus: false, retry: false });
+  const overtimeRate = useQuery({ queryKey: settingsKeys.overtimeRate, queryFn: getOvertimeRate, enabled: Boolean(linked), staleTime: 0, refetchOnWindowFocus: false, retry: false });
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ['employees'] }),
@@ -51,6 +63,9 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
       client.invalidateQueries({ queryKey: ['admin-attendance'] }),
       client.invalidateQueries({ queryKey: ['employee-management', 'schedules'] }),
       client.invalidateQueries({ queryKey: ['employees', 'schedule-history'] }),
+      client.invalidateQueries({ queryKey: ['employees', 'overtime', linked?.id] }),
+      client.invalidateQueries({ queryKey: ['employees', 'overtime', 'authorization-history', linked?.id] }),
+      client.invalidateQueries({ queryKey: settingsKeys.overtimeRate }),
     ]);
   };
   const mutation = useMutation({
@@ -64,6 +79,15 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
     setFeedback(''); onBusy(true); mutation.mutate(operation);
   };
   const csrf = session!.csrfToken;
+  const overtimeMutation = useMutation({
+    mutationFn: (enabled: boolean) => setEmployeeOvertimeAuthorization(linked!.id, enabled, csrf),
+    onSuccess: authorization => {
+      setOvertimeEnabledDraft(authorization.overtimeEnabled);
+      setOvertimeEditing(false);
+      setFeedback('Autorización de horas extra guardada.');
+    },
+    onSettled: async () => { try { await refresh(); } finally { inFlight.current = false; onBusy(false); } },
+  });
   const employee = detail.data;
   const latestScheduleAssignment = scheduleAssignments.data?.items[0];
   const programmedSchedule = employee && latestScheduleAssignment && latestScheduleAssignment.scheduleId !== employee.currentSchedule?.scheduleId
@@ -77,9 +101,20 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
     : undefined;
   const mealRanges = [...new Set((selectedSchedule?.days ?? []).filter(day => day.isWorkday && day.mealStartTime && day.mealEndTime).map(day => `${day.mealStartTime} – ${day.mealEndTime}`))];
   const mealSchedule = mealRanges.length === 1 ? mealRanges[0] : mealRanges.length > 1 ? 'Varía según el día' : 'Sin horario de comida';
+  const busy = mutation.isPending || overtimeMutation.isPending;
+  useEffect(() => {
+    if (!overtimeEditing && overtime.data) setOvertimeEnabledDraft(overtime.data.authorized);
+  }, [overtime.data?.authorized, overtimeEditing]);
+  const saveOvertimeAuthorization = () => {
+    if (!linked || inFlight.current || overtimeMutation.isPending) return;
+    inFlight.current = true;
+    setFeedback('');
+    onBusy(true);
+    overtimeMutation.mutate(overtimeEnabledDraft);
+  };
   const form = (title: string, children: ReactNode, save: () => Promise<string>, label: string) => (
     <form className="employee-info-section" onSubmit={event => { event.preventDefault(); run(save); }}>
-      <fieldset disabled={mutation.isPending} className="create-user-fields employee-info-fields">
+      <fieldset disabled={busy} className="create-user-fields employee-info-fields">
         <legend><span>{title}</span><button className="employee-info-inline-save" type="submit" title={label} aria-label={label}><img src={checkCircleIcon} alt="" aria-hidden="true" /></button></legend>{children}
       </fieldset>
     </form>
@@ -90,11 +125,11 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   if (employees.isPending || (linked && detail.isPending)) return <p role="status">Cargando información laboral…</p>;
   if (employees.isError || (linked && detail.isError)) return <div role="alert"><p>No se pudo consultar el perfil laboral.</p><button type="button" onClick={() => { void employees.refetch(); if (linked) void detail.refetch(); }}>Reintentar</button></div>;
 
-  return <div className="employee-information" aria-busy={mutation.isPending}>
+  return <div className="employee-information" aria-busy={busy}>
     <p className="create-user-field-hint">Cada sección se guarda por separado. Los cambios laborales no guardan los datos de cuenta.</p>
-    {mutation.isPending ? <p role="status">Guardando y actualizando información…</p> : null}
+    {busy ? <p role="status">Guardando y actualizando información…</p> : null}
     {feedback ? <p role="status">{feedback}</p> : null}
-    {mutation.isError ? <p role="alert" className="create-user-error">{employeeErrorMessage(mutation.error)} Los cambios anteriores se conservan.</p> : null}
+    {mutation.isError || overtimeMutation.isError ? <p role="alert" className="create-user-error">{employeeErrorMessage(mutation.isError ? mutation.error : overtimeMutation.error)} Los cambios anteriores se conservan.</p> : null}
     {!linked ? <>
       <p>Esta cuenta no tiene un perfil laboral vinculado.</p>
       {form('Crear perfil laboral', <>
@@ -170,6 +205,26 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
       </section>
       <section className="employee-info-edit-card">
         {zones.isPending ? <p>Cargando zonas…</p> : zones.isError ? <p role="alert">No se pudieron consultar zonas. <button type="button" onClick={() => void zones.refetch()}>Reintentar</button></p> : <>{form('Zonas autorizadas', <label className="create-user-roles"><span className="employee-info-visually-hidden">Agregar zona nueva</span><CustomSelect value={zone} required onChange={setZone} options={[{ value: '', label: 'Agregar zona nueva' }, ...(zones.data?.filter(z => z.currentVersion?.enabled && !employee.authorizedZones.some(a => a.zoneId === z.id)).map(z => ({ value: z.id, label: z.currentVersion?.name ?? 'Zona' })) ?? [])]} />{!zones.data?.some(z => z.currentVersion?.enabled) ? <p>No hay zonas habilitadas. Su creación se realiza fuera de este modal.</p> : null}</label>, async () => { await setEmployeeZone(employee.id, zone, true, csrf); setZone(''); return 'Zona autorizada.'; }, 'Guardar zona')}{employee.authorizedZones.length ? <ul>{employee.authorizedZones.map(z => <li key={z.zoneId}><span>{z.name}</span><button type="button" className="employee-info-remove-zone" disabled={mutation.isPending} title={`Retirar zona ${z.name}`} aria-label={`Retirar zona ${z.name}`} onClick={() => { if (window.confirm(`¿Retirar la zona ${z.name}?`)) run(async () => { await setEmployeeZone(employee.id, z.zoneId, false, csrf); return 'Autorización de zona retirada.'; }); }}>×</button></li>)}</ul> : <p>Sin zonas autorizadas.</p>}</>}
+      </section>
+      <section className="employee-info-edit-card employee-info-overtime-card" aria-labelledby="employee-overtime-title">
+        <div className="employee-info-section-heading">
+          <h3 id="employee-overtime-title">Horas extraordinarias</h3>
+          {!overtimeEditing ? <button type="button" className="employee-info-icon-button" title="Editar autorización de horas extra" aria-label="Editar autorización de horas extra" disabled={busy || overtime.isPending} onClick={() => { setOvertimeEnabledDraft(overtime.data?.authorized ?? false); setOvertimeEditing(true); }}><img src={editIcon} alt="" aria-hidden="true" /></button> : <span className="employee-info-overtime-actions"><button type="button" className="employee-info-inline-save" title="Guardar autorización de horas extra" aria-label="Guardar autorización de horas extra" disabled={busy} onClick={saveOvertimeAuthorization}><img src={checkCircleIcon} alt="" aria-hidden="true" /></button><button type="button" className="employee-info-phone-cancel" title="Cancelar edición" aria-label="Cancelar edición" disabled={busy} onClick={() => { setOvertimeEnabledDraft(overtime.data?.authorized ?? false); setOvertimeEditing(false); }}>×</button></span>}
+        </div>
+        {overtime.isPending ? <p role="status">Consultando autorización…</p> : overtime.isError ? <p role="alert" className="create-user-error">No se pudo consultar la configuración de horas extra. <button type="button" onClick={() => void overtime.refetch()}>Reintentar</button></p> : <>
+          <div className="employee-info-overtime-status"><span>Autorización</span><output>{overtime.data?.authorized ? 'Autorizado' : 'No autorizado'}</output></div>
+          {overtimeEditing ? <label className="settings-toggle employee-info-overtime-toggle"><input type="checkbox" checked={overtimeEnabledDraft} onChange={event => setOvertimeEnabledDraft(event.target.checked)} />Permitir realizar horas extra</label> : null}
+          <dl className="employee-info-overtime-summary">
+            <div><dt>Límite diario</dt><dd>{minutesLabel(overtime.data?.dailyLimitMinutes ?? 240)}</dd></div>
+            <div><dt>Límite semanal</dt><dd>{overtime.data ? minutesLabel(overtime.data.weeklyLimitMinutes) : 'No disponible'}</dd></div>
+            <div><dt>Horas realizadas esta semana</dt><dd>{overtime.data ? minutesLabel(overtime.data.weeklyConsumedMinutes) : 'No disponible'}</dd></div>
+            <div><dt>Saldo semanal disponible</dt><dd>{overtime.data?.weeklyLimitMinutes === null ? 'Sin límite' : overtime.data ? minutesLabel(overtime.data.weeklyRemainingMinutes) : 'No disponible'}</dd></div>
+          </dl>
+          {!overtime.data?.authorized ? <p className="create-user-field-hint">La autorización no garantiza disponibilidad: también se requiere límite y tarifa vigentes.</p> : null}
+          {overtimeRate.isSuccess && !overtimeRate.data ? <p className="create-user-field-hint">No existe una tarifa vigente; la autorización queda guardada, pero no habrá disponibilidad efectiva de horas extra.</p> : null}
+          {overtimeRate.isError ? <p className="create-user-field-hint">No se pudo consultar la tarifa vigente.</p> : null}
+          {overtimeAuthorizationHistory.isError ? <p className="create-user-field-hint">No se pudo consultar el historial de autorizaciones.</p> : <details className="employee-info-overtime-history"><summary>Ver historial de autorizaciones</summary>{overtimeAuthorizationHistory.isPending ? <p role="status">Cargando historial…</p> : overtimeAuthorizationHistory.data?.items.length ? <ul>{overtimeAuthorizationHistory.data.items.map(item => <li key={item.id}><span>{item.overtimeEnabled ? 'Autorizado' : 'No autorizado'}</span><span>{new Date(item.effectiveFrom).toLocaleString('es-MX')}</span></li>)}</ul> : <p>No hay versiones registradas.</p>}</details>}
+        </>}
       </section>
       </div>
     </> : null}

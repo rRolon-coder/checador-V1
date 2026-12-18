@@ -88,6 +88,24 @@
 .employee-history-section ul { margin: 0 0 12px; }
 .employee-history-section li { margin: 8px 0; }
 .employee-history-snapshot { padding-bottom: 10px; }
+.employee-info-overtime-card { min-width: 0; }
+.employee-info-overtime-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.employee-info-overtime-status span,
+.employee-info-overtime-summary dt { color: #30579f; font: 500 12px/17px var(--on-time-font); }
+.employee-info-overtime-status output,
+.employee-info-overtime-summary dd { margin: 0; color: #5a6b6d; font: 500 14px/20px var(--on-time-font); }
+.employee-info-overtime-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: #5a6b6d; font: 500 13px/18px var(--on-time-font); cursor: pointer; }
+.employee-info-overtime-toggle input { width: 17px; height: 17px; margin: 0; accent-color: #4797e3; }
+.employee-info-overtime-toggle input:focus-visible { outline: 2px solid #4797e3; outline-offset: 2px; }
+.employee-info-overtime-actions { display: inline-flex; align-items: center; gap: 8px; }
+.employee-info-overtime-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin: 0; }
+.employee-info-overtime-summary div { display: grid; gap: 3px; min-width: 0; }
+.employee-info-overtime-history { margin-top: 2px; border-top: 1px solid #edf1f6; }
+.employee-info-overtime-history summary { padding: 8px 0; color: #2e4ba9; font: 500 11px/17px var(--on-time-font); cursor: pointer; }
+.employee-info-overtime-history ul { display: grid; gap: 5px; margin: 0; padding: 0 0 4px; list-style: none; }
+.employee-info-overtime-history li { display: flex; justify-content: space-between; gap: 12px; color: #71849a; font: 400 11px/17px var(--on-time-font); }
+.employee-info-overtime-history li span:first-child { color: #34495e; font-weight: 600; }
 @media (max-width: 480px) {
   .admin-dashboard .employee-information button, .admin-dashboard .edit-user-tabs button { min-height: 44px; }
+  .employee-info-overtime-summary { grid-template-columns: 1fr; }
 }

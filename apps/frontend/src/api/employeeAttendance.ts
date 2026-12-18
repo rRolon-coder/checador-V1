@@ -1,4 +1,4 @@
-import { attendanceHistoryDetailSchema, attendanceStateSchema, personalStateSchema, webMovementSchema, webReceiptSchema, type PublicUser, type AttendanceState, type WebMovement, type WebReceipt, type AttendanceMovementType } from '@checador/contracts';
+import { attendanceHistoryDetailSchema, attendanceStateSchema, overtimeBalanceSchema, personalStateSchema, webMovementSchema, webReceiptSchema, type PublicUser, type AttendanceState, type WebMovement, type WebReceipt, type AttendanceMovementType } from '@checador/contracts';
 import { apiRequest, ApiClientError } from './client';
 import { findEmployeeForUser } from './employees';
 
@@ -17,6 +17,10 @@ export async function getOwnAttendanceState(user: Pick<PublicUser, 'id' | 'roles
 
 export async function getPersonalAttendanceState() {
   return personalStateSchema.parse(await apiRequest('/api/attendance/me/state', { notifyAuthFailure: true }));
+}
+
+export async function getOwnOvertime() {
+  return overtimeBalanceSchema.parse(await apiRequest('/api/attendance/me/overtime', { notifyAuthFailure: true }));
 }
 
 export function createWebMovementAttempt(type: AttendanceMovementType, location: WebMovement['location'], reason?: string): WebMovementAttempt {

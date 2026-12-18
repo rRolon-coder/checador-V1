@@ -11,6 +11,7 @@ import './CreateUserModal.css';
 import { PasswordField } from '../forms/PasswordField';
 import { sanitizePhoneCapture, sanitizeUsernameCapture } from '../forms/inputRestrictions';
 import { CustomSelect } from '../forms/CustomSelect';
+import { setEmployeeOvertimeAuthorization } from '../../api/overtime';
 
 function employeeWriteError(error: unknown) {
   return error instanceof ApiClientError && error.response.code === 'EMPLOYEE_NSS_CONFLICT'
@@ -33,6 +34,8 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
   const [socialSecurityNumber, setSocialSecurityNumber] = useState('');
   const [phone, setPhone] = useState('+52');
   const [createdEmployee, setCreatedEmployee] = useState<EmployeeSummary | null>(null);
+  const [overtimeEnabled, setOvertimeEnabled] = useState(false);
+  const [overtimeAuthorizationPending, setOvertimeAuthorizationPending] = useState(false);
   const [step, setStep] = useState<'account' | 'employee' | 'phone'>('account');
   const normalizedPhone = phone.trim().replace(/[\s()-]/g, '');
   const optionalPhone = normalizedPhone === '+52' ? '' : normalizedPhone;
@@ -44,6 +47,33 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
     element?.showModal();
     return () => element?.close();
   }, []);
+
+  useEffect(() => {
+    if (!needsEmployee) {
+      setOvertimeEnabled(false);
+      setOvertimeAuthorizationPending(false);
+    }
+  }, [needsEmployee]);
+
+  const invalidateCreatedRecords = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['users'] }),
+      queryClient.invalidateQueries({ queryKey: ['employees'] }),
+    ]);
+  };
+
+  const retryOvertimeAuthorization = useMutation({
+    mutationFn: async () => {
+      if (!createdEmployee) throw new Error('No existe un trabajador vinculado para autorizar horas extra.');
+      return setEmployeeOvertimeAuthorization(createdEmployee.id, true, session!.csrfToken);
+    },
+    retry: false,
+    onSuccess: async () => {
+      setOvertimeAuthorizationPending(false);
+      await invalidateCreatedRecords();
+      onClose();
+    },
+  });
 
   const mutation = useMutation({
     retry: false,
@@ -74,20 +104,23 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
           const current = createdEmployee ? await getEmployee(employee.id) : employee;
           if (current.phoneE164 !== optionalPhone) await setEmployeePhone(employee.id, optionalPhone, session!.csrfToken);
         }
+        if (overtimeEnabled) {
+          try {
+            await setEmployeeOvertimeAuthorization(employee.id, true, session!.csrfToken);
+            setOvertimeAuthorizationPending(false);
+          } catch (error) {
+            setOvertimeAuthorizationPending(true);
+            throw error;
+          }
+        }
       }
     },
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['users'] }),
-        queryClient.invalidateQueries({ queryKey: ['employees'] }),
-      ]);
+      await invalidateCreatedRecords();
       onClose();
     },
     onError: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['users'] }),
-        queryClient.invalidateQueries({ queryKey: ['employees'] }),
-      ]);
+      await invalidateCreatedRecords();
     },
     onSettled: () => { submitting.current = false; },
   });
@@ -118,21 +151,31 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
       setValidationError('Ingresa un teléfono internacional válido: +, código de país y número (entre 8 y 15 dígitos), o déjalo vacío para completarlo después.');
       return;
     }
+    if (!needsEmployee) setOvertimeEnabled(false);
     submitting.current = true;
     mutation.mutate();
   };
+  const busy = mutation.isPending || retryOvertimeAuthorization.isPending;
   const error = validationError ?? (mutation.isError
-    ? step === 'phone' ? `La cuenta y el perfil laboral ya están creados. No se pudo confirmar el teléfono. ${employeeWriteError(mutation.error)} Puedes corregirlo y reintentar sólo este paso o completarlo después desde Editar usuario → Información laboral.` : mutation.error instanceof ApiClientError ? employeeWriteError(mutation.error) : createdUser
-      ? 'No fue posible completar el perfil laboral. Reintenta para comprobar la vinculación y completar el registro.'
-      : 'No fue posible crear la cuenta. Intenta nuevamente.'
-    : null);
+    ? overtimeAuthorizationPending
+      ? `La cuenta y el trabajador se crearon correctamente, pero no se pudo guardar la autorización de horas extra. ${employeeWriteError(mutation.error)} Puedes reintentar sólo esa autorización.`
+      : step === 'phone'
+        ? `La cuenta y el perfil laboral ya están creados. No se pudo confirmar el teléfono. ${employeeWriteError(mutation.error)} Puedes corregirlo y reintentar sólo este paso o completarlo después desde Editar usuario → Información laboral.`
+        : mutation.error instanceof ApiClientError
+          ? employeeWriteError(mutation.error)
+          : createdUser
+            ? 'No fue posible completar el perfil laboral. Reintenta para comprobar la vinculación y completar el registro.'
+            : 'No fue posible crear la cuenta. Intenta nuevamente.'
+    : retryOvertimeAuthorization.isError
+      ? `No se pudo guardar la autorización de horas extra. ${employeeWriteError(retryOvertimeAuthorization.error)} Puedes reintentar.`
+      : null);
 
   return (
     <dialog ref={dialog} className="create-user-modal" aria-labelledby="create-user-title"
-      onCancel={(event) => { event.preventDefault(); if (!submitting.current) onClose(); }}>
+      onCancel={(event) => { event.preventDefault(); if (!submitting.current && !busy) onClose(); }}>
       <h2 id="create-user-title">{existingUser ? 'Completar perfil de trabajador' : 'Crear nuevo usuario'}</h2>
-      <form onSubmit={submit} aria-busy={mutation.isPending}>
-        <fieldset className="create-user-fields" disabled={mutation.isPending}>
+      <form onSubmit={submit} aria-busy={busy}>
+        <fieldset className="create-user-fields" disabled={busy}>
           <legend className="create-user-sr-only">Datos de la nueva cuenta</legend>
           <div className="create-user-field">
             <label htmlFor="create-user-username">Nombre de usuario</label>
@@ -160,7 +203,7 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
           </label> : null}
           <label className="create-user-roles">
             <span className="create-user-sr-only">Selecciona un rol</span>
-            <CustomSelect disabled={!!createdUser} value={roles.join(',')} onChange={(value) => setRoles(value ? value.split(',') as Role[] : [])} required options={[{ value: '', label: 'Selecciona un rol', disabled: true }, { value: 'ADMIN', label: 'Administrador' }, { value: 'AUDITOR', label: 'Auditor' }, { value: 'EMPLOYEE', label: 'Trabajador' }, { value: 'ADMIN,EMPLOYEE', label: 'Administrador y Trabajador' }]} />
+            <CustomSelect disabled={!!createdUser} value={roles.join(',')} onChange={(value) => { const nextRoles = value ? value.split(',') as Role[] : []; setRoles(nextRoles); if (!nextRoles.includes('EMPLOYEE')) setOvertimeEnabled(false); }} required options={[{ value: '', label: 'Selecciona un rol', disabled: true }, { value: 'ADMIN', label: 'Administrador' }, { value: 'AUDITOR', label: 'Auditor' }, { value: 'EMPLOYEE', label: 'Trabajador' }, { value: 'ADMIN,EMPLOYEE', label: 'Administrador y Trabajador' }]} />
           </label>
           {needsEmployee ? <><div className="create-user-field">
             <label htmlFor="create-user-employee-number">Número de empleado</label>
@@ -183,6 +226,7 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
             <p id="create-user-phone-hint" className="create-user-field-hint">Dato de contacto opcional del trabajador.</p>
             <p id="create-user-phone-optional" className="create-user-field-hint">Puedes cambiar el código de país. Si lo dejas vacío o sólo con +52, podrás vincularlo después en Editar usuario → Información laboral.</p>
           </div></> : null}
+          {needsEmployee ? <label className="create-user-overtime-toggle"><input type="checkbox" checked={overtimeEnabled} onChange={event => setOvertimeEnabled(event.target.checked)} />Permitir realizar horas extra</label> : null}
         </fieldset>
         <div className="create-user-feedback">
           {!createdUser ? <p id="create-user-password-hint">Contraseña temporal: mínimo 12 caracteres.</p> : null}
@@ -190,10 +234,11 @@ export function CreateUserModal({ onClose, existingUser }: { onClose: () => void
             Si cierras, puedes retomar desde «Administrar acceso» de esta cuenta y «Completar perfil de trabajador».</p> : null}
           <p>Rol seleccionado: {roles.map((role) => ({ ADMIN: 'Administrador', AUDITOR: 'Auditor', EMPLOYEE: 'Trabajador' })[role]).join(', ') || 'Ninguno'}</p>
           {error ? <p className="create-user-error" role="alert">{error}</p> : null}
+          {overtimeAuthorizationPending ? <button type="button" className="create-user-inline-retry" disabled={retryOvertimeAuthorization.isPending} onClick={() => retryOvertimeAuthorization.mutate()}>{retryOvertimeAuthorization.isPending ? 'Guardando autorización…' : 'Reintentar autorización de horas extra'}</button> : null}
         </div>
         <div className="create-user-actions">
-          <button type="submit" disabled={mutation.isPending}>{mutation.isPending ? 'Creando…' : createdEmployee ? optionalPhone ? 'Guardar teléfono' : 'Finalizar sin teléfono' : createdUser ? 'Completar perfil' : 'Crear usuario'}</button>
-          <button type="button" disabled={mutation.isPending} onClick={onClose}>{createdUser ? 'Cerrar' : 'Cancelar'}</button>
+          <button type="submit" disabled={busy || overtimeAuthorizationPending}>{mutation.isPending ? 'Creando…' : createdEmployee ? optionalPhone ? 'Guardar teléfono' : 'Finalizar sin teléfono' : createdUser ? 'Completar perfil' : 'Crear usuario'}</button>
+          <button type="button" disabled={busy} onClick={onClose}>{createdUser ? 'Cerrar' : 'Cancelar'}</button>
         </div>
       </form>
     </dialog>

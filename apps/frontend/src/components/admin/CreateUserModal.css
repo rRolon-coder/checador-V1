@@ -72,6 +72,14 @@
 .create-user-field { display: grid; gap: 5px; min-width: 0; }
 .create-user-field > label { font-size: 12px; font-weight: 500; }
 .create-user-field-hint { color: #687487; font-size: 10px; font-weight: 400; line-height: 1.5; }
+.create-user-fields > label.create-user-overtime-toggle { display: inline-flex; align-items: center; justify-content: flex-start; gap: 9px; width: fit-content; min-height: 32px; color: var(--admin-heading); font: 500 12px/18px var(--on-time-font); cursor: pointer; }
+.create-user-overtime-toggle input[type="checkbox"] { box-sizing: border-box; flex: 0 0 17px; width: 17px; min-width: 17px; height: 17px; min-height: 17px; margin: 0; padding: 0; border: 1px solid var(--admin-blue); border-radius: 2px; appearance: none; background: #fff; box-shadow: none; cursor: pointer; }
+.create-user-overtime-toggle input[type="checkbox"]:checked { background: var(--admin-blue); }
+.create-user-overtime-toggle input[type="checkbox"]:checked::after { display: block; width: 7px; height: 4px; margin: 4px 0 0 4px; border-bottom: 2px solid #fff; border-left: 2px solid #fff; content: ''; transform: rotate(-45deg); }
+.create-user-overtime-toggle input[type="checkbox"]:focus-visible { outline: 2px solid var(--admin-blue); outline-offset: 2px; }
+.create-user-inline-retry { margin-top: 8px; padding: 0; border: 0; background: transparent; color: var(--admin-blue); font: 500 11px/17px var(--on-time-font); text-decoration: underline; cursor: pointer; }
+.create-user-inline-retry:focus-visible { outline: 2px solid var(--admin-blue); outline-offset: 2px; }
+.create-user-inline-retry:disabled { opacity: .55; cursor: wait; }
 .create-user-sensitive-input { position: relative; }
 .create-user-sensitive-input input { padding-right: 48px; }
 .create-user-sensitive-toggle {

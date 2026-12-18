@@ -2,10 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { WorkforceSettingsInput } from '@checador/contracts';
 import { useAuth } from '../../auth/AuthContext';
 import { ApiClientError } from '../../api/client';
-import { getCurrentSettings, getProgrammedSettings, getSettingsHistory, initializeSettings, saveWorkforceSettings, settingsKeys } from '../../api/settings';
+import { getCurrentSettings, getOvertimeRate, getOvertimeRateHistory, getProgrammedSettings, getSettingsHistory, initializeSettings, saveOvertimeRate, saveWorkforceSettings, settingsKeys } from '../../api/settings';
 
 export function settingsError(error: unknown) {
   if (error instanceof ApiClientError) {
+    if (error.response.code === 'SETTINGS_VERSION_CONFLICT') {
+      return 'Ya existe una configuración para esa vigencia. Recarga la configuración e inténtalo de nuevo.';
+    }
+    if (error.response.code === 'RATE_CONFLICT') {
+      return 'Ya existe una tarifa para esa vigencia. Recarga el historial e inténtalo de nuevo.';
+    }
     if (error.response.code === 'WEEKLY_ORDINARY_LIMIT_EXCEEDED') {
       const details = Array.isArray(error.response.details) ? error.response.details : [];
       const names = details.flatMap(item => item && typeof item === 'object' && 'name' in item && typeof item.name === 'string' ? [item.name] : []);
@@ -25,6 +31,11 @@ export function useSettings() {
 export function useSettingsHistory(enabled: boolean) {
   return useQuery({ queryKey: settingsKeys.history, queryFn: getSettingsHistory, enabled, retry: false });
 }
+export function useOvertimeRates(enabled = true) {
+  const current = useQuery({ queryKey: settingsKeys.overtimeRate, queryFn: getOvertimeRate, enabled, refetchOnMount: 'always', retry: false });
+  const history = useQuery({ queryKey: settingsKeys.overtimeRateHistory, queryFn: getOvertimeRateHistory, enabled, refetchOnMount: 'always', retry: false });
+  return { current, history };
+}
 function useSettingsMutation<T, R>(mutationFn: (input: T, csrfToken: string) => Promise<R>) {
   const { session } = useAuth();
   const client = useQueryClient();
@@ -38,3 +49,17 @@ export function useInitializeSettings() {
   return useMutation({ mutationFn: () => initializeSettings(session!.csrfToken), retry: false, onSettled: async () => client.invalidateQueries({ queryKey: settingsKeys.all }) });
 }
 export function useSaveWorkforceSettings() { return useSettingsMutation<WorkforceSettingsInput, Awaited<ReturnType<typeof saveWorkforceSettings>>>(saveWorkforceSettings); }
+export function useSaveOvertimeRate() {
+  const { session } = useAuth();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { currency: 'MXN'; hourlyRate: string }) => saveOvertimeRate(input, session!.csrfToken),
+    retry: false,
+    onSettled: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: settingsKeys.overtimeRate }),
+        client.invalidateQueries({ queryKey: settingsKeys.overtimeRateHistory }),
+      ]);
+    },
+  });
+}
