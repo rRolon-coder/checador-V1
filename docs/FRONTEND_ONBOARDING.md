@@ -1573,6 +1573,22 @@ Para el porcentaje de integración se cuentan únicamente capacidades del backen
 
 Persisten limitaciones del backend, como la ausencia de una consulta global de actividad reciente, la imposibilidad de volver a descargar paquetes de evidencia ya generados y la falta de zona horaria autorizada en los contratos del trabajador. No quedan conexiones adicionales que puedan completarse exclusivamente desde frontend sin un endpoint o contrato adicional. Los apartados de estadísticas adicionales, historial de zonas, historial laboral, configuración, reportes y extracciones conservan una distribución provisional pendiente de la propuesta definitiva de Figma.
 
+### Dashboard ADMIN — bloque 18
+
+Se retiró de la interfaz el bloque visual **Actividad reciente**; no se eliminaron
+registros, historiales ni servicios de auditoría. Los totales de entradas y salidas
+definitivas del día ahora se muestran en el encabezado, junto al botón **Actualizar**.
+
+Los indicadores laborales se presentan en un carrusel manual, sin dependencias nuevas,
+con páginas de estados laborales, jornadas y movimientos, y puntualidad y salidas.
+Se conserva una página de horas extraordinarias únicamente cuando la respuesta real
+del backend incluye las métricas correspondientes en `metrics`; actualmente los
+contratos no exponen un bloque nombrado de indicadores de horas extra. Las claves
+observadas por el backend para esos agregados son `worker_OVERTIME_WORKING`,
+`overtime_ACTIVE`, `overtimeMinutes` y `availableMinutes`; la interfaz no calcula
+valores a partir de la página visible de colaboradores. La configuración de las
+páginas mantiene una altura estable y las gráficas quedan inmediatamente debajo.
+
 Quedan pendientes pruebas funcionales con datos reales: cambios de zona horaria,
 versiones futuras y desactivadas, historial del trabajador con jornadas y
 movimientos, series con varios días, errores de permisos/sesión, paginación y
