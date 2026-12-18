@@ -6,6 +6,8 @@
 
 # Arquitectura técnica
 
+El exportador XLSX escribe en memoria mediante ExcelJS. Cualquier incorporación de importaciones, imágenes o rutas externas requiere revisar [el análisis de dependencias](DEPENDENCY_SECURITY.md).
+
 Propuesta de implementación pragmática basada en REQUIREMENTS.md. Monorepo npm workspaces: apps/backend, apps/frontend, packages/contracts, docs, infrastructure/caddy. Node 24 LTS, TypeScript strict, Express 5, React/Vite, PostgreSQL 18, Drizzle/pg, Zod, OpenAPI, React Router, TanStack Query, React Hook Form, Tailwind/shadcn, express-session/connect-pg-simple, Argon2id, Pino, ExcelJS, PDFKit, Vitest/Supertest. Confirmar compatibilidad al instalar, fijar lockfile. No añadir servicios innecesarios.
 
 ## Organización y límites

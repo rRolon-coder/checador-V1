@@ -4,6 +4,8 @@
 
 # Operación del servidor
 
+Antes de desplegar, ejecutar `npm run security:audit` y revisar [las dependencias de producción y los criterios de aceptación](DEPENDENCY_SECURITY.md). Los riesgos de ExcelJS siguen pendientes de decisión.
+
 Usar la función dc de [instalación](DEPLOYMENT.md). Mantener logs con acceso restringido. Docker limita cada servicio a cinco archivos de 10 MB. No habilitar trazas de cuerpos, consultas HTTP, credenciales ni mensajes.
 
 ```bash

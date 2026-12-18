@@ -296,3 +296,7 @@ settings iniciales, reactivaciones, permisos append-only y acceso HTTP por rol/C
 ## Fase 13
 
 [Horas extraordinarias, configuración, permisos y evidencia](docs/HORAS_EXTRA.md). Esta ampliación sustituye la exclusión anterior de horas extra.
+
+## Seguridad de dependencias
+
+Ejecutar `npm run security:audit` antes de publicar. Consultar [riesgos pendientes y comparativa de exportadores](docs/DEPENDENCY_SECURITY.md).

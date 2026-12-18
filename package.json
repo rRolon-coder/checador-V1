@@ -12,6 +12,7 @@
     "packages/*"
   ],
   "scripts": {
+    "security:audit": "npm audit --omit=dev -w @checador/backend -w @checador/contracts",
     "push:keys:generate":"npm run push:keys:generate -w @checador/backend",
     "predev": "npm run build -w @checador/contracts",
     "dev": "concurrently --names backend,frontend --prefix-colors blue,magenta \"npm run dev -w @checador/backend\" \"npm run dev -w @checador/frontend\"",
