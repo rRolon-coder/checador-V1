@@ -7,7 +7,7 @@ export type CustomSelectOption = { value: string; label: string; disabled?: bool
 type CustomSelectProps = {
   value: string;
   options: CustomSelectOption[];
-  onChange: (value: string) => void;
+  onChange?: (value: string) => void;
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
@@ -42,7 +42,7 @@ export function CustomSelect({ value, options, onChange, placeholder = 'Seleccio
   const closeMenu = () => { setOpen(false); setHighlighted(-1); };
   const choose = (option: CustomSelectOption) => {
     if (option.disabled) return;
-    onChange(option.value);
+    onChange?.(option.value);
     closeMenu();
     buttonRef.current?.focus();
   };
@@ -50,7 +50,7 @@ export function CustomSelect({ value, options, onChange, placeholder = 'Seleccio
     const available = options.map((option, index) => option.disabled ? -1 : index).filter(index => index >= 0);
     if (!available.length) return;
     const current = available.indexOf(highlighted);
-    setHighlighted(available[(current + direction + available.length) % available.length] ?? available[0]);
+    setHighlighted(available[(current + direction + available.length) % available.length] ?? available[0] ?? -1);
   };
 
   useEffect(() => {

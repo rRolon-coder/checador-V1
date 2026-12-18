@@ -7,7 +7,7 @@ import {
   employeeConfigurationSnapshotSchema, zoneAssignmentHistoryResponseSchema,
   type UpdateEmployeeRequest,
 } from '@checador/contracts';
-import { getSchedulesPage } from './schedules';
+import { getScheduleAssignedEmployees, getSchedulesPage } from './schedules';
 import { getZonesPage } from './zones';
 import { apiRequest } from './client';
 
@@ -32,6 +32,20 @@ export async function listSchedules() {
     const result = await getSchedulesPage(page, 100);
     items.push(...result.items);
     if (page * result.pageSize >= result.total) return items;
+  }
+}
+
+/**
+ * Obtiene todas las asignaciones vigentes expuestas por el catálogo de un
+ * horario. La API es paginada, por lo que el filtro de usuarios no depende de
+ * una sola página de resultados.
+ */
+export async function listScheduleAssignedEmployeeIds(scheduleId: string) {
+  const employeeIds: string[] = [];
+  for (let page = 1; ; page++) {
+    const result = await getScheduleAssignedEmployees(scheduleId, page, 100);
+    employeeIds.push(...result.items.map((item) => item.employeeId));
+    if (page * result.pageSize >= result.total) return employeeIds;
   }
 }
 export async function listZones() {

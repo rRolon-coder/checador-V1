@@ -4,20 +4,20 @@ import { createEmployeeRequestSchema, updateEmployeeRequestSchema, bindEmployeeP
 import { ZodError } from 'zod';
 import { ApiClientError } from '../../api/client';
 import { createEmployee, listEmployees } from '../../api/employees';
-import { getEmployee, updateEmployee, linkEmployee, setEmployeePhone, listSchedules, listZones, getScheduleAssignments, getEmployeeStatusHistory, getEmployeePhoneHistory, getEmployeeConfigurationSnapshot, getEmployeeZoneHistory, setEmployeeSchedule, setEmployeeZone } from '../../api/employeeManagement';
+import { getEmployee, updateEmployee, linkEmployee, setEmployeePhone, listSchedules, listZones, getScheduleAssignments, setEmployeeSchedule, setEmployeeZone } from '../../api/employeeManagement';
 import { useAuth } from '../../auth/AuthContext';
 import { SensitiveNssField } from './SensitiveNssField';
 import { sanitizePhoneCapture } from '../forms/inputRestrictions';
 import { CustomSelect } from '../forms/CustomSelect';
-
-const laborStatusLabels = { ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' } as const;
+import checkCircleIcon from '../../assets/icons/figma/clarity-check-circle-line.svg';
+import editIcon from '../../assets/icons/Accions/boxicons_edit-alt-filled.svg';
 
 function employeeErrorMessage(error: unknown) {
   if (error instanceof ApiClientError && error.response.code === 'EMPLOYEE_NSS_CONFLICT') {
     return 'El NSS ya está registrado para otro trabajador. Ingresa un NSS distinto.';
   }
   if (error instanceof ApiClientError) return error.message;
-  if (error instanceof ZodError) return 'Revisa la fecha de contratación y el NSS antes de guardar.';
+  if (error instanceof ZodError) return 'Revisa los datos del formulario antes de guardar.';
   return 'No se pudo confirmar la operación. Revisa los datos actualizados antes de reintentar.';
 }
 
@@ -29,10 +29,12 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const [hireDate, setHireDate] = useState<string | undefined>();
   const [socialSecurityNumber, setSocialSecurityNumber] = useState<string | undefined>();
   const [phone, setPhone] = useState('');
+  const [phoneEditing, setPhoneEditing] = useState(false);
+  const [phoneError, setPhoneError] = useState('');
+  const [identificationEditing, setIdentificationEditing] = useState(false);
   const [selected, setSelected] = useState('');
   const [schedule, setSchedule] = useState('');
   const [zone, setZone] = useState('');
-  const [historyOpen, setHistoryOpen] = useState({ status: false, phones: false, schedules: false, zones: false, configurations: false });
   const inFlight = useRef(false);
   const [feedback, setFeedback] = useState('');
   const employees = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees, staleTime: 0, refetchOnWindowFocus: false });
@@ -40,22 +42,12 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const detail = useQuery({ queryKey: ['employees', 'detail', linked?.id], queryFn: () => getEmployee(linked!.id), enabled: Boolean(linked), refetchOnWindowFocus: false });
   const schedules = useQuery({ queryKey: ['employee-management', 'schedules'], queryFn: listSchedules, enabled: Boolean(linked) });
   const zones = useQuery({ queryKey: ['employee-management', 'zones'], queryFn: listZones, enabled: Boolean(linked) });
-  const history = useQuery({ queryKey: ['employees', 'schedule-history', linked?.id], queryFn: () => getScheduleAssignments(linked!.id), enabled: Boolean(linked && historyOpen.schedules) });
-  const statusHistory = useQuery({ queryKey: ['employees', 'status-history', linked?.id], queryFn: () => getEmployeeStatusHistory(linked!.id), enabled: Boolean(linked && historyOpen.status) });
-  const phoneHistory = useQuery({ queryKey: ['employees', 'phone-history', linked?.id], queryFn: () => getEmployeePhoneHistory(linked!.id), enabled: Boolean(linked && historyOpen.phones) });
-  const zoneHistory = useQuery({ queryKey: ['employees', 'zone-history', linked?.id], queryFn: () => getEmployeeZoneHistory(linked!.id), enabled: Boolean(linked && historyOpen.zones) });
-  const configurationSnapshot = useQuery({ queryKey: ['employees', 'configuration-snapshot', linked?.id], queryFn: () => getEmployeeConfigurationSnapshot(linked!.id), enabled: Boolean(linked && historyOpen.configurations) });
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ['employees'] }),
       client.invalidateQueries({ queryKey: ['users'] }),
       client.invalidateQueries({ queryKey: ['employee-attendance'] }),
       client.invalidateQueries({ queryKey: ['admin-attendance'] }),
-      client.invalidateQueries({ queryKey: ['employees', 'status-history'] }),
-      client.invalidateQueries({ queryKey: ['employees', 'phone-history'] }),
-      client.invalidateQueries({ queryKey: ['employees', 'schedule-history'] }),
-      client.invalidateQueries({ queryKey: ['employees', 'zone-history'] }),
-      client.invalidateQueries({ queryKey: ['employees', 'configuration-snapshot'] }),
     ]);
   };
   const mutation = useMutation({
@@ -70,11 +62,13 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   };
   const csrf = session!.csrfToken;
   const employee = detail.data;
+  const assignedSchedule = schedules.data?.find(item => item.id === employee?.currentSchedule?.scheduleId)?.currentVersion;
+  const mealRanges = [...new Set((assignedSchedule?.days ?? []).filter(day => day.isWorkday && day.mealStartTime && day.mealEndTime).map(day => `${day.mealStartTime} – ${day.mealEndTime}`))];
+  const mealSchedule = mealRanges.length === 1 ? mealRanges[0] : mealRanges.length > 1 ? 'Varía según el día' : 'Sin horario de comida';
   const form = (title: string, children: ReactNode, save: () => Promise<string>, label: string) => (
     <form className="employee-info-section" onSubmit={event => { event.preventDefault(); run(save); }}>
-      <fieldset disabled={mutation.isPending} className="create-user-fields">
-        <legend>{title}</legend>{children}
-        <button className="employee-info-save" type="submit">{label}</button>
+      <fieldset disabled={mutation.isPending} className="create-user-fields employee-info-fields">
+        <legend><span>{title}</span><button className="employee-info-inline-save" type="submit" title={label} aria-label={label}><img src={checkCircleIcon} alt="" aria-hidden="true" /></button></legend>{children}
       </fieldset>
     </form>
   );
@@ -119,66 +113,52 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
         await linkEmployee(selected, user.id, csrf); return 'Perfil laboral vinculado.';
       }, 'Vincular perfil')}
     </> : employee ? <>
-      <p>Estado laboral: <strong>{{ ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' }[employee.status]}</strong>. Se modifica desde Administrar acceso.</p>
-      {form('Identificación laboral', <>
-        <p>Número actual: {employee.employeeNumber}<br />Nombre completo: {employee.fullName}</p>
-        {input('Número de empleado', number ?? employee.employeeNumber, setNumber, 40)}
-        {input('Nombre completo', name ?? employee.fullName, setName, 160)}
-        <label className="create-user-field">Fecha de contratación (opcional)<input type="date" value={hireDate ?? employee.hireDate ?? ''} onChange={event => setHireDate(event.target.value)} /><span className="create-user-field-hint">Fecha local en formato YYYY-MM-DD. Déjala vacía para eliminarla al guardar.</span></label>
-        {employee.socialSecurityNumber !== undefined ? <SensitiveNssField id="edit-employee-social-security-number" label="Número de seguridad social (NSS)" value={socialSecurityNumber ?? employee.socialSecurityNumber ?? ''}
-          onChange={setSocialSecurityNumber} hint="Exactamente 11 dígitos. Déjalo vacío para eliminarlo al guardar." resetKey={`${user.id}-${employee.id}`} /> : null}
-        <p className="create-user-field-hint">El nombre laboral es independiente del nombre de la cuenta.</p>
-      </>, async () => {
-        const changes = {
-          employeeNumber: number ?? employee.employeeNumber,
-          fullName: name ?? employee.fullName,
-          ...(hireDate !== undefined ? { hireDate: hireDate || null } : {}),
-          ...(socialSecurityNumber !== undefined ? { socialSecurityNumber: socialSecurityNumber || null } : {}),
-        };
-        await updateEmployee(employee.id, updateEmployeeRequestSchema.parse(changes), csrf);
-        setNumber(null); setName(null); setHireDate(undefined); setSocialSecurityNumber(undefined); return 'Identificación laboral guardada.';
-      }, 'Guardar identificación')}
-      {form('Teléfono', <>
-        <p>Vigente: {employee.phoneE164 ?? 'Sin teléfono vinculado'}</p>
-        {input('Nuevo teléfono con código de país', phone, setPhone, 32, 'Ej. +52 55 1234 5678')}
-        <p className="create-user-field-hint">Un teléfono vigente por trabajador; la unicidad y normalización se validan en el servidor.</p>
-        {employee.phoneE164 ? <button type="button" onClick={() => run(async () => { await setEmployeePhone(employee.id, '', csrf); setPhone(''); return 'Teléfono desvinculado.'; })}>Retirar teléfono vigente</button> : null}
-      </>, async () => { const value = bindEmployeePhoneRequestSchema.parse({ phone }); await setEmployeePhone(employee.id, value.phone, csrf); setPhone(''); return 'Teléfono guardado.'; }, 'Guardar teléfono')}
-      <section className="employee-info-section"><h3>Horario laboral</h3><p>Vigente: {employee.currentSchedule?.name ?? 'Sin horario asignado'}</p>
-        {schedules.isPending ? <p>Cargando horarios…</p> : schedules.isError ? <p role="alert">No se pudieron consultar horarios. <button type="button" onClick={() => void schedules.refetch()}>Reintentar</button></p> : form('Asignación', <>
-          <label className="create-user-roles">Horario<CustomSelect required value={schedule} onChange={setSchedule} options={[{ value: '', label: 'Selecciona una opción' }, { value: 'remove', label: 'Sin horario (retirar asignación)' }, ...(schedules.data?.filter(s => s.currentVersion?.enabled).map(s => ({ value: s.id, label: s.currentVersion?.name ?? 'Horario' })) ?? [])]} /></label>
+      <section className="employee-info-section employee-info-identification">
+        <div className="employee-info-section-heading">
+          <h3>Identificación laboral</h3>
+          {!identificationEditing ? <button type="button" className="employee-info-icon-button" title="Editar identificación laboral" aria-label="Editar identificación laboral" onClick={() => setIdentificationEditing(true)}><img src={editIcon} alt="" aria-hidden="true" /></button> : <button type="button" className="employee-info-inline-save" disabled={mutation.isPending} title="Guardar identificación" aria-label="Guardar identificación" onClick={() => { document.getElementById('employee-identification-form')?.requestSubmit(); }}><img src={checkCircleIcon} alt="" aria-hidden="true" /></button>}
+        </div>
+        <form id="employee-identification-form" onSubmit={event => { event.preventDefault(); run(async () => {
+          const changes = {
+            employeeNumber: number ?? employee.employeeNumber,
+            fullName: name ?? employee.fullName,
+            ...(hireDate !== undefined ? { hireDate: hireDate || null } : {}),
+            ...(socialSecurityNumber !== undefined ? { socialSecurityNumber: socialSecurityNumber || null } : {}),
+          };
+          await updateEmployee(employee.id, updateEmployeeRequestSchema.parse(changes), csrf);
+          setNumber(null); setName(null); setHireDate(undefined); setSocialSecurityNumber(undefined); setIdentificationEditing(false); return 'Identificación laboral guardada.';
+        }); }}>
+          <fieldset disabled={mutation.isPending} className="employee-info-identification-grid">
+            <div className="employee-info-compact-field"><span>Número de trabajador</span>{identificationEditing ? <input aria-label="Número de trabajador" value={number ?? employee.employeeNumber} onChange={event => setNumber(event.target.value)} maxLength={40} required /> : <output>{employee.employeeNumber}</output>}</div>
+            <div className="employee-info-compact-field"><span>Nombre completo</span>{identificationEditing ? <input aria-label="Nombre completo" value={name ?? employee.fullName} onChange={event => setName(event.target.value)} maxLength={160} required /> : <output>{employee.fullName}</output>}</div>
+            <div className="employee-info-compact-field"><span>Fecha de contratación</span>{identificationEditing ? <input aria-label="Fecha de contratación (opcional)" type="date" value={hireDate ?? employee.hireDate ?? ''} onChange={event => setHireDate(event.target.value)} /> : <output>{employee.hireDate ?? 'Sin fecha registrada'}</output>}</div>
+            {employee.socialSecurityNumber !== undefined ? <div className="employee-info-compact-field"><span>Número de seguridad social (NSS)</span>{identificationEditing ? <SensitiveNssField id="edit-employee-social-security-number" label="NSS" value={socialSecurityNumber ?? employee.socialSecurityNumber ?? ''} onChange={setSocialSecurityNumber} hint="11 dígitos; déjalo vacío para eliminarlo." resetKey={`${user.id}-${employee.id}`} /> : <output>{employee.socialSecurityNumber ? '•••••••••••' : 'No capturado'}</output>}</div> : null}
+            <div className="employee-info-compact-field employee-info-phone-cell"><div className="employee-info-cell-heading"><span>Teléfono</span>{!phoneEditing ? <button type="button" className="employee-info-icon-button" title="Editar teléfono" aria-label="Editar teléfono" onClick={() => { setPhone(employee.phoneE164 ?? ''); setPhoneError(''); setPhoneEditing(true); }}><img src={editIcon} alt="" aria-hidden="true" /></button> : <button type="button" className="employee-info-inline-save" disabled={mutation.isPending} title="Guardar teléfono" aria-label="Guardar teléfono" onClick={() => {
+              const value = bindEmployeePhoneRequestSchema.safeParse({ phone });
+              const normalizedPhone = phone.trim();
+              const isInternational = /^\+[1-9]\d{7,14}$/.test(normalizedPhone);
+              const isMexican = /^\+52\d{10}$/.test(normalizedPhone);
+              if (!value.success || !isInternational || (normalizedPhone.startsWith('+52') && !isMexican)) { setPhoneError('Ingresa un teléfono válido con código de país. Para México usa +52 y 10 dígitos nacionales.'); return; }
+              run(async () => { await setEmployeePhone(employee.id, value.data.phone, csrf); setPhone(''); setPhoneError(''); setPhoneEditing(false); return 'Teléfono guardado.'; });
+            }}><img src={checkCircleIcon} alt="" aria-hidden="true" /></button>}</div>{!phoneEditing ? <div className="employee-info-phone-value"><output>{employee.phoneE164 ?? 'Sin teléfono registrado'}</output>{employee.phoneE164 ? <button type="button" className="employee-info-remove-phone" disabled={mutation.isPending} title="Retirar teléfono" aria-label="Retirar teléfono" onClick={() => run(async () => { await setEmployeePhone(employee.id, '', csrf); return 'Teléfono desvinculado.'; })}>×</button> : null}</div> : <div className="employee-info-phone-editor"><input aria-label="Teléfono con código de país" value={phone} onChange={event => { setPhone(sanitizePhoneCapture(event.target.value)); setPhoneError(''); }} onPaste={event => { event.preventDefault(); setPhone(sanitizePhoneCapture(event.clipboardData.getData('text'))); }} maxLength={16} placeholder="Ej. +525512345678" required inputMode="tel" /><button type="button" className="employee-info-phone-cancel" title="Cancelar edición" aria-label="Cancelar edición" onClick={() => { setPhone(''); setPhoneError(''); setPhoneEditing(false); }}>×</button></div>}{phoneError ? <p role="alert" className="create-user-error">{phoneError}</p> : null}</div>
+            <div className="employee-info-compact-field"><span>Estado laboral</span><output>{{ ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' }[employee.status]}</output></div>
+          </fieldset>
+        </form>
+        {identificationEditing ? <p className="create-user-field-hint employee-info-editing-hint">El nombre laboral es independiente del nombre visible de la cuenta. La fecha vacía elimina el valor guardado.</p> : null}
+      </section>
+      <div className="employee-info-edit-grid">
+      <section className="employee-info-edit-card">
+        {schedules.isPending ? <p>Cargando horarios…</p> : schedules.isError ? <p role="alert">No se pudieron consultar horarios. <button type="button" onClick={() => void schedules.refetch()}>Reintentar</button></p> : form('Horario laboral', <>
+          <label className="create-user-roles"><span className="employee-info-visually-hidden">Horario laboral</span><CustomSelect required value={schedule || employee.currentSchedule?.scheduleId || ''} onChange={setSchedule} options={[{ value: '', label: 'Selecciona una opción' }, { value: 'remove', label: 'Sin horario (retirar asignación)' }, ...(schedules.data?.filter(s => s.currentVersion?.enabled).map(s => ({ value: s.id, label: s.currentVersion?.name ?? 'Horario' })) ?? [])]} /></label>
+          <div className="employee-info-meal"><span>Horario de comida</span><output>{mealSchedule}</output></div>
           {!schedules.data?.some(s => s.currentVersion?.enabled) ? <p>No hay horarios habilitados. Su creación se realiza fuera de este modal.</p> : null}
           <p className="create-user-field-hint">El servidor determina la vigencia. Una modificación puede aplicar desde el día siguiente.</p>
-        </>, async () => { const latest = (await getScheduleAssignments(employee.id)).items[0]; if (latest && latest.scheduleId === (schedule === 'remove' ? null : schedule)) return `La asignación ya está registrada desde ${latest.effectiveFromDate}.`; const result = await setEmployeeSchedule(employee.id, schedule === 'remove' ? '' : schedule, csrf); return `Asignación guardada. Vigente desde ${result.effectiveFromDate}.`; }, 'Guardar asignación')}
+        </>, async () => { const nextSchedule = schedule || employee.currentSchedule?.scheduleId || ''; const latest = (await getScheduleAssignments(employee.id)).items[0]; if (latest && latest.scheduleId === (nextSchedule === 'remove' ? null : nextSchedule)) return `La asignación ya está registrada desde ${latest.effectiveFromDate}.`; const result = await setEmployeeSchedule(employee.id, nextSchedule === 'remove' ? '' : nextSchedule, csrf); setSchedule(''); return `Asignación guardada. Vigente desde ${result.effectiveFromDate}.`; }, 'Guardar horario')}
       </section>
-      <section className="employee-info-section"><h3>Zonas autorizadas</h3>
-        {employee.authorizedZones.length ? <ul>{employee.authorizedZones.map(z => <li key={z.zoneId}>{z.name} <button type="button" disabled={mutation.isPending} onClick={() => run(async () => { await setEmployeeZone(employee.id, z.zoneId, false, csrf); return 'Autorización de zona retirada.'; })}>Retirar</button></li>)}</ul> : <p>Sin zonas autorizadas.</p>}
-        {zones.isPending ? <p>Cargando zonas…</p> : zones.isError ? <p role="alert">No se pudieron consultar zonas. <button type="button" onClick={() => void zones.refetch()}>Reintentar</button></p> : form('Autorizar zona', <label className="create-user-roles">Zona<CustomSelect value={zone} required onChange={setZone} options={[{ value: '', label: 'Selecciona una zona' }, ...(zones.data?.filter(z => z.currentVersion?.enabled && !employee.authorizedZones.some(a => a.zoneId === z.id)).map(z => ({ value: z.id, label: z.currentVersion?.name ?? 'Zona' })) ?? [])]} />{!zones.data?.some(z => z.currentVersion?.enabled) ? <p>No hay zonas habilitadas. Su creación se realiza fuera de este modal.</p> : null}</label>, async () => { await setEmployeeZone(employee.id, zone, true, csrf); setZone(''); return 'Zona autorizada.'; }, 'Autorizar zona')}
+      <section className="employee-info-edit-card">
+        {zones.isPending ? <p>Cargando zonas…</p> : zones.isError ? <p role="alert">No se pudieron consultar zonas. <button type="button" onClick={() => void zones.refetch()}>Reintentar</button></p> : <>{form('Zonas autorizadas', <label className="create-user-roles"><span className="employee-info-visually-hidden">Agregar zona nueva</span><CustomSelect value={zone} required onChange={setZone} options={[{ value: '', label: 'Agregar zona nueva' }, ...(zones.data?.filter(z => z.currentVersion?.enabled && !employee.authorizedZones.some(a => a.zoneId === z.id)).map(z => ({ value: z.id, label: z.currentVersion?.name ?? 'Zona' })) ?? [])]} />{!zones.data?.some(z => z.currentVersion?.enabled) ? <p>No hay zonas habilitadas. Su creación se realiza fuera de este modal.</p> : null}</label>, async () => { await setEmployeeZone(employee.id, zone, true, csrf); setZone(''); return 'Zona autorizada.'; }, 'Guardar zona')}{employee.authorizedZones.length ? <ul>{employee.authorizedZones.map(z => <li key={z.zoneId}><span>{z.name}</span><button type="button" className="employee-info-remove-zone" disabled={mutation.isPending} title={`Retirar zona ${z.name}`} aria-label={`Retirar zona ${z.name}`} onClick={() => { if (window.confirm(`¿Retirar la zona ${z.name}?`)) run(async () => { await setEmployeeZone(employee.id, z.zoneId, false, csrf); return 'Autorización de zona retirada.'; }); }}>×</button></li>)}</ul> : <p>Sin zonas autorizadas.</p>}</>}
       </section>
-      <section className="employee-info-section employee-history-section">
-        <h3>Historial laboral</h3>
-        <p className="create-user-field-hint">Los registros son informativos y de sólo lectura. Las fechas se muestran en el formato recibido por el servidor.</p>
-        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, status: event.currentTarget.open }))}>
-          <summary>Estados laborales</summary>
-          {statusHistory.isPending ? <p role="status">Cargando estados…</p> : statusHistory.isError ? <p role="alert">No se pudo consultar el historial de estados. <button type="button" onClick={() => void statusHistory.refetch()}>Reintentar</button></p> : statusHistory.data?.items.length ? <ul>{statusHistory.data.items.map(item => <li key={item.id}><strong>{{ ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' }[item.status]}</strong>{item.previousStatus ? ` · antes: ${{ ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' }[item.previousStatus]}` : ''} · vigente desde {item.effectiveFrom}{item.reason ? ` · motivo: ${item.reason}` : ''}</li>)}</ul> : <p role="status">No hay estados laborales registrados.</p>}
-        </details>
-        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, phones: event.currentTarget.open }))}>
-          <summary>Teléfonos</summary>
-          {phoneHistory.isPending ? <p role="status">Cargando teléfonos…</p> : phoneHistory.isError ? <p role="alert">No se pudo consultar el historial de teléfonos. <button type="button" onClick={() => void phoneHistory.refetch()}>Reintentar</button></p> : phoneHistory.data?.items.length ? <ul>{phoneHistory.data.items.map(item => <li key={item.id}><strong>{item.action === 'BIND' ? 'Vinculado' : 'Desvinculado'}</strong> · {item.phoneE164} · vigente desde {item.effectiveFrom}</li>)}</ul> : <p role="status">No hay teléfonos registrados.</p>}
-        </details>
-        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, schedules: event.currentTarget.open }))}>
-          <summary>Horarios asignados</summary>
-          {history.isPending ? <p role="status">Cargando asignaciones…</p> : history.isError ? <p role="alert">No se pudieron consultar las asignaciones. <button type="button" onClick={() => void history.refetch()}>Reintentar</button></p> : history.data?.items.length ? <ul>{history.data.items.map(item => <li key={item.id}><strong>{item.action === 'UNASSIGN' ? 'Retirado' : 'Asignado'}</strong> · {item.action === 'UNASSIGN' ? 'Sin horario' : schedules.data?.find(scheduleItem => scheduleItem.id === item.scheduleId)?.currentVersion?.name ?? 'Horario asignado'} · vigente desde {item.effectiveFromDate}</li>)}</ul> : <p role="status">No hay asignaciones de horario registradas.</p>}
-        </details>
-        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, zones: event.currentTarget.open }))}>
-          <summary>Zonas autorizadas</summary>
-          {zoneHistory.isPending ? <p role="status">Cargando zonas…</p> : zoneHistory.isError ? <p role="alert">No se pudo consultar el historial de zonas. <button type="button" onClick={() => void zoneHistory.refetch()}>Reintentar</button></p> : zoneHistory.data?.items.length ? <ul>{zoneHistory.data.items.map(item => <li key={item.id}><strong>{item.action === 'GRANT' ? 'Autorizada' : 'Retirada'}</strong> · {zones.data?.find(zoneItem => zoneItem.id === item.zoneId)?.currentVersion?.name ?? 'Zona registrada'} · vigente desde {item.effectiveFrom}</li>)}</ul> : <p role="status">No hay asignaciones de zonas registradas.</p>}
-        </details>
-        <details onToggle={(event) => setHistoryOpen(current => ({ ...current, configurations: event.currentTarget.open }))}>
-          <summary>Configuración laboral</summary>
-          {configurationSnapshot.isPending ? <p role="status">Cargando configuración…</p> : configurationSnapshot.isError ? <p role="alert">No se pudo consultar la configuración laboral. <button type="button" onClick={() => void configurationSnapshot.refetch()}>Reintentar</button></p> : configurationSnapshot.data ? <div className="employee-history-snapshot"><p>Instantánea vigente al: {configurationSnapshot.data.at}</p><p>Estado: {configurationSnapshot.data.status ? laborStatusLabels[configurationSnapshot.data.status.status] : 'Sin estado'}</p><p>Teléfono: {configurationSnapshot.data.phone?.phoneE164 ?? 'Sin teléfono'}</p><p>Horario asignado: {configurationSnapshot.data.scheduleAssignment ? schedules.data?.find(scheduleItem => scheduleItem.id === configurationSnapshot.data.scheduleAssignment?.scheduleId)?.currentVersion?.name ?? 'Asignado' : 'Sin horario'}</p><p>Zonas asignadas: {configurationSnapshot.data.zoneAssignments.length}</p><p className="create-user-field-hint">El backend expone esta instantánea temporal; no existe una colección histórica de configuraciones para editar desde este modal.</p></div> : <p role="status">No hay configuración laboral disponible.</p>}
-        </details>
-      </section>
+      </div>
     </> : null}
   </div>;
 }

@@ -2,10 +2,9 @@ export const SEARCH_CAPTURE_MAX_LENGTH = 100;
 
 /** Keeps the international phone syntax accepted by the current contract. */
 export function sanitizePhoneCapture(value: string): string {
-  const filtered = value.replace(/[^0-9+\s()\-]/g, '');
-  const plus = filtered.indexOf('+');
-  if (plus < 0) return filtered.slice(0, 32);
-  return `${filtered.slice(0, plus).replace(/\+/g, '')}+${filtered.slice(plus + 1).replace(/\+/g, '')}`.slice(0, 32);
+  const filtered = value.replace(/[^0-9+]/g, '');
+  const digits = filtered.replace(/\D/g, '').slice(0, filtered.startsWith('+52') ? 12 : 15);
+  return filtered.startsWith('+') ? `+${digits}` : digits;
 }
 
 export function sanitizeDigits(value: string, maxLength?: number): string {

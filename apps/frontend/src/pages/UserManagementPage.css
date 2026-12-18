@@ -10,7 +10,7 @@
 .admin-dashboard .users-admin h1 { margin: 0 0 36px 7px; }
 .users-toolbar {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 164px 164px 222px;
+  grid-template-columns: minmax(180px, 1fr) 164px 164px 164px 222px;
   gap: 12px;
   margin-bottom: 24px;
 }
@@ -33,7 +33,7 @@
   width: 100%;
   height: 30px;
   border: 0;
-  border-radius: 0;
+  border-radius: 6px;
   padding: 5px 30px 5px 10px;
   color: #4a90e2;
   background: white url("../assets/icons/chevron-down.svg") no-repeat right 10px center;
@@ -93,12 +93,135 @@
 .users-editor-fields { display: grid; gap: 16px; }
 .users-editor input { font-family: inherit; font-size: 14px; }
 .users-editor .role-picker { border-color: #d5dfe9; }
+.user-action-dialog { border-radius: 0; }
+
+/* The account/labor editor follows the wide two-column composition from the
+   personnel design while keeping all existing fields and actions. */
+.create-user-modal.edit-user-modal.user-editor-dialog {
+  width: min(1000px, 95vw);
+  max-width: 95vw;
+  max-height: calc(100svh - 32px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  margin: auto;
+  padding: 0 60px 32px;
+  background: #fff;
+  color: #5a6b6d;
+}
+.user-editor-dialog .edit-user-header {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 61px;
+  margin-inline: -60px;
+  padding-inline: 60px;
+  background: #f3f5f7;
+}
+.user-editor-dialog .edit-user-title-row { display: inline-flex; align-items: center; align-self: center; min-width: 0; gap: 8px; margin: 0; padding: 0; line-height: normal; }
+.user-editor-dialog .edit-user-name {
+  display: block; width: auto; min-width: 0; height: auto; margin: 0 !important; padding: 0; border: 0; border-radius: 0; background: transparent;
+  color: #30579f; font: 500 20px/1.25 var(--on-time-font); outline-offset: 6px;
+}
+.user-editor-dialog .edit-user-title-edit { display: inline-flex; align-items: center; justify-content: center; align-self: center; flex: 0 0 24px; width: 24px; height: 24px; min-height: 0 !important; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: #4797e3; box-shadow: none; line-height: 0; transform: none; }
+.user-editor-dialog .edit-user-title-edit:hover:not(:disabled) { background: transparent; color: #30579f; }
+.user-editor-dialog .edit-user-title-edit img { display: block; flex: 0 0 16px; width: 16px; height: 16px; margin: 0; }
+.user-editor-dialog input.edit-user-name { width: min(360px, 45vw); }
+.user-editor-dialog .edit-user-tabs { display: flex; align-items: stretch; gap: 8px; margin: 0; padding: 0; border-bottom: 0; }
+.admin-dashboard .user-editor-dialog .edit-user-tabs button {
+  min-height: 61px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #98a1b0;
+  font: 500 14px/1.2 var(--on-time-font);
+  white-space: nowrap;
+}
+.admin-dashboard .user-editor-dialog .edit-user-tabs button[aria-selected="true"] { background: #fff; color: #4797e3; border-color: transparent; }
+.admin-dashboard .user-editor-dialog .edit-user-tabs button:hover:not(:disabled) { background: #f1f8ff; color: #4797e3; }
+.user-editor-dialog #account-panel,
+.user-editor-dialog #labor-panel {
+  margin-inline: -60px;
+  padding: 34px 60px 0;
+  background: #fff;
+  overflow-x: hidden;
+}
+.user-editor-dialog #account-panel > .edit-user-account-form,
+.user-editor-dialog #labor-panel > .edit-user-actions,
+.user-editor-dialog .edit-user-actions { background: #fff; }
+.user-editor-dialog #account-panel .edit-user-account-form { display: grid; gap: 18px; }
+.user-editor-dialog #account-panel .create-user-fields { width: 100%; max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 48px; }
+.user-editor-dialog #account-panel .account-field { align-content: start; gap: 7px; min-height: 0; }
+.user-editor-dialog #account-panel .account-field > label:first-child { color: #30579f; font: 500 13px/1.35 var(--on-time-font); white-space: nowrap; }
+.user-editor-dialog #account-panel .account-field input,
+.user-editor-dialog #account-panel .account-field output { min-height: 32px; padding: 6px 12px; border: 0; border-radius: 0; background: transparent; color: #5a6b6d; font: 500 15px/1.2 var(--on-time-font); }
+.user-editor-dialog #account-panel .account-field output { display: block; }
+.user-editor-dialog #account-panel .account-field-readonly output { display: block; }
+.user-editor-dialog #account-panel .account-field-status .edit-user-switch { min-height: 32px; gap: 10px; font: 500 15px/1.2 var(--on-time-font); }
+.user-editor-dialog #account-panel .account-field .create-user-field-hint,
+.user-editor-dialog #account-panel .account-field > p { display: none; }
+.user-editor-dialog #account-panel .account-field input[readonly] { background: transparent; }
+.user-editor-dialog #account-panel .create-user-roles select { min-height: 32px; padding-block: 6px; box-shadow: none; font-size: 15px; }
+.user-editor-dialog #account-panel .custom-select-trigger { min-height: 36px; padding: 7px 30px 7px 10px; font-size: 14px; line-height: 20px; }
+.user-editor-dialog #account-panel .edit-user-switch-track { flex-basis: 32px; width: 32px; height: 18px; padding: 2px; border-radius: 9px; }
+.user-editor-dialog #account-panel .edit-user-switch-track::after { width: 14px; height: 14px; }
+.user-editor-dialog #account-panel .edit-user-switch input { width: 32px; height: 18px; }
+.user-editor-dialog #account-panel .edit-user-switch input:checked + .edit-user-switch-track::after { transform: translateX(14px); }
+.user-editor-dialog #account-panel .account-field-status .edit-user-switch { min-height: 28px; font-size: 14px; }
+.user-editor-dialog #account-panel .edit-user-feedback { min-height: 0; padding: 0; }
+.user-editor-dialog #account-panel .edit-user-account-form > .create-user-feedback,
+.user-editor-dialog #account-panel .edit-user-account-form > .create-user-actions { grid-column: 1 / -1; }
+.user-editor-dialog .create-user-actions { gap: 32px; max-width: 560px; margin-inline: auto; width: 100%; }
+.admin-dashboard .user-editor-dialog .create-user-actions button {
+  min-height: 46px;
+  height: 46px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 0;
+  font: 500 14px/1.2 var(--on-time-font);
+}
+.admin-dashboard .user-editor-dialog .create-user-actions button:first-child { background: #fff; color: #347bc5; box-shadow: 0 2px 1px #00000017; }
+.admin-dashboard .user-editor-dialog .create-user-actions button:last-child { background: #4797e3; color: #fff; box-shadow: none; }
+.admin-dashboard .user-editor-dialog .create-user-actions button:first-child:hover:not(:disabled) { background: #e5e7eb; }
+.admin-dashboard .user-editor-dialog .create-user-actions button:last-child:hover:not(:disabled) { background: #347bc5; }
+.user-editor-dialog .employee-information .create-user-fields { width: 100%; }
+.user-editor-dialog .employee-information { min-width: 0; }
+.user-editor-dialog .employee-information .employee-info-edit-grid { width: 100%; }
+.user-editor-dialog .employee-information .custom-select-trigger {
+  min-height: 42px;
+  padding: 8px 34px 8px 12px;
+  border: 1px solid #cddbf6;
+  border-radius: 0;
+  background: #fff url('../assets/icons/figma/entypo-chevron-thin-down.svg') no-repeat right 12px center / 14px;
+  color: #5a6b6d;
+  font: 500 15px/20px var(--on-time-font);
+  box-shadow: none;
+}
+.user-editor-dialog .employee-information .custom-select-trigger:hover { background-color: #fff; }
+.user-editor-dialog .employee-information .employee-info-fields > label { gap: 7px; }
+.user-editor-dialog .employee-information .employee-info-fields > label > .create-user-field-hint { margin: 0; }
 
 @media (max-width: 1199px) {
-  .users-toolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 200px; }
+  .users-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .users-search { grid-column: 1 / -1; }
   .users-table th:first-child { width: 75px; }
   .users-table th:nth-child(2) { width: 24%; }
+}
+@media (max-width: 767px) {
+  .create-user-modal.edit-user-modal.user-editor-dialog { width: 95vw; max-width: 95vw; padding: 0 24px 24px; }
+  .user-editor-dialog .edit-user-header { align-items: flex-start; flex-direction: column; gap: 0; margin-inline: -24px; padding-inline: 24px; }
+  .user-editor-dialog .edit-user-title-row { min-height: 61px; }
+  .user-editor-dialog .edit-user-tabs { width: 100%; min-height: 48px; }
+  .admin-dashboard .user-editor-dialog .edit-user-tabs button { flex: 1; min-height: 48px; padding-inline: 8px; font-size: 13px; white-space: normal; }
+  .user-editor-dialog #account-panel,
+  .user-editor-dialog #labor-panel { margin-inline: -24px; padding: 28px 24px 0; }
+  .user-editor-dialog #account-panel .account-field > label:first-child { white-space: normal; }
+  .user-editor-dialog #account-panel .create-user-fields { grid-template-columns: 1fr; }
+  .user-editor-dialog .employee-information .employee-info-edit-grid { grid-template-columns: 1fr; gap: 24px; }
+  .user-editor-dialog #account-panel .edit-user-access,
+  .user-editor-dialog #account-panel + .create-user-feedback,
+  .user-editor-dialog #account-panel .create-user-actions { grid-column: auto; }
 }
 @media (max-width: 767px) {
   .users-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }

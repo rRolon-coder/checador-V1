@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ApiClientError } from '../api/client';
 import { listEmployees } from '../api/employees';
+import { getEmployee, listScheduleAssignedEmployeeIds, listSchedules } from '../api/employeeManagement';
 import { getUserAttendance, userAttendanceQueryKey } from '../api/userAttendance';
 import {
   listUsers,
@@ -39,6 +40,8 @@ function errorMessage(error: unknown): string | null {
 
 type UserAction = 'edit' | 'password' | 'access';
 
+const ALL_SCHEDULES = '__all__';
+
 
 
 const roleLabels: Record<Role, string> = {
@@ -59,6 +62,7 @@ function UserEditor({ user, action, onClose }: {
   const { session } = useAuth();
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(user.displayName);
+  const [displayNameEditing, setDisplayNameEditing] = useState(false);
   const [enabled, setEnabled] = useState(user.enabled);
   const [roles, setRoles] = useState<Role[]>(user.roles);
   const [tab, setTab] = useState<'account' | 'labor'>('account');
@@ -66,6 +70,13 @@ function UserEditor({ user, action, onClose }: {
   const [laborBusy, setLaborBusy] = useState(false);
   const [temporaryPassword, setTemporaryPassword] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const employeeQuery = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees, enabled: action === 'edit' && user.roles.includes('EMPLOYEE') });
+  const employee = employeeQuery.data?.find((item) => item.userId === user.id);
+  const employeeDetailQuery = useQuery({
+    queryKey: ['employees', 'detail', employee?.id],
+    queryFn: () => getEmployee(employee!.id),
+    enabled: Boolean(employee) && action === 'edit',
+  });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] });
   const updateMutation = useMutation({
@@ -98,15 +109,22 @@ function UserEditor({ user, action, onClose }: {
     errorMessage(revokeMutation.error);
 
   if (action === 'edit') return (
-    <dialog ref={dialog} className="create-user-modal edit-user-modal" aria-labelledby="edit-user-title"
+    <dialog ref={dialog} className="create-user-modal edit-user-modal user-editor-dialog" aria-labelledby="edit-user-title"
       onCancel={(event) => { event.preventDefault(); if (!updateMutation.isPending && !laborBusy) onClose(); }}>
-      <h2 id="edit-user-title">Editar usuario</h2>
-      {user.roles.includes('EMPLOYEE') ? <div className="edit-user-tabs" role="tablist" aria-label="Información del usuario">
-        <button type="button" role="tab" id="account-tab" aria-controls="account-panel" aria-selected={tab === 'account'} disabled={laborBusy || updateMutation.isPending} onClick={() => setTab('account')}>Datos de cuenta</button>
-        <button type="button" role="tab" id="labor-tab" aria-controls="labor-panel" aria-selected={tab === 'labor'} disabled={laborBusy || updateMutation.isPending} onClick={() => { setLaborOpened(true); setTab('labor'); }}>Información laboral</button>
-      </div> : null}
+      <div className="edit-user-header">
+        <div className="edit-user-title-row">
+          {displayNameEditing ? <input id="edit-user-name" className="edit-user-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} required aria-label="Nombre visible de la cuenta" /> : <h2 id="edit-user-title" className="edit-user-name">{displayName}</h2>}
+          <button type="button" className="edit-user-title-edit" title={displayNameEditing ? 'Dejar de editar nombre' : 'Editar nombre visible'} aria-label={displayNameEditing ? 'Dejar de editar nombre' : 'Editar nombre visible'} onClick={() => setDisplayNameEditing(current => !current)} disabled={updateMutation.isPending || laborBusy}>
+            <img src={editIcon} alt="" aria-hidden="true" />
+          </button>
+        </div>
+        {user.roles.includes('EMPLOYEE') ? <div className="edit-user-tabs" role="tablist" aria-label="Información del usuario">
+          <button type="button" role="tab" id="account-tab" aria-controls="account-panel" aria-selected={tab === 'account'} disabled={laborBusy || updateMutation.isPending} onClick={() => setTab('account')}>Estado del personal</button>
+          <button type="button" role="tab" id="labor-tab" aria-controls="labor-panel" aria-selected={tab === 'labor'} disabled={laborBusy || updateMutation.isPending} onClick={() => { setLaborOpened(true); setTab('labor'); }}>Información laboral</button>
+        </div> : null}
+      </div>
       <div id="account-panel" role={user.roles.includes('EMPLOYEE') ? 'tabpanel' : undefined} aria-labelledby={user.roles.includes('EMPLOYEE') ? 'account-tab' : undefined} hidden={tab !== 'account'}>
-      <form aria-busy={updateMutation.isPending} onSubmit={(event) => {
+      <form className="edit-user-account-form" aria-busy={updateMutation.isPending} onSubmit={(event) => {
         event.preventDefault();
         if (updateMutation.isPending) return;
         setValidationError(null);
@@ -116,28 +134,37 @@ function UserEditor({ user, action, onClose }: {
         }
         updateMutation.mutate();
       }}>
-        <fieldset className="create-user-fields" disabled={updateMutation.isPending}>
+        <fieldset className="create-user-fields edit-user-account-fields" disabled={updateMutation.isPending}>
           <legend className="create-user-sr-only">Datos del usuario</legend>
-          <div className="create-user-field">
-            <label htmlFor="edit-user-username">Nombre de usuario</label>
-            <input id="edit-user-username" value={user.username} readOnly aria-describedby="edit-user-username-hint" />
-            <p id="edit-user-username-hint" className="create-user-field-hint">No puede modificarse.</p>
-          </div>
-          <div className="create-user-field">
-            <label htmlFor="edit-user-name">Nombre de la persona</label>
-            <input id="edit-user-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} required />
-          </div>
-          <label className="create-user-roles edit-user-role">Rol
-            <CustomSelect value={roles.includes('ADMIN') && roles.includes('EMPLOYEE') ? 'ADMIN,EMPLOYEE' : roles.join(',')}
-              onChange={(value) => setRoles(value.split(',') as Role[])} required options={[{ value: 'ADMIN', label: 'Administrador' }, { value: 'AUDITOR', label: 'Auditor' }, { value: 'EMPLOYEE', label: 'Trabajador' }, { value: 'ADMIN,EMPLOYEE', label: 'Administrador y Trabajador' }]} />
-          </label>
-          <div className="edit-user-access">
+          <div className="create-user-field account-field account-field-status">
+            <label>Estado de la cuenta/habilitación</label>
             <label className="edit-user-switch">
               <input type="checkbox" role="switch" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} aria-describedby="edit-user-access-hint" />
               <span className="edit-user-switch-track" aria-hidden="true" />
-              <span>Cuenta habilitada</span>
+              <span>{enabled ? 'Activo' : 'Deshabilitado'}</span>
             </label>
-            <p id="edit-user-access-hint" className="create-user-field-hint">Controla el acceso al sistema, no el estado laboral.</p>
+            <span id="edit-user-access-hint" className="create-user-field-hint">Controla el acceso al sistema, no el estado laboral.</span>
+          </div>
+          <div className="create-user-field account-field">
+            <label htmlFor="edit-user-username">Nombre de usuario</label>
+            <output id="edit-user-username" aria-describedby="edit-user-username-hint">{user.username}</output>
+            <p id="edit-user-username-hint" className="create-user-field-hint">No puede modificarse.</p>
+          </div>
+          <label className="create-user-roles edit-user-role account-field">Rol
+            <CustomSelect value={roles.includes('ADMIN') && roles.includes('EMPLOYEE') ? 'ADMIN,EMPLOYEE' : roles.join(',')}
+              onChange={(value) => setRoles(value.split(',') as Role[])} required options={[{ value: 'ADMIN', label: 'Administrador' }, { value: 'AUDITOR', label: 'Auditor' }, { value: 'EMPLOYEE', label: 'Trabajador' }, { value: 'ADMIN,EMPLOYEE', label: 'Administrador y Trabajador' }]} />
+          </label>
+          <div className="create-user-field account-field account-field-readonly">
+            <label>Número telefónico con código de país</label>
+            <output>{employeeDetailQuery.data?.phoneE164 ?? employee?.phoneE164 ?? 'Sin teléfono vinculado'}</output>
+          </div>
+          <div className="create-user-field account-field account-field-readonly">
+            <label>Número de trabajador</label>
+            <output>{employee?.employeeNumber ?? 'No disponible'}</output>
+          </div>
+          <div className="create-user-field account-field account-field-readonly">
+            <label>Número de seguro social</label>
+            <output>{employeeDetailQuery.data?.socialSecurityNumber ? '•••••••••••' : 'No capturado'}</output>
           </div>
         </fieldset>
         <div className="create-user-feedback edit-user-feedback">
@@ -158,7 +185,7 @@ function UserEditor({ user, action, onClose }: {
   );
 
   return (
-    <dialog ref={dialog} className="users-editor" aria-labelledby="users-editor-title"
+    <dialog ref={dialog} className="users-editor user-action-dialog" aria-labelledby="users-editor-title"
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <div className="users-editor-heading">
         <div>
@@ -187,11 +214,8 @@ function UserEditor({ user, action, onClose }: {
       {updateMutation.isSuccess ? <p role="status">Cambios guardados.</p> : null}
       </div> : null}
       {action === 'password' ? <div className="users-editor-fields">
-        <label>
-          Nueva contraseña temporal
-          <PasswordField id="reset-user-temporary-password" label="Nueva contraseña temporal" className="create-user-field" autoComplete="new-password"
-            value={temporaryPassword} onChange={setTemporaryPassword} minLength={12} maxLength={128} />
-        </label>
+        <PasswordField id="reset-user-temporary-password" label="Nueva contraseña temporal" className="create-user-field" autoComplete="new-password"
+          value={temporaryPassword} onChange={setTemporaryPassword} minLength={12} maxLength={128} />
         <button
           type="button"
           className="secondary"
@@ -222,6 +246,7 @@ function UserEditor({ user, action, onClose }: {
 export function UserManagementPage() {
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: listUsers });
   const employeesQuery = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees });
+  const schedulesQuery = useQuery({ queryKey: ['employee-management', 'schedules'], queryFn: listSchedules, staleTime: 60_000 });
   const employeesByUser = new Map(employeesQuery.isError ? [] : employeesQuery.data?.filter((employee) => employee.userId !== null)
     .map((employee) => [employee.userId, employee]));
   const hasLinkedEmployees = employeesByUser.size > 0;
@@ -233,22 +258,31 @@ export function UserManagementPage() {
   const attendanceByEmployee = new Map(attendanceQuery.isError ? [] : attendanceQuery.data?.items.map((day) => [day.employeeId, day]));
   const employeeDataReady = employeesQuery.isSuccess;
   const attendanceReady = employeeDataReady && (!hasLinkedEmployees || attendanceQuery.isSuccess);
-  const refreshing = usersQuery.isFetching || employeesQuery.isFetching || attendanceQuery.isFetching;
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
+  const [scheduleId, setScheduleId] = useState('');
   const [status, setStatus] = useState('');
+  const scheduleEmployeesQuery = useQuery({
+    queryKey: ['employee-management', 'schedules', 'assigned', scheduleId],
+    queryFn: () => listScheduleAssignedEmployeeIds(scheduleId),
+    enabled: Boolean(scheduleId),
+    staleTime: 60_000,
+  });
+  const refreshing = usersQuery.isFetching || employeesQuery.isFetching || attendanceQuery.isFetching || schedulesQuery.isFetching || scheduleEmployeesQuery.isFetching;
   const [editor, setEditor] = useState<{ user: PublicUser; action: UserAction } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [creating, setCreating] = useState(false);
   const [employeeAccount, setEmployeeAccount] = useState<PublicUser | undefined>();
   const registration = useRef<HTMLButtonElement>(null);
+  const scheduleEmployees = scheduleId && scheduleEmployeesQuery.isSuccess ? new Set(scheduleEmployeesQuery.data) : null;
   const visibleUsers = usersQuery.data?.filter((user) => {
     const query = search.trim().toLocaleLowerCase('es');
     const employee = employeesByUser.get(user.id);
     const state = employee ? attendanceByEmployee.get(employee.id)?.operationalState : undefined;
-    if ((query && !employeeDataReady) || (status && !attendanceReady)) return false;
+    if ((query && !employeeDataReady) || (status && !attendanceReady) || (scheduleId && !scheduleEmployeesQuery.isSuccess)) return false;
     return `${user.displayName} ${employee?.fullName ?? ''} ${employee?.employeeNumber ?? ''} ${user.username}`.toLocaleLowerCase('es').includes(query)
       && (!role || user.roles.some((userRole) => userRole === role))
+      && (!scheduleEmployees || (employee ? scheduleEmployees.has(employee.id) : false))
       && (!status || state === status);
   });
   const closeEditor = () => {
@@ -271,6 +305,11 @@ export function UserManagementPage() {
             <CustomSelect value={role} onChange={setRole} options={[{ value: '', label: 'Todos los roles' }, ...Object.entries(roleLabels).map(([value, label]) => ({ value, label }))]} />
           </label>
           <label className="users-select">
+            <span className="users-sr-only">Filtrar por turno</span>
+            <CustomSelect value={scheduleId || ''} onChange={(value) => setScheduleId(value === ALL_SCHEDULES ? '' : value)} placeholder="Turno" disabled={schedulesQuery.isPending || schedulesQuery.isError}
+              options={[{ value: ALL_SCHEDULES, label: 'Todos los turnos' }, ...(schedulesQuery.data?.filter((schedule) => schedule.currentVersion).map((schedule) => ({ value: schedule.id, label: schedule.currentVersion?.name ?? 'Turno' })) ?? [])]} />
+          </label>
+          <label className="users-select">
             <span className="users-sr-only">Filtrar por estado operativo</span>
             <CustomSelect disabled={!attendanceReady} value={status} onChange={setStatus} options={[{ value: '', label: 'Todos los estados' }, ...Object.entries(operationalStatePresentation).map(([value, { label }]) => ({ value, label }))]} />
           </label>
@@ -283,6 +322,9 @@ export function UserManagementPage() {
           {usersQuery.isError ? <p className="error-message" role="alert">{errorMessage(usersQuery.error) ?? 'No fue posible cargar las cuentas.'} <button className="users-secondary" type="button" disabled={usersQuery.isFetching} onClick={() => void usersQuery.refetch()} aria-label="Reintentar consulta de cuentas">Reintentar</button></p> : null}
           {employeesQuery.isError ? <p className="error-message" role="alert">No fue posible actualizar los perfiles vinculados ni completar los filtros. <button className="users-secondary" type="button" disabled={employeesQuery.isFetching} onClick={() => void employeesQuery.refetch()} aria-label="Reintentar consulta de perfiles">Reintentar</button></p> : null}
           {employeesQuery.isLoading ? <p role="status">Consultando perfiles vinculados…</p> : null}
+          {schedulesQuery.isError ? <p className="error-message" role="alert">No fue posible consultar los turnos para filtrar usuarios. El filtro de turno no está disponible. <button className="users-secondary" type="button" disabled={schedulesQuery.isFetching} onClick={() => void schedulesQuery.refetch()} aria-label="Reintentar consulta de turnos">Reintentar</button></p> : null}
+          {scheduleId && scheduleEmployeesQuery.isPending ? <p role="status">Consultando trabajadores del turno…</p> : null}
+          {scheduleId && scheduleEmployeesQuery.isError ? <p className="error-message" role="alert">No fue posible consultar los trabajadores del turno seleccionado. <button className="users-secondary" type="button" disabled={scheduleEmployeesQuery.isFetching} onClick={() => void scheduleEmployeesQuery.refetch()} aria-label="Reintentar consulta del turno">Reintentar</button></p> : null}
           {hasLinkedEmployees && attendanceQuery.isPending ? <p role="status">Consultando estados de asistencia…</p> : null}
           {hasLinkedEmployees && attendanceQuery.isError ? <p className="error-message" role="alert">No fue posible consultar todos los estados de asistencia. El filtro de estados no está disponible. <button className="users-secondary" type="button" disabled={attendanceQuery.isFetching} onClick={() => void attendanceQuery.refetch()} aria-label="Reintentar consulta de asistencia">Reintentar</button></p> : null}
           <table className="users-table" aria-label="Cuentas registradas">
@@ -317,7 +359,7 @@ export function UserManagementPage() {
               </tr>; })}
             </tbody>
           </table>
-          {!usersQuery.isLoading && !usersQuery.isError && employeeDataReady && (!status || attendanceReady) && visibleUsers?.length === 0 ? <p className="users-empty" role="status">{usersQuery.data?.length === 0 ? 'No hay cuentas registradas.' : 'No hay cuentas que coincidan con los filtros.'}</p> : null}
+          {!usersQuery.isLoading && !usersQuery.isError && employeeDataReady && (!status || attendanceReady) && (!scheduleId || scheduleEmployeesQuery.isSuccess) && visibleUsers?.length === 0 ? <p className="users-empty" role="status">{usersQuery.data?.length === 0 ? 'No hay cuentas registradas.' : 'No hay cuentas que coincidan con los filtros.'}</p> : null}
         </div>
       </section>
       {creating || employeeAccount ? <CreateUserModal existingUser={employeeAccount} onClose={() => {
