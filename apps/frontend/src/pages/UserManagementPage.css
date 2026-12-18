@@ -93,6 +93,18 @@
 .users-editor-fields { display: grid; gap: 16px; }
 .users-editor input { font-family: inherit; font-size: 14px; }
 .users-editor .role-picker { border-color: #d5dfe9; }
+.users-editor .password-field-control input { height: 38px; min-height: 38px; padding: 10px 48px 10px 10px; border: 0; border-radius: 6px; background: #f1f8ff; color: var(--admin-heading); font: 400 14px/18px var(--on-time-font); }
+.users-editor .password-field-toggle { position: absolute; top: 50%; right: 0; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 38px; min-height: 0 !important; margin: 0; padding: 0 !important; border: 0; border-radius: 0; background: transparent !important; color: #4797e3; box-shadow: none; transform: translateY(-50%); }
+.users-editor .password-field-toggle:hover:not(:disabled), .users-editor .password-field-toggle:active:not(:disabled) { background: transparent !important; color: #347bc5; }
+.users-editor .password-field-toggle img { display: block; width: 16px; height: 16px; margin: 0; }
+.users-editor .password-field-toggle:focus-visible { outline: 2px solid var(--admin-blue); outline-offset: 2px; }
+.users-editor-password-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; max-width: 440px; margin: 0 auto; }
+.users-editor-password-actions button { height: 38px; min-height: 38px !important; padding: 10px 18px; border: 0; border-radius: 0; font: 500 14px/18px var(--on-time-font); }
+.users-editor-password-actions .users-editor-password-close { background: #fff !important; color: #4A90E2 !important; box-shadow: 0 2px 1px #00000017; }
+.users-editor-password-actions .users-editor-password-close:hover:not(:disabled) { background: #e5e7eb !important; }
+.users-editor-password-actions .users-editor-password-submit { background: #4797e3 !important; color: #fff; box-shadow: none; }
+.users-editor-password-actions .users-editor-password-submit:hover:not(:disabled) { background: #347bc5 !important; }
+.users-editor-password-actions button:disabled { opacity: .55; cursor: not-allowed; }
 .user-action-dialog { border-radius: 0; }
 
 /* The account/labor editor follows the wide two-column composition from the

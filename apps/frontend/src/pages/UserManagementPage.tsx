@@ -197,7 +197,7 @@ function UserEditor({ user, action, onClose }: {
             {user.mustChangePassword ? 'Cambio de contraseña pendiente' : 'Contraseña definitiva'}
           </p>
         </div>
-        <button type="button" className="users-secondary" onClick={onClose}>Cerrar</button>
+        {action !== 'password' ? <button type="button" className="users-secondary" onClick={onClose}>Cerrar</button> : null}
       </div>
       {action !== 'password' ? <div className="users-editor-fields">
         <label className="switch-label">
@@ -216,14 +216,12 @@ function UserEditor({ user, action, onClose }: {
       {action === 'password' ? <div className="users-editor-fields">
         <PasswordField id="reset-user-temporary-password" label="Nueva contraseña temporal" className="create-user-field" autoComplete="new-password"
           value={temporaryPassword} onChange={setTemporaryPassword} minLength={12} maxLength={128} />
-        <button
-          type="button"
-          className="secondary"
-          disabled={temporaryPassword.length < 12 || resetMutation.isPending}
-          onClick={() => resetMutation.mutate()}
-        >
-          Restablecer
-        </button>
+        <div className="users-editor-password-actions">
+          <button type="button" className="users-editor-password-close" onClick={onClose}>Cerrar</button>
+          <button type="button" className="users-editor-password-submit" disabled={temporaryPassword.length < 12 || resetMutation.isPending} onClick={() => resetMutation.mutate()}>
+            {resetMutation.isPending ? 'Restableciendo…' : 'Restablecer'}
+          </button>
+        </div>
         {resetMutation.isSuccess ? <p role="status">Contraseña temporal restablecida.</p> : null}
       </div> : null}
       {action === 'access' ? <>
