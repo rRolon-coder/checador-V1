@@ -21,3 +21,14 @@ export async function getAttendanceHistory(input: AttendanceHistoryQuery) {
   }
   return { ...page, details };
 }
+
+/** El contrato personal aún no admite movementType; consulta todo el rango antes de filtrar. */
+export async function getCompleteAttendanceHistory(input: Omit<AttendanceHistoryQuery, 'page' | 'pageSize'>) {
+  const pageSize = 100;
+  const first = await getAttendanceHistory({ ...input, page: 1, pageSize });
+  const pages = Math.ceil(first.total / first.pageSize);
+  if (pages <= 1) return first;
+  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, index) =>
+    getAttendanceHistory({ ...input, page: index + 2, pageSize })));
+  return { ...first, items: [first.items, ...rest.map(page => page.items)].flat(), details: [first.details, ...rest.map(page => page.details)].flat(), page: 1, pageSize: first.total };
+}

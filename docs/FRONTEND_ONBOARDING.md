@@ -856,23 +856,29 @@ el vínculo/estado y después el historial, sin recargar la aplicación.
 
 Las fechas se validan con attendanceHistoryQuerySchema y se envían como fechas
 laborales, sin convertirlas a UTC; cada cambio reinicia la página. La agrupación
-usa workDate incluso si effectiveAt corresponde a otra fecha UTC. Se presentan
-movimientos efectivos, motivo, procedencia, justificación e invalidación cuando
-corresponde, con los iconos compartidos. Una jornada sin movimientos puede ser un
-reconocimiento/justificación y no se interpreta como falta. Hay estados de carga,
-error con reintento, historial vacío y ausencia de coincidencias por fecha.
+usa workDate incluso si effectiveAt corresponde a otra fecha UTC. Cada jornada se
+presenta como una tarjeta compacta con movimientos efectivos, iconos y colores por
+tipo; se omite el bloque técnico de métricas de comida y no se repite el horario
+laboral. Se conservan motivo, justificación e invalidación cuando corresponde.
+Una jornada sin movimientos puede ser un reconocimiento/justificación y no se
+interpreta como falta. Hay estados de carga, error con reintento, historial vacío
+y ausencia de coincidencias por fecha o movimiento.
 
 La paginación compacta indica página actual/total de páginas de **jornadas**, nunca
 un total de movimientos; se oculta con cero o una página. Conserva áreas táctiles
 44px y colores institucionales, sin hover verde. El filtro por tipo de movimiento
-permanece deshabilitado con «Próximamente disponible»: no hay parámetro remoto y
-filtrar una página local daría resultados incompletos.
+usa CustomSelect. Como el contrato actual no admite `movementType`, al seleccionar
+un tipo se consultan todas las páginas del rango (hasta 100 jornadas por solicitud)
+y se filtra el conjunto completo en frontend; el filtro puede combinarse con las
+fechas. Sin selección se conserva la paginación remota de diez jornadas.
 
 Sigue pendiente exponer timezone a EMPLOYEE: las horas están explícitamente en
 UTC, no en la zona del navegador ni una zona de instalación asumida. La consulta
-Figma `71:2717` volvió a fallar por límite MCP; guía `93:56` igualmente pendiente de
-verificación. Se conserva la interfaz existente y se reutilizan estilos e iconos,
-sin afirmar una nueva comprobación visual. No se modificó Estado actual, el backend,
+Figma `71:2717` se utilizó como referencia visual; se reutilizan los SVG locales ya
+existentes para los movimientos y no se añadieron recursos nuevos. Los periodos y
+duraciones detalladas de horas extra no forman parte de `AttendanceHistoryDetail`;
+se muestra el movimiento `OVERTIME_START`, pero el detalle oficial requiere un
+endpoint/contrato adicional. No se modificó Estado actual, el backend,
 contratos ni pantallas administrativas; no se ofrecen acciones para registrar o
 modificar asistencia.
 
