@@ -63,7 +63,7 @@ input {
   background: #fff;
   padding: 0.72rem 0.8rem;
 }
-input:focus { outline: 3px solid #b9ddc8; border-color: #216b43; }
+input:focus { outline: 2px solid #4A90E2; outline-offset: 2px; border-color: #4A90E2; box-shadow: none; }
 
 button, .button-link {
   border: 0;
