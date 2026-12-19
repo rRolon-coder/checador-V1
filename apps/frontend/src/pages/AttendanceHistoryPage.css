@@ -1,6 +1,25 @@
-.attendance-history { font: 400 12px/18px var(--on-time-font); }
-.attendance-history-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-left: 7px; min-height: 30px; }
+.attendance-history { min-width: 0; background: #f3f5f7; font: 400 12px/18px var(--on-time-font); }
+.attendance-history.is-overtime { display: flex; flex-direction: column; }
+.attendance-history.is-overtime .admin-overtime { display: contents; }
+.attendance-history.is-overtime .admin-overtime-filter-hint { order: 1; }
+.attendance-history.is-overtime .admin-overtime-filters { order: 2; }
+.attendance-history.is-overtime .attendance-history-heading { order: 3; }
+.attendance-history.is-overtime .admin-overtime-content { order: 4; }
+.attendance-history-sections { display: flex; justify-content: flex-end; gap: 0; margin: 0; background: #f3f5f7; }
+.attendance-history-sections button { min-width: 126px; padding: 8px 16px; border: 0; border-radius: 4px 4px 0 0; color: #8995a4 !important; background: #f3f5f7 !important; font: 400 12px/18px var(--on-time-font); white-space: nowrap; }
+.attendance-history-sections button.is-active { color: #4797e3 !important; background: #fff !important; }
+.attendance-history-sections button:hover:not(:disabled), .attendance-history-sections button:focus-visible, .attendance-history-sections button:active:not(:disabled) { color: #4a90e2 !important; background: #f1f8ff !important; outline: none; }
+.attendance-history-sections button.is-active:hover:not(:disabled), .attendance-history-sections button.is-active:active:not(:disabled) { color: #4797e3 !important; background: #fff !important; }
+.attendance-history-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 18px; min-height: 50px; padding: 8px 15px 0; background: #fff; }
 .attendance-history-actions { display: flex; gap: 31px; }
+.attendance-history-heading .admin-overtime-subtabs { display: flex; gap: 10px; margin: 0; }
+.attendance-history-heading .admin-overtime-subtabs button { width: auto !important; min-width: 108px; min-height: 34px; padding: 7px 14px; border: 1px solid #dce5f0; border-radius: 4px; font: 500 12px/18px var(--on-time-font); }
+.attendance-history-filter-hint, .admin-overtime-filter-hint { margin: 0; padding: 16px 15px 6px; color: #7b9094; font: 400 11px/16px var(--on-time-font); }
+.attendance-history-filters { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) 486px auto; gap: 20px; align-items: end; margin: 0; padding: 0 15px 18px; background: #f3f5f7; }
+.attendance-history-filter-actions { display: flex; gap: 12px; align-items: center; }
+.attendance-history-filter-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 161px; min-height: 30px; padding: 6px 10px; border: 0; border-radius: 0; font: 500 12px/18px var(--on-time-font); white-space: nowrap; }
+.attendance-history-filter-actions button img { width: 14px; height: 14px; object-fit: contain; }
+.attendance-history-filter-actions .attendance-history-clear img { filter: brightness(0) saturate(100%) invert(45%) sepia(59%) saturate(1083%) hue-rotate(176deg) brightness(95%) contrast(88%); }
 .admin-dashboard .attendance-history-actions .attendance-history-manage { width: 220px; min-height: 35px; padding: 10px; border: 0; border-radius: 4px; color: #fff; background: #4797e3; }
 .admin-dashboard .attendance-history-actions .attendance-history-manage:hover:not(:disabled) { background: #3d85c7; }
 .attendance-history-manage img { width: 14px; height: 14px; flex: none; object-fit: contain; }
@@ -8,7 +27,7 @@
 .attendance-history-clear { background: var(--on-time-surface); color: var(--admin-blue); }
 .attendance-history-clear:hover { background: #e5e7eb; }
 .attendance-history-apply, .attendance-history-apply:hover { background: var(--admin-blue); color: white; }
-.attendance-history-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 486px; gap: 20px; margin: 30px 12px 29px 9px; }
+.attendance-history-filters .custom-select { min-width: 0; }
 .attendance-history-filters select { appearance: none; width: 100%; min-width: 0; height: 35px; border: 0; border-radius: 0; padding: 8px 30px 8px 10px; background: white url('../assets/icons/chevron-down.svg') no-repeat right 10px center; color: #4a90e2; font: 500 12px/18px var(--on-time-font); }
 .attendance-history-filters select:disabled { opacity: 1; cursor: not-allowed; }
 .attendance-history-dates { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -35,11 +54,15 @@
   .attendance-history-dates { grid-column: 1 / -1; max-width: 486px; justify-self: end; width: 100%; }
 }
 @media (max-width: 767px) {
-  .attendance-history-heading { flex-direction: column; padding: 0; gap: 20px; }
+  .attendance-history-sections { justify-content: flex-start; overflow-x: auto; }
+  .attendance-history-sections button { flex: 0 0 auto; }
+  .attendance-history-heading { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
   .attendance-history-actions { width: 100%; gap: 12px; }
   .admin-dashboard .attendance-history-actions .attendance-history-manage { width: auto; }
   .admin-dashboard .attendance-history-actions button { flex: 1; width: auto; min-height: 44px; }
-  .attendance-history-filters { grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 24px 0; }
+  .attendance-history-filters { grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding-inline: 12px; }
+  .attendance-history-filter-actions { width: 100%; }
+  .attendance-history-filter-actions button { flex: 1; width: auto; min-height: 44px; }
   .attendance-history-filters select { height: 44px; font-size: 16px; }
   .attendance-history-dates { flex-direction: column; align-items: stretch; max-width: none; gap: 12px; }
   .attendance-history-date { flex: auto; min-height: 44px; }

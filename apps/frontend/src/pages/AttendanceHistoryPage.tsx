@@ -14,8 +14,11 @@ import './AttendanceHistoryPage.css';
 import { AttendanceCorrectionModal } from '../components/admin/AttendanceCorrectionModal';
 import { MealSummary } from '../components/attendance/MealSummary';
 import { CustomSelect } from '../components/forms/CustomSelect';
+import { OvertimeAdminPanel, type OvertimeView } from '../components/admin/OvertimeAdminPanel';
 
 export function AttendanceHistoryPage() {
+  const [section, setSection] = useState<'history' | 'overtime'>('history');
+  const [overtimeView, setOvertimeView] = useState<OvertimeView>('balances');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
@@ -24,8 +27,8 @@ export function AttendanceHistoryPage() {
   const [applied, setApplied] = useState<{ employeeId: string; from: string; to: string; movementType: AttendanceMovementType | '' }>({ employeeId: '', from: '', to: '', movementType: '' });
   const [page, setPage] = useState(1);
   const [correction, setCorrection] = useState(false);
-  const employees = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees });
-  const timezone = useQuery({ queryKey: ['admin-attendance', 'timezone'], queryFn: getAttendanceTimezone });
+  const employees = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees, enabled: section === 'history' });
+  const timezone = useQuery({ queryKey: ['admin-attendance', 'timezone'], queryFn: getAttendanceTimezone, enabled: section === 'history' });
   const history = useQuery({ queryKey: ['admin-attendance', 'history', applied, page], queryFn: async () => {
     const filters = {
       ...(applied.employeeId ? { employeeId: applied.employeeId } : {}),
@@ -49,7 +52,7 @@ export function AttendanceHistoryPage() {
       page: 1,
       pageSize,
     };
-  }, retry: false });
+  }, retry: false, enabled: section === 'history' });
   const busy = history.isFetching || employees.isFetching || timezone.isFetching;
   const failed = history.isError || employees.isError || timezone.isError;
   const ready = history.isSuccess && employees.isSuccess && timezone.isSuccess;
@@ -67,44 +70,37 @@ export function AttendanceHistoryPage() {
     void timezone.refetch();
   };
 
-  return <section className="attendance-history" aria-labelledby="attendance-history-title">
+  const historyFilters = <div className="attendance-history-filters" role="group" aria-label="Filtros del historial" aria-describedby="attendance-history-availability">
+    <CustomSelect aria-label="Trabajador" disabled={!employees.isSuccess} value={employeeId} onChange={setEmployeeId} options={[{ value: '', label: 'Todos los trabajadores' }, ...(employees.data?.map(employee => ({ value: employee.id, label: `${employee.fullName} · ${employee.employeeNumber}` })) ?? [])]} />
+    <div className="attendance-history-type-filter"><CustomSelect aria-label="Tipo de movimiento" value={movementType} onChange={(value) => setMovementType(value as AttendanceMovementType | '')} options={[{ value: '', label: 'Tipo de movimiento' }, ...attendanceMovementTypeSchema.options.map(type => ({ value: type, label: movementPresentation[type].label }))]} /></div>
+    <div className="attendance-history-dates">
+      <label className="attendance-history-date"><span><img src={calendarIcon} alt="" />Fecha inicial</span><span className="attendance-history-date-value"><span aria-hidden="true">{startDate ? startDate.split('-').reverse().join('/') : 'dd/mm/aa'}</span><img src={chevronIcon} alt="" /><input type="date" aria-label="Fecha inicial" value={startDate} max={endDate || undefined} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setStartDate(event.target.value)} /></span></label>
+      <img className="attendance-history-range" src={rangeSeparator} alt="" />
+      <label className="attendance-history-date"><span><img src={calendarIcon} alt="" />Fecha final</span><span className="attendance-history-date-value"><span aria-hidden="true">{endDate ? endDate.split('-').reverse().join('/') : 'dd/mm/aa'}</span><img src={chevronIcon} alt="" /><input type="date" aria-label="Fecha final" value={endDate} min={startDate || undefined} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setEndDate(event.target.value)} /></span></label>
+    </div>
+    <div className="attendance-history-filter-actions">
+      <button type="button" className="attendance-history-clear" onClick={() => { setStartDate(''); setEndDate(''); setEmployeeId(''); setMovementType(''); setApplied({ employeeId: '', from: '', to: '', movementType: '' }); setPage(1); }}><img src={cleanIcon} alt="" />Limpiar filtros</button>
+      <button type="button" className="attendance-history-apply" disabled={busy || invalidDates} onClick={apply} aria-describedby="attendance-history-availability"><img src={filterIcon} alt="" />Aplicar filtros</button>
+    </div>
+  </div>;
+
+  return <section className={`attendance-history${section === 'overtime' ? ' is-overtime' : ''}`} aria-labelledby="attendance-history-title">
+    {section === 'history' ? <><p className="attendance-history-filter-hint">Buscar por filtro...</p>{historyFilters}</> : null}
     <div className="attendance-history-heading">
       <h1 id="attendance-history-title">Historial de asistencia</h1>
       <div className="attendance-history-actions">
+        {section === 'history' ? <>
         <button type="button" className="attendance-history-manage" onClick={() => setCorrection(true)}><img src={manageAttendanceIcon} alt="" />Gestionar asistencia</button>
-        <button type="button" className="attendance-history-clear" onClick={() => { setStartDate(''); setEndDate(''); setEmployeeId(''); setMovementType(''); setApplied({ employeeId: '', from: '', to: '', movementType: '' }); setPage(1); }}>
-          <img src={cleanIcon} alt="" />Limpiar filtros
-        </button>
-        <button type="button" className="attendance-history-apply" disabled={busy || invalidDates} onClick={apply} aria-describedby="attendance-history-availability">
-          <img src={filterIcon} alt="" />Aplicar filtros
-        </button>
+        </> : <nav className="admin-overtime-subtabs" aria-label="Consultas de horas extra">
+          {(['balances', 'periods', 'estimates'] as const).map((item) => <button key={item} type="button" className={overtimeView === item ? 'is-active' : ''} aria-selected={overtimeView === item} onClick={() => setOvertimeView(item)}>{item === 'balances' ? 'Balances' : item === 'periods' ? 'Periodos' : 'Estimaciones'}</button>)}
+        </nav>}
       </div>
+      <nav className="attendance-history-sections" aria-label="Secciones de asistencia">
+      <button type="button" className={section === 'history' ? 'is-active' : ''} aria-selected={section === 'history'} onClick={() => setSection('history')}>Historial general</button>
+      <button type="button" className={section === 'overtime' ? 'is-active' : ''} aria-selected={section === 'overtime'} onClick={() => setSection('overtime')}>Horas extra</button>
+      </nav>
     </div>
-    <div className="attendance-history-filters" role="group" aria-label="Filtros del historial" aria-describedby="attendance-history-availability">
-      <CustomSelect aria-label="Trabajador" disabled={!employees.isSuccess} value={employeeId} onChange={setEmployeeId} options={[{ value: '', label: 'Todos los trabajadores' }, ...(employees.data?.map(employee => ({ value: employee.id, label: `${employee.fullName} · ${employee.employeeNumber}` })) ?? [])]} />
-      <div className="attendance-history-type-filter"><CustomSelect aria-label="Tipo de movimiento" value={movementType} onChange={(value) => setMovementType(value as AttendanceMovementType | '')} options={[{ value: '', label: 'Tipo de movimiento' }, ...attendanceMovementTypeSchema.options.map(type => ({ value: type, label: movementPresentation[type].label }))]} /></div>
-      <div className="attendance-history-dates">
-        <label className="attendance-history-date">
-          <span><img src={calendarIcon} alt="" />Fecha inicial</span>
-          <span className="attendance-history-date-value">
-            <span aria-hidden="true">{startDate ? startDate.split('-').reverse().join('/') : 'dd/mm/aa'}</span>
-            <img src={chevronIcon} alt="" />
-            <input type="date" aria-label="Fecha inicial" value={startDate} max={endDate || undefined}
-              onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setStartDate(event.target.value)} />
-          </span>
-        </label>
-        <img className="attendance-history-range" src={rangeSeparator} alt="" />
-        <label className="attendance-history-date">
-          <span><img src={calendarIcon} alt="" />Fecha final</span>
-          <span className="attendance-history-date-value">
-            <span aria-hidden="true">{endDate ? endDate.split('-').reverse().join('/') : 'dd/mm/aa'}</span>
-            <img src={chevronIcon} alt="" />
-            <input type="date" aria-label="Fecha final" value={endDate} min={startDate || undefined}
-              onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setEndDate(event.target.value)} />
-          </span>
-        </label>
-      </div>
-    </div>
+    {section === 'overtime' ? <OvertimeAdminPanel view={overtimeView} /> : <>
     <div className="attendance-history-results">
       <div className="attendance-history-scroll" role="region" aria-label="Tabla de historial de asistencia" tabIndex={0}>
         <table className="attendance-history-table">
@@ -149,5 +145,6 @@ export function AttendanceHistoryPage() {
       </nav> : null}
     </div>
     {correction ? <AttendanceCorrectionModal employees={employees.data ?? []} initialEmployeeId={employeeId || undefined} initialDate={startDate || endDate || undefined} onClose={() => setCorrection(false)} onCompleted={() => { setCorrection(false); void history.refetch(); }} /> : null}
+    </>}
   </section>;
 }

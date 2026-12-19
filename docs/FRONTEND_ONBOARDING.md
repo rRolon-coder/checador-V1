@@ -1987,23 +1987,50 @@ la actualización en dispositivos previamente instalados y la compatibilidad de
 iconos Apple deben validarse físicamente; no se consideran comprobadas por el
 build.
 
-El backend expone balances, periodos, estimaciones e historial de horas extra,
-pero el frontend todavía no tiene una pantalla administrativa independiente para
-consultar `GET /api/overtime/balances`, `GET /api/overtime/periods` y
-`GET /api/overtime/estimates`. Tampoco existe en el contrato de dashboard un
-agregado nominal independiente para horas extra: los datos disponibles llegan
-como métricas dinámicas y estados de colaboradores. Estas áreas quedan
-pendientes de una definición de producto, sin inventar tarjetas ni estadísticas.
+El backend expone balances, periodos, estimaciones e historial de horas extra.
+Las consultas administrativas de balances, periodos y estimaciones quedaron
+integradas dentro de Historial de asistencia, sin crear una opción lateral
+independiente. El contrato de dashboard no expone un agregado nominal separado
+para horas extra; esos indicadores siguen llegando como métricas dinámicas y
+estados de colaboradores.
 
 Persisten algunos desacoples de tipos del código frontend heredado en
 `EmployeeInformation.tsx`, `AttendanceHistoryPage.tsx` y `EmployeePage.tsx`.
 Requieren coordinación con los contratos actuales o una corrección localizada;
 no se ocultaron mediante casts ni se alteraron los contratos en esta revisión.
 
-La validación automatizada quedó separada así: el bundle de Vite se puede
-generar correctamente; `git diff --check` no reporta errores. El typecheck
-completo continúa bloqueado por esos errores heredados y la suite de Vitest
-contiene mocks de `UserManagementPage` que no exportan `listSchedules`, además
-de fallos derivados de ese desajuste. La validación en Safari iPhone, permisos
+La validación automatizada quedó separada así: typecheck, bundle de Vite,
+suite de Vitest y `git diff --check` pasan correctamente. La validación en
+Safari iPhone, permisos
 de geolocalización, Web Push, instalación PWA, pérdida/recuperación de red y
 teclado móvil sigue pendiente de ejecución en dispositivos reales.
+
+## Consultas administrativas de horas extra · 2026-12
+
+La pantalla administrativa `AttendanceHistoryPage` incorpora una pestaña
+«Horas extra», sin crear una opción nueva en el menú lateral. La pestaña
+«Historial general» conserva sus filtros, registros y gestión de asistencia.
+
+El nuevo panel consulta bajo demanda, únicamente para la vista activa:
+
+- `GET /api/overtime/balances`: balances paginados, con filtro opcional
+  `employeeId`.
+- `GET /api/overtime/periods`: periodos paginados, con `employeeId`, `from`,
+  `to` y `status` cuando se proporcionan.
+- `GET /api/overtime/estimates`: estimaciones paginadas con los mismos filtros
+  de periodo; permanece en el alcance ADMIN definido por backend.
+
+Las tablas muestran sólo campos presentes en los contratos: límites y consumo
+de balances, fechas/estado/duración de periodos y tarifa/importe estimado de
+estimaciones. El frontend no calcula saldos, límites ni importes. Los importes
+se muestran como informativos en MXN y pueden indicar que no existe tarifa.
+Los filtros, estados de carga/error/vacío y paginación se manejan con
+TanStack Query; las tablas tienen desplazamiento horizontal interno para
+mobile.
+
+La integración queda implementada en `apps/frontend/src/api/overtimeAdmin.ts`,
+`apps/frontend/src/components/admin/OvertimeAdminPanel.tsx` y su hoja de
+estilos. No se modificaron backend, contratos, rutas laterales, `vite.config.ts`
+ni el service worker. La consulta de detalle de un periodo
+(`/api/overtime/periods/{id}`) no se agregó porque no forma parte de esta
+pantalla.

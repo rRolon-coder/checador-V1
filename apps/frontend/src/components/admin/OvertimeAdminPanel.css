@@ -1,0 +1,39 @@
+.admin-overtime { min-width: 0; padding: 0; background: #f3f5f7; font: 400 12px/18px var(--on-time-font); }
+.admin-overtime-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.admin-overtime-heading h2 { margin: 0; color: var(--admin-heading); font-size: 16px; font-weight: 600; }
+.admin-overtime-filter-hint { padding-inline: 15px; }
+.admin-overtime-refresh, .admin-overtime-clear, .admin-overtime-pagination button { display: inline-flex; align-items: center; justify-content: center; min-height: 31px; padding: 6px 14px; border: 0; border-radius: 0; font: 500 12px/18px var(--on-time-font); }
+.admin-overtime-refresh { gap: 8px; color: #fff; background: #4797e3; }
+.admin-overtime-refresh img { width: 14px; height: 14px; object-fit: contain; filter: brightness(0) invert(1); }
+.admin-overtime-refresh:hover:not(:disabled), .admin-overtime-refresh:focus-visible, .admin-overtime-refresh:active:not(:disabled) { background: #347bc5; }
+.admin-overtime-refresh:disabled { opacity: .55; cursor: not-allowed; }
+.admin-overtime-subtabs { display: flex; gap: 10px; margin: 0 0 14px; }
+.admin-overtime-subtabs button { min-width: 108px; padding: 7px 14px; border: 1px solid #dce5f0; border-radius: 4px; color: #4a90e2; background: #fff; box-shadow: 0 2px 1px #00000017; font: 500 12px/18px var(--on-time-font); white-space: nowrap; }
+.admin-overtime-subtabs button.is-active { border-color: #4797e3 !important; color: #fff !important; background: #4797e3 !important; }
+.admin-overtime-subtabs button:hover:not(:disabled), .admin-overtime-subtabs button:focus-visible, .admin-overtime-subtabs button:active:not(:disabled) { border-color: #4797e3 !important; color: #4a90e2 !important; background: #f1f8ff !important; outline: none; }
+.admin-overtime-subtabs button.is-active:hover:not(:disabled), .admin-overtime-subtabs button.is-active:active:not(:disabled) { color: #fff !important; background: #4797e3 !important; }
+.admin-overtime-subtabs button:focus-visible, .admin-overtime :is(button, select, input):focus-visible { outline: 2px solid #4797e3; outline-offset: 2px; }
+.admin-overtime-filters { display: grid; grid-template-columns: minmax(180px, 1.3fr) repeat(3, minmax(112px, 1fr)) auto auto; gap: 12px; align-items: end; margin: 0; padding: 0 15px 18px; background: #f3f5f7; }
+.admin-overtime-filters label { display: grid; gap: 5px; min-width: 0; color: var(--admin-heading); font-size: 11px; }
+.admin-overtime-filters input { box-sizing: border-box; width: 100%; min-width: 0; height: 35px; padding: 7px 9px; border: 1px solid #d1def4; border-radius: 0; color: #4a90e2; background: #fff; font: 400 12px/18px var(--on-time-font); }
+.admin-overtime-filters .custom-select { width: 100%; min-width: 0; }
+.admin-overtime-filters .custom-select-trigger { box-sizing: border-box; width: 100%; min-width: 0; min-height: 35px; padding: 7px 30px 7px 10px; border: 1px solid #d1def4; border-radius: 0; color: #4a90e2; background: #fff; font: 400 12px/18px var(--on-time-font); }
+.admin-overtime-filters .custom-select-trigger > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-overtime-clear { color: #2e4ba9; background: #fff; box-shadow: 0 2px 1px #00000017; white-space: nowrap; }
+.admin-overtime-clear img { width: 14px; height: 14px; object-fit: contain; filter: brightness(0) saturate(100%) invert(45%) sepia(59%) saturate(1083%) hue-rotate(176deg) brightness(95%) contrast(88%); }
+.admin-overtime-clear:hover:not(:disabled), .admin-overtime-clear:focus-visible, .admin-overtime-clear:active:not(:disabled) { color: #4a90e2; background: #fff; outline: 2px solid #4797e3; outline-offset: 2px; }
+.admin-overtime-content { min-width: 0; padding: 16px 15px 24px; background: #fff; }
+.admin-overtime-status { margin: 32px auto; color: var(--admin-muted); text-align: center; }
+.admin-overtime-table-wrap { max-width: 100%; overflow-x: auto; background: #fff; }
+.admin-overtime table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0 8px; }
+.admin-overtime th, .admin-overtime td { padding: 10px 14px; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+.admin-overtime th { color: #6f7b7f; font-weight: 600; white-space: nowrap; }
+.admin-overtime td { color: var(--admin-heading); background: #fff; box-shadow: 0 3px 3px -2px #0002; }
+.admin-overtime tbody tr:hover td { background: #f1f8ff; }
+.admin-overtime th:nth-child(n+2), .admin-overtime td:nth-child(n+2) { text-align: center; }
+.admin-overtime-pagination { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 16px; color: #2e4ba9; }
+.admin-overtime-pagination button { color: #2e4ba9; background: #fff; box-shadow: 0 2px 1px #00000017; }
+.admin-overtime-pagination button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 900px) { .admin-overtime-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .admin-overtime-clear { width: fit-content; } }
+@media (max-width: 767px) { .attendance-history-heading { grid-template-columns: minmax(0, 1fr); } .attendance-history-heading .attendance-history-actions { width: 100%; } .attendance-history-heading .admin-overtime-subtabs { width: 100%; overflow-x: auto; } }
+@media (max-width: 520px) { .admin-overtime { padding: 0 0 24px; } .admin-overtime-subtabs { overflow-x: auto; } .admin-overtime-filters { grid-template-columns: minmax(0, 1fr); padding-inline: 12px; } .admin-overtime-refresh, .admin-overtime-clear { width: 100%; min-height: 44px; } .admin-overtime-content { padding-inline: 12px; } .admin-overtime-pagination { justify-content: center; flex-wrap: wrap; } }
