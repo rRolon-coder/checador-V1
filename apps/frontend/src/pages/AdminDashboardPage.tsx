@@ -86,8 +86,8 @@ export function AdminDashboardPage() {
     <div className="admin-dashboard-heading">
       <h1>Estado actual de personal</h1>
       <div className="admin-dashboard-totals" aria-label="Resumen de movimientos de hoy">
-        <div><span><img src={entriesIcon} alt="" />Entradas registradas hoy</span><strong>{statistics.isSuccess && attendance.isSuccess ? statistics.data.entries.ratioOnTime.denominator : '—'}</strong></div>
-        <div><span><img src={departuresIcon} alt="" />Salidas definitivas hoy</span><strong>{statistics.isSuccess && attendance.isSuccess ? statistics.data.exits.ratioOnTime.denominator : '—'}</strong></div>
+        <div><span className="admin-dashboard-total-label"><img src={entriesIcon} alt="" /><span>Entradas registradas hoy</span></span><strong>{statistics.isSuccess && attendance.isSuccess ? statistics.data.entries.ratioOnTime.denominator : '—'}</strong></div>
+        <div><span className="admin-dashboard-total-label"><img src={departuresIcon} alt="" /><span>Salidas definitivas hoy</span></span><strong>{statistics.isSuccess && attendance.isSuccess ? statistics.data.exits.ratioOnTime.denominator : '—'}</strong></div>
       </div>
       <div className="admin-dashboard-refresh">
         <button type="button" className="dashboard-button dashboard-button--primary" disabled={busy} onClick={() => void refresh()} aria-describedby="dashboard-availability"><img src={refreshIcon} alt="" />Actualizar</button>

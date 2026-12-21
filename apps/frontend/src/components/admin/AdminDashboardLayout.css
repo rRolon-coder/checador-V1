@@ -31,7 +31,7 @@
 .admin-dashboard h2 { font: 500 16px/1.4 var(--admin-font); color: var(--admin-heading); }
 .admin-dashboard button { font-family: inherit; }
 .admin-dashboard button:focus-visible, .admin-dashboard a:focus-visible { outline: 2px solid var(--admin-heading); outline-offset: 3px; }
-.admin-dashboard-content { min-width: 0; padding: 23px 23px 48px; max-width: 1920px; margin-inline: auto; }
+.admin-dashboard-content { min-width: 0; padding: 23px 23px 48px; max-width: 1920px; margin-inline: auto; container-type: inline-size; container-name: admin-dashboard-content; }
 .admin-dashboard-error { color: #9c2e25; padding-bottom: 16px; }
 @media (min-width: 1024px) {
   .admin-dashboard[data-menu-open="true"] .admin-dashboard-content { margin-left: var(--admin-sidebar-width); padding-left: 34px; }
