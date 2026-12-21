@@ -1,12 +1,14 @@
 import { useAuth } from '../auth/AuthContext';
+import { getRoleHomePath } from '../auth/roleHome';
 import { Navigate } from 'react-router-dom';
 import { AdminDashboardPage } from './AdminDashboardPage';
 
 export function HomePage() {
   const { session } = useAuth();
   if (session?.user.roles.includes('ADMIN')) return <AdminDashboardPage />;
-  if (session?.user.roles.includes('AUDITOR')) return <Navigate to="/auditor" replace />;
-  if (session?.user.roles.includes('EMPLOYEE')) return <Navigate to="/employee" replace />;
+  if (session !== null && (session.user.roles.includes('AUDITOR') || session.user.roles.includes('EMPLOYEE'))) {
+    return <Navigate to={getRoleHomePath(session.user.roles)} replace />;
+  }
   return (
     <section className="panel">
       <p className="eyebrow">Sesión activa</p>

@@ -6,8 +6,10 @@ import { Navigate } from 'react-router-dom';
 import { login } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { getRoleHomePath } from '../auth/roleHome';
 import logo from '../assets/LogoPrincipal.svg';
 import passwordEye from '../assets/icons/password-eye.svg';
+import passwordEyeOff from '../assets/icons/password-eye-off.svg';
 import { sanitizeUsernameCapture } from '../components/forms/inputRestrictions';
 import './LoginPage.css';
 
@@ -22,7 +24,7 @@ export function LoginPage() {
   });
 
   if (auth.session !== null) {
-    return <Navigate to={auth.session.user.mustChangePassword ? '/change-password' : '/'} replace />;
+    return <Navigate to={auth.session.user.mustChangePassword ? '/change-password' : getRoleHomePath(auth.session.user.roles)} replace />;
   }
 
   const submit = (event: FormEvent) => {
@@ -77,9 +79,10 @@ export function LoginPage() {
               type="button"
               aria-label={passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
               aria-controls="login-password"
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => setPasswordVisible((visible) => !visible)}
             >
-              <img src={passwordEye} alt="" aria-hidden="true" />
+              <img src={passwordVisible ? passwordEye : passwordEyeOff} alt="" aria-hidden="true" />
             </button>
           </div>
           <div className="login-feedback" aria-live="polite">

@@ -8,6 +8,7 @@ import {
   Outlet,
   Route,
   Routes,
+  useNavigate,
   useLocation,
 } from 'react-router-dom';
 
@@ -73,9 +74,13 @@ function ProtectedRoute({
 function AuthenticatedLayout() {
   const auth = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const mutation = useMutation({
     mutationFn: () => logout(auth.session!.csrfToken),
-    onSuccess: () => auth.setSession(null),
+    onSuccess: () => {
+      auth.setSession(null);
+      navigate('/login', { replace: true });
+    },
   });
 
   if (location.pathname === '/account/password' && auth.hasRole('EMPLOYEE') && !auth.hasRole('ADMIN')) {

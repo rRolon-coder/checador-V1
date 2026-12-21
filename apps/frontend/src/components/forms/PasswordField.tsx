@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import passwordEye from '../../assets/icons/password-eye.svg';
+import passwordEyeOff from '../../assets/icons/password-eye-off.svg';
 import './PasswordField.css';
 
 type PasswordFieldProps = {
@@ -47,11 +48,12 @@ export function PasswordField({
         <button
           type="button"
           className="login-password-toggle password-field-toggle"
-          aria-label={visible ? `Ocultar ${label.toLowerCase()}` : `Mostrar ${label.toLowerCase()}`}
+          aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
           aria-controls={id}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => setVisible((current) => !current)}
         >
-          <img src={passwordEye} alt="" aria-hidden="true" />
+          <img src={visible ? passwordEye : passwordEyeOff} alt="" aria-hidden="true" />
         </button>
       </span>
     </label>

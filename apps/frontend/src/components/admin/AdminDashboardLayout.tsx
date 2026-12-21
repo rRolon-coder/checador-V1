@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { logout } from '../../api/auth';
 import { ApiClientError } from '../../api/client';
@@ -10,10 +11,14 @@ import './AdminDashboardLayout.css';
 
 export function AdminDashboardLayout({ children }: { children: ReactNode }) {
   const auth = useAuth();
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const mutation = useMutation({
     mutationFn: () => logout(auth.session!.csrfToken),
-    onSuccess: () => auth.setSession(null),
+    onSuccess: () => {
+      auth.setSession(null);
+      navigate('/login', { replace: true });
+    },
   });
   const closeMenu = () => {
     setMenuOpen(false);

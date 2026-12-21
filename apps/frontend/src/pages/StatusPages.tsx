@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom';
 
 import { useAuth } from '../auth/AuthContext';
+import { getRoleHomePath } from '../auth/roleHome';
 import logo from '../assets/LogoPrincipal.svg';
 import './StatusPages.css';
 
 export function AccessDeniedPage() {
+  const auth = useAuth();
   return (
     <main className="on-time-status-page">
       <section className="on-time-status-card" aria-labelledby="access-denied-title">
@@ -12,7 +14,7 @@ export function AccessDeniedPage() {
         <p className="on-time-status-code">403</p>
         <h1 id="access-denied-title">Acceso denegado</h1>
         <p>No tienes permisos para consultar esta sección.</p>
-        <Link className="on-time-status-primary" to="/">Volver al inicio</Link>
+        <Link className="on-time-status-primary" to={auth.session === null ? '/login' : getRoleHomePath(auth.session.user.roles)}>Volver al inicio</Link>
       </section>
     </main>
   );

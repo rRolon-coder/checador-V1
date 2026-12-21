@@ -5,7 +5,7 @@ import { isEmployeeZoneError, useRegisterEmployeeMovement } from '../components/
 import { useEffect, useState } from 'react';
 import { operationalStatePresentation, movementPresentation } from '../presentation/attendance';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { logout } from '../api/auth';
 import { ApiClientError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -33,10 +33,15 @@ function isPersonalState(value: Awaited<ReturnType<typeof getOwnAttendanceState>
 export function EmployeeLayout() {
   const { session, setSession } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const signOut = useMutation({
     mutationFn: () => logout(session!.csrfToken),
     onSuccess: async () => {
-      try { await removeLocalPushSubscription(); } finally { window.localStorage.removeItem('on-time:push-device-id'); setSession(null); }
+      try { await removeLocalPushSubscription(); } finally {
+        window.localStorage.removeItem('on-time:push-device-id');
+        setSession(null);
+        navigate('/login', { replace: true });
+      }
     },
   });
   return <div className="admin-dashboard employee-page">

@@ -71,6 +71,20 @@ it('abre el panel después de iniciar sesión como auditor', async () => {
   expect(window.location.pathname).toBe('/auditor');
 });
 
+it('revalida la sesión al restaurar una página desde BFCache', async () => {
+  vi.mocked(getCurrentSession).mockReset();
+  vi.mocked(getCurrentSession).mockResolvedValueOnce(session).mockResolvedValueOnce(null);
+  renderApp('/auditor');
+  expect(await screen.findByRole('heading', { name: 'Datos para auditoría' })).toBeInTheDocument();
+
+  const pageShow = new Event('pageshow');
+  Object.defineProperty(pageShow, 'persisted', { value: true });
+  window.dispatchEvent(pageShow);
+
+  expect(await screen.findByRole('heading', { name: 'Inicia sesión' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/login');
+});
+
 it('permite reintentar logout y conserva el CSRF de la sesión', async () => {
   vi.mocked(logout).mockRejectedValueOnce(new Error('private error'));
   renderApp('/auditor');

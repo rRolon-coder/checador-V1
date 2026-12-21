@@ -6,6 +6,9 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
+    allowedHosts: [
+      'electrical-around-gale-relating.trycloudflare.com',
+    ],
     proxy: {
       '/api': 'http://127.0.0.1:3000',
     },
