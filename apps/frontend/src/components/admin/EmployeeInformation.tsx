@@ -25,10 +25,23 @@ function employeeErrorMessage(error: unknown) {
 
 function minutesLabel(value: number | null) {
   if (value === null) return 'Sin límite';
-  return `${Math.floor(value / 60)} h ${value % 60} min`;
+  const hours = Math.floor(value / 60);
+  return value % 60 === 0 ? `${hours} h` : `${hours} h ${value % 60} min`;
 }
 
-export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy: (busy: boolean) => void }) {
+function splitPhoneValue(value: string | null | undefined) {
+  const compact = (value ?? '').replace(/[^0-9+]/g, '');
+  if (!compact) return { prefix: '+52', national: '' };
+  if (compact.startsWith('+52')) return { prefix: '+52', national: compact.slice(3) };
+  const digits = compact.replace(/^\+/, '');
+  for (const prefixLength of [2, 1, 3]) {
+    const national = digits.slice(prefixLength);
+    if (national.length >= 7 && national.length <= 14) return { prefix: `+${digits.slice(0, prefixLength)}`, national };
+  }
+  return { prefix: compact.startsWith('+') ? `+${digits.slice(0, Math.min(3, digits.length))}` : '+52', national: compact.startsWith('+') ? digits.slice(Math.min(3, digits.length)) : digits };
+}
+
+export function EmployeeInformation({ user, onBusy, onDirtyChange }: { user: PublicUser; onBusy: (busy: boolean) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const { session } = useAuth();
   const client = useQueryClient();
   const [number, setNumber] = useState<string | null>(null);
@@ -36,6 +49,8 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const [hireDate, setHireDate] = useState<string | undefined>();
   const [socialSecurityNumber, setSocialSecurityNumber] = useState<string | undefined>();
   const [phone, setPhone] = useState('');
+  const [phonePrefix, setPhonePrefix] = useState('+52');
+  const [phoneNational, setPhoneNational] = useState('');
   const [phoneEditing, setPhoneEditing] = useState(false);
   const [phoneError, setPhoneError] = useState('');
   const [identificationEditing, setIdentificationEditing] = useState(false);
@@ -46,6 +61,7 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const [zone, setZone] = useState('');
   const inFlight = useRef(false);
   const [feedback, setFeedback] = useState('');
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const employees = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees, staleTime: 0, refetchOnWindowFocus: false });
   const linked = employees.data?.find(employee => employee.userId === user.id);
   const detail = useQuery({ queryKey: ['employees', 'detail', linked?.id], queryFn: () => getEmployee(linked!.id), enabled: Boolean(linked), refetchOnWindowFocus: false });
@@ -70,7 +86,11 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   };
   const mutation = useMutation({
     mutationFn: async (operation: () => Promise<string>) => operation(),
-    onSuccess: (message) => setFeedback(message),
+    onSuccess: (message) => {
+      setFeedback(message);
+      if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+      feedbackTimer.current = setTimeout(() => setFeedback(''), 3000);
+    },
     onSettled: async () => { try { await refresh(); } finally { inFlight.current = false; onBusy(false); } },
   });
   const run = (operation: () => Promise<string>) => {
@@ -85,6 +105,8 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
       setOvertimeEnabledDraft(authorization.overtimeEnabled);
       setOvertimeEditing(false);
       setFeedback('Autorización de horas extra guardada.');
+      if (feedbackTimer.current) clearTimeout(feedbackTimer.current);
+      feedbackTimer.current = setTimeout(() => setFeedback(''), 3000);
     },
     onSettled: async () => { try { await refresh(); } finally { inFlight.current = false; onBusy(false); } },
   });
@@ -102,9 +124,25 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
   const mealRanges = [...new Set((selectedSchedule?.days ?? []).filter(day => day.isWorkday && day.mealStartTime && day.mealEndTime).map(day => `${day.mealStartTime} – ${day.mealEndTime}`))];
   const mealSchedule = mealRanges.length === 1 ? mealRanges[0] : mealRanges.length > 1 ? 'Varía según el día' : 'Sin horario de comida';
   const busy = mutation.isPending || overtimeMutation.isPending;
+  useEffect(() => () => { if (feedbackTimer.current) clearTimeout(feedbackTimer.current); }, []);
   useEffect(() => {
     if (!overtimeEditing && overtime.data) setOvertimeEnabledDraft(overtime.data.authorized);
   }, [overtime.data?.authorized, overtimeEditing]);
+  useEffect(() => {
+    if (!onDirtyChange) return;
+    const dirty = !linked
+      ? Boolean(number || name || hireDate || socialSecurityNumber || selected)
+      : identificationEditing
+        && ((number !== null && number !== employee?.employeeNumber)
+          || (name !== null && name !== employee?.fullName)
+          || (hireDate !== undefined && hireDate !== (employee?.hireDate ?? ''))
+          || (socialSecurityNumber !== undefined && socialSecurityNumber !== (employee?.socialSecurityNumber ?? '')))
+        || (phoneEditing && `${phonePrefix}${phoneNational}` !== (employee?.phoneE164 ?? ''))
+        || Boolean(schedule && schedule !== persistedScheduleValue)
+        || Boolean(zone)
+        || (overtimeEditing && overtime.data !== undefined && overtimeEnabledDraft !== overtime.data.authorized);
+    onDirtyChange(dirty);
+  }, [employee, hireDate, identificationEditing, linked, name, number, onDirtyChange, overtime.data, overtimeEditing, overtimeEnabledDraft, phoneEditing, phoneNational, phonePrefix, phone, schedule, selected, socialSecurityNumber, zone, persistedScheduleValue]);
   const saveOvertimeAuthorization = () => {
     if (!linked || inFlight.current || overtimeMutation.isPending) return;
     inFlight.current = true;
@@ -180,14 +218,14 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
             <div className="employee-info-compact-field"><span>Nombre completo</span>{identificationEditing ? <input aria-label="Nombre completo" value={name ?? employee.fullName} onChange={event => setName(event.target.value)} maxLength={160} required /> : <output>{employee.fullName}</output>}</div>
             <div className="employee-info-compact-field"><span>Fecha de contratación</span>{identificationEditing ? <input aria-label="Fecha de contratación (opcional)" type="date" value={hireDate ?? employee.hireDate ?? ''} onChange={event => setHireDate(event.target.value)} /> : <output>{employee.hireDate ?? 'Sin fecha registrada'}</output>}</div>
             {employee.socialSecurityNumber !== undefined ? <div className="employee-info-compact-field"><span>Número de seguridad social (NSS)</span>{identificationEditing ? <SensitiveNssField id="edit-employee-social-security-number" label="NSS" value={socialSecurityNumber ?? employee.socialSecurityNumber ?? ''} onChange={setSocialSecurityNumber} hint="11 dígitos; déjalo vacío para eliminarlo." resetKey={`${user.id}-${employee.id}`} /> : <output>{employee.socialSecurityNumber ? '•••••••••••' : 'No capturado'}</output>}</div> : null}
-            <div className="employee-info-compact-field employee-info-phone-cell"><div className="employee-info-cell-heading"><span>Teléfono</span>{!phoneEditing ? <button type="button" className="employee-info-icon-button" title="Editar teléfono" aria-label="Editar teléfono" onClick={() => { setPhone(employee.phoneE164 ?? ''); setPhoneError(''); setPhoneEditing(true); }}><img src={editIcon} alt="" aria-hidden="true" /></button> : <button type="button" className="employee-info-inline-save" disabled={mutation.isPending} title="Guardar teléfono" aria-label="Guardar teléfono" onClick={() => {
-              const value = bindEmployeePhoneRequestSchema.safeParse({ phone });
-              const normalizedPhone = phone.trim();
+            <div className="employee-info-compact-field employee-info-phone-cell"><div className="employee-info-cell-heading"><span>Teléfono</span>{!phoneEditing ? <button type="button" className="employee-info-icon-button" title="Editar teléfono" aria-label="Editar teléfono" onClick={() => { const split = splitPhoneValue(employee.phoneE164); setPhonePrefix(split.prefix); setPhoneNational(split.national); setPhone(employee.phoneE164 ?? ''); setPhoneError(''); setPhoneEditing(true); }}><img src={editIcon} alt="" aria-hidden="true" /></button> : <button type="button" className="employee-info-inline-save" disabled={mutation.isPending} title="Guardar teléfono" aria-label="Guardar teléfono" onClick={() => {
+              const normalizedPhone = `${phonePrefix}${phoneNational}`.trim();
+              const value = bindEmployeePhoneRequestSchema.safeParse({ phone: normalizedPhone });
               const isInternational = /^\+[1-9]\d{7,14}$/.test(normalizedPhone);
               const isMexican = /^\+52\d{10}$/.test(normalizedPhone);
               if (!value.success || !isInternational || (normalizedPhone.startsWith('+52') && !isMexican)) { setPhoneError('Ingresa un teléfono válido con código de país. Para México usa +52 y 10 dígitos nacionales.'); return; }
-              run(async () => { await setEmployeePhone(employee.id, value.data.phone, csrf); setPhone(''); setPhoneError(''); setPhoneEditing(false); return 'Teléfono guardado.'; });
-            }}><img src={checkCircleIcon} alt="" aria-hidden="true" /></button>}</div>{!phoneEditing ? <div className="employee-info-phone-value"><output>{employee.phoneE164 ?? 'Sin teléfono registrado'}</output>{employee.phoneE164 ? <button type="button" className="employee-info-remove-phone" disabled={mutation.isPending} title="Retirar teléfono" aria-label="Retirar teléfono" onClick={() => run(async () => { await setEmployeePhone(employee.id, '', csrf); return 'Teléfono desvinculado.'; })}>×</button> : null}</div> : <div className="employee-info-phone-editor"><input aria-label="Teléfono con código de país" value={phone} onChange={event => { setPhone(sanitizePhoneCapture(event.target.value)); setPhoneError(''); }} onPaste={event => { event.preventDefault(); setPhone(sanitizePhoneCapture(event.clipboardData.getData('text'))); }} maxLength={16} placeholder="Ej. +525512345678" required inputMode="tel" /><button type="button" className="employee-info-phone-cancel" title="Cancelar edición" aria-label="Cancelar edición" onClick={() => { setPhone(''); setPhoneError(''); setPhoneEditing(false); }}>×</button></div>}{phoneError ? <p role="alert" className="create-user-error">{phoneError}</p> : null}</div>
+              run(async () => { await setEmployeePhone(employee.id, value.data.phone, csrf); setPhone(''); setPhonePrefix('+52'); setPhoneNational(''); setPhoneError(''); setPhoneEditing(false); return 'Teléfono guardado.'; });
+            }}><img src={checkCircleIcon} alt="" aria-hidden="true" /></button>}</div>{!phoneEditing ? <div className="employee-info-phone-value"><output>{employee.phoneE164 ?? 'Sin teléfono registrado'}</output>{employee.phoneE164 ? <button type="button" className="employee-info-remove-phone" disabled={mutation.isPending} title="Retirar teléfono" aria-label="Retirar teléfono" onClick={() => run(async () => { await setEmployeePhone(employee.id, '', csrf); return 'Teléfono desvinculado.'; })}>×</button> : null}</div> : <div className="employee-info-phone-editor"><input aria-label="Lada internacional" value={phonePrefix} onChange={event => { const value = event.target.value.replace(/[^0-9+]/g, '').replace(/(?!^)\+/g, ''); setPhonePrefix(value.startsWith('+') ? value : `+${value}`); setPhoneError(''); }} onPaste={event => { event.preventDefault(); const value = event.clipboardData.getData('text').replace(/[^0-9+]/g, '').replace(/(?!^)\+/g, ''); setPhonePrefix(value.startsWith('+') ? value : `+${value}`); }} maxLength={4} placeholder="+52" required inputMode="tel" /><input aria-label="Número nacional" value={phoneNational} onChange={event => { setPhoneNational(event.target.value.replace(/\D/g, '')); setPhoneError(''); }} onPaste={event => { event.preventDefault(); setPhoneNational(event.clipboardData.getData('text').replace(/\D/g, '')); setPhoneError(''); }} maxLength={phonePrefix === '+52' ? 10 : 14} placeholder="Número nacional" required inputMode="numeric" /><button type="button" className="employee-info-phone-cancel" title="Cancelar edición" aria-label="Cancelar edición" onClick={() => { setPhone(''); setPhonePrefix('+52'); setPhoneNational(''); setPhoneError(''); setPhoneEditing(false); }}>×</button></div>}{phoneError ? <p role="alert" className="create-user-error">{phoneError}</p> : null}</div>
             <div className="employee-info-compact-field"><span>Estado laboral</span><output>{{ ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' }[employee.status]}</output></div>
           </fieldset>
         </form>
@@ -215,7 +253,7 @@ export function EmployeeInformation({ user, onBusy }: { user: PublicUser; onBusy
           <div className="employee-info-overtime-status"><span>Autorización</span><output>{overtime.data?.authorized ? 'Autorizado' : 'No autorizado'}</output></div>
           {overtimeEditing ? <label className="settings-toggle employee-info-overtime-toggle"><input type="checkbox" checked={overtimeEnabledDraft} onChange={event => setOvertimeEnabledDraft(event.target.checked)} />Permitir realizar horas extra</label> : null}
           <dl className="employee-info-overtime-summary">
-            <div><dt>Límite diario</dt><dd>{minutesLabel(overtime.data?.dailyLimitMinutes ?? 240)}</dd></div>
+            <div><dt>Límite diario</dt><dd>{overtime.data ? minutesLabel(overtime.data.dailyLimitMinutes) : 'No disponible'}</dd></div>
             <div><dt>Límite semanal</dt><dd>{overtime.data ? minutesLabel(overtime.data.weeklyLimitMinutes) : 'No disponible'}</dd></div>
             <div><dt>Horas realizadas esta semana</dt><dd>{overtime.data ? minutesLabel(overtime.data.weeklyConsumedMinutes) : 'No disponible'}</dd></div>
             <div><dt>Saldo semanal disponible</dt><dd>{overtime.data?.weeklyLimitMinutes === null ? 'Sin límite' : overtime.data ? minutesLabel(overtime.data.weeklyRemainingMinutes) : 'No disponible'}</dd></div>

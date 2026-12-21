@@ -68,6 +68,7 @@ function UserEditor({ user, action, onClose }: {
   const [tab, setTab] = useState<'account' | 'labor'>('account');
   const [laborOpened, setLaborOpened] = useState(false);
   const [laborBusy, setLaborBusy] = useState(false);
+  const [laborDirty, setLaborDirty] = useState(false);
   const [temporaryPassword, setTemporaryPassword] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const employeeQuery = useQuery({ queryKey: ['employees', 'list'], queryFn: listEmployees, enabled: action === 'edit' && user.roles.includes('EMPLOYEE') });
@@ -108,9 +109,28 @@ function UserEditor({ user, action, onClose }: {
     errorMessage(resetMutation.error) ??
     errorMessage(revokeMutation.error);
 
+  const accountDirty = displayName !== user.displayName
+    || enabled !== user.enabled
+    || roles.join(',') !== user.roles.join(',');
+  const requestClose = () => {
+    if (updateMutation.isPending || laborBusy) return;
+    if ((action === 'edit' && (accountDirty || laborDirty))
+      && !window.confirm('Hay cambios sin guardar. ¿Quieres cerrar el modal?')) return;
+    onClose();
+  };
+  const saveAccountChanges = () => {
+    if (updateMutation.isPending) return;
+    setValidationError(null);
+    if (!updateUserRequestSchema.safeParse({ displayName, enabled, roles }).success) {
+      setValidationError('Revisa el nombre de la persona y selecciona un rol válido.');
+      return;
+    }
+    updateMutation.mutate();
+  };
+
   if (action === 'edit') return (
     <dialog ref={dialog} className="create-user-modal edit-user-modal user-editor-dialog" aria-labelledby="edit-user-title"
-      onCancel={(event) => { event.preventDefault(); if (!updateMutation.isPending && !laborBusy) onClose(); }}>
+      onCancel={(event) => { event.preventDefault(); requestClose(); }}>
       <div className="edit-user-header">
         <div className="edit-user-title-row">
           {displayNameEditing ? <input id="edit-user-name" className="edit-user-name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} required aria-label="Nombre visible de la cuenta" /> : <h2 id="edit-user-title" className="edit-user-name">{displayName}</h2>}
@@ -124,16 +144,7 @@ function UserEditor({ user, action, onClose }: {
         </div> : null}
       </div>
       <div id="account-panel" role={user.roles.includes('EMPLOYEE') ? 'tabpanel' : undefined} aria-labelledby={user.roles.includes('EMPLOYEE') ? 'account-tab' : undefined} hidden={tab !== 'account'}>
-      <form className="edit-user-account-form" aria-busy={updateMutation.isPending} onSubmit={(event) => {
-        event.preventDefault();
-        if (updateMutation.isPending) return;
-        setValidationError(null);
-        if (!updateUserRequestSchema.safeParse({ displayName, enabled, roles }).success) {
-          setValidationError('Revisa el nombre de la persona y selecciona un rol válido.');
-          return;
-        }
-        updateMutation.mutate();
-      }}>
+      <form className="edit-user-account-form" aria-busy={updateMutation.isPending} onSubmit={(event) => { event.preventDefault(); saveAccountChanges(); }}>
         <fieldset className="create-user-fields edit-user-account-fields" disabled={updateMutation.isPending}>
           <legend className="create-user-sr-only">Datos del usuario</legend>
           <div className="create-user-field account-field account-field-status">
@@ -172,14 +183,17 @@ function UserEditor({ user, action, onClose }: {
           {validationError || currentError ? <p className="create-user-error" role="alert">{validationError ?? currentError}</p> : null}
         </div>
         <div className="create-user-actions edit-user-actions">
-          <button type="button" disabled={updateMutation.isPending} onClick={onClose}>Cancelar</button>
+          <button type="button" disabled={updateMutation.isPending} onClick={requestClose}>Cancelar</button>
           <button type="submit" disabled={updateMutation.isPending}>{updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}</button>
         </div>
       </form>
       </div>
       {laborOpened ? <div hidden={tab !== 'labor'} id="labor-panel" role="tabpanel" aria-labelledby="labor-tab">
-        <EmployeeInformation user={user} onBusy={setLaborBusy} />
-        <div className="create-user-actions edit-user-actions"><button type="button" disabled={laborBusy} onClick={onClose}>Cerrar</button></div>
+        <EmployeeInformation user={user} onBusy={setLaborBusy} onDirtyChange={setLaborDirty} />
+        <div className="create-user-actions edit-user-actions">
+          <button type="button" disabled={updateMutation.isPending || laborBusy} onClick={requestClose}>Cancelar</button>
+          <button type="button" disabled={updateMutation.isPending || laborBusy} onClick={saveAccountChanges}>{updateMutation.isPending ? 'Guardando…' : 'Guardar cambios'}</button>
+        </div>
       </div> : null}
     </dialog>
   );

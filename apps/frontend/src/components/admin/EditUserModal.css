@@ -52,6 +52,9 @@
 .employee-info-inline-save:disabled { opacity: .55; cursor: not-allowed; }
 .employee-info-phone-card { display: grid; gap: 8px; }
 .employee-info-phone-heading, .employee-info-phone-value, .employee-info-phone-editor { display: flex; align-items: center; gap: 10px; }
+.employee-info-phone-editor { align-items: flex-start; }
+.employee-info-phone-editor input:first-child { flex: 0 0 82px; }
+.employee-info-phone-editor input:nth-child(2) { flex: 1 1 auto; }
 .employee-info-section-title { color: #30579f; font: 500 13px/18px var(--on-time-font); }
 .employee-info-phone-value output { color: #5a6b6d; font: 500 15px/20px var(--on-time-font); }
 .employee-info-phone-editor input { flex: 1; min-width: 0; min-height: 36px; padding: 7px 10px; border: 1px solid #cddbf6; border-radius: 0; color: #5a6b6d; font: 500 14px/20px var(--on-time-font); }
@@ -64,7 +67,7 @@
 .employee-info-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .employee-info-remove-zone { font-size: 20px !important; line-height: 1; }
 .employee-info-edit-card > ul li { padding-inline: 0; }
-.user-editor-dialog #labor-panel > .edit-user-actions { grid-template-columns: minmax(160px, 220px); justify-content: center; max-width: none; width: 100%; }
+.user-editor-dialog #labor-panel > .edit-user-actions { grid-template-columns: repeat(2, minmax(160px, 220px)); justify-content: center; max-width: none; width: 100%; }
 .user-editor-dialog .employee-information .employee-info-fields { gap: 8px; }
 .user-editor-dialog .employee-information .employee-info-fields legend { font-size: 14px; }
 .user-editor-dialog .employee-information .custom-select-trigger { min-height: 36px; padding-block: 7px; font-size: 14px; line-height: 20px; }
@@ -72,7 +75,7 @@
 .admin-dashboard .edit-user-modal .create-user-sensitive-toggle:hover,
 .admin-dashboard .edit-user-modal .create-user-sensitive-toggle:active { background: transparent !important; border: 0 !important; box-shadow: none !important; }
 .admin-dashboard .edit-user-modal .create-user-sensitive-toggle:focus-visible { background: transparent !important; outline: 2px solid #4797e3; outline-offset: 2px; }
-.employee-info-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 42px; align-items: start; }
+.employee-info-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 42px; row-gap: 24px; align-items: start; }
 .employee-info-edit-card { min-width: 0; display: grid; gap: 14px; }
 .employee-info-edit-card > .employee-info-section { min-width: 0; }
 .employee-info-edit-card > p { margin: 0; }
@@ -88,7 +91,21 @@
 .employee-history-section ul { margin: 0 0 12px; }
 .employee-history-section li { margin: 8px 0; }
 .employee-history-snapshot { padding-bottom: 10px; }
-.employee-info-overtime-card { min-width: 0; }
+.employee-info-overtime-card {
+  min-width: 0;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 42px;
+  row-gap: 10px;
+  align-items: start;
+}
+.employee-info-overtime-card .employee-info-section-heading,
+.employee-info-overtime-card .employee-info-overtime-status,
+.employee-info-overtime-card .employee-info-overtime-toggle,
+.employee-info-overtime-card .employee-info-overtime-history,
+.employee-info-overtime-card > p { grid-column: 1; }
+.employee-info-overtime-card .employee-info-overtime-summary { grid-column: 2; grid-row: 1 / span 4; align-self: start; }
 .employee-info-overtime-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
 .employee-info-overtime-status span,
 .employee-info-overtime-summary dt { color: #30579f; font: 500 12px/17px var(--on-time-font); }
@@ -105,7 +122,21 @@
 .employee-info-overtime-history ul { display: grid; gap: 5px; margin: 0; padding: 0 0 4px; list-style: none; }
 .employee-info-overtime-history li { display: flex; justify-content: space-between; gap: 12px; color: #71849a; font: 400 11px/17px var(--on-time-font); }
 .employee-info-overtime-history li span:first-child { color: #34495e; font-weight: 600; }
+.admin-dashboard .user-editor-dialog .edit-user-actions button:first-child {
+  border: 1px solid #edf0f4;
+  box-shadow: 0 2px 4px #0000001f;
+}
 @media (max-width: 480px) {
   .admin-dashboard .employee-information button, .admin-dashboard .edit-user-tabs button { min-height: 44px; }
-  .employee-info-overtime-summary { grid-template-columns: 1fr; }
+  .employee-info-overtime-card { grid-column: 1; grid-template-columns: 1fr; row-gap: 10px; }
+  .employee-info-overtime-card .employee-info-section-heading,
+  .employee-info-overtime-card .employee-info-overtime-status,
+  .employee-info-overtime-card .employee-info-overtime-toggle,
+  .employee-info-overtime-card .employee-info-overtime-history,
+  .employee-info-overtime-card > p,
+  .employee-info-overtime-card .employee-info-overtime-summary { grid-column: 1; grid-row: auto; }
+  .employee-info-overtime-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .employee-info-phone-editor { flex-wrap: wrap; }
+  .employee-info-phone-editor input:first-child { flex-basis: 78px; }
+  .employee-info-phone-editor input:nth-child(2) { min-width: 0; }
 }

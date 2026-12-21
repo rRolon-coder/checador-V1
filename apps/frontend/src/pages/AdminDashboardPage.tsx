@@ -27,6 +27,14 @@ const filters = [
 type Indicator = [string, number | string | undefined];
 type IndicatorPage = { title: string; items: Indicator[] };
 
+export function sortWorkersByName<T extends { employeeName: string; employeeNumber: string; employeeId: string }>(items: T[]): T[] {
+  return [...items].sort((a, b) =>
+    a.employeeName.localeCompare(b.employeeName, 'es', { sensitivity: 'base' })
+    || a.employeeNumber.localeCompare(b.employeeNumber, 'es', { sensitivity: 'base' })
+    || a.employeeId.localeCompare(b.employeeId),
+  );
+}
+
 export function AdminDashboardPage() {
   const [selected, setSelected] = useState<string | null>('Activos');
   const [requestedPage, setPage] = useState(1);
@@ -34,7 +42,9 @@ export function AdminDashboardPage() {
   const attendance = useQuery({ queryKey: userAttendanceQueryKey, queryFn: getUserAttendance, staleTime: 30_000, refetchInterval: 60_000, retry: false });
   const date = attendance.data?.localDate;
   const statistics = useQuery({ queryKey: ['admin-dashboard', 'statistics', date, attendance.dataUpdatedAt], queryFn: () => getDashboardStatistics(date!), enabled: Boolean(date) && attendance.isSuccess, retry: false });
-  const items = attendance.isSuccess ? attendance.data.items : [];
+  // getUserAttendance retrieves all calendar pages before returning, so this is
+  // a global order and does not reorder an already paginated backend response.
+  const items = attendance.isSuccess ? sortWorkersByName(attendance.data.items) : [];
   const operational = attendance.isSuccess ? attendance.data.operational : undefined;
   const matches = (item: typeof items[number], label: string | null) => label === 'Activos' ? item.laborStatus === 'ACTIVE'
     : label === 'En jornada' ? item.operationalState === 'WORKING' : label === 'Salida temporal' ? item.operationalState === 'ON_PERMISSION' || item.operationalState === 'ON_MEAL'

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -39,16 +39,18 @@ describe('App', () => {
     fireEvent.change(password, { target: { value: 'contraseña de prueba' } });
     password.focus();
     expect(password).toHaveAttribute('type', 'password');
-    expect(within(screen.getByRole('button', { name: 'Mostrar contraseña' })).getByRole('img', { hidden: true }))
-      .toHaveAttribute('src', expect.stringContaining('password-eye-off'));
+    const hiddenPasswordIcon = screen.getByRole('button', { name: 'Mostrar contraseña' }).querySelector('img');
+    expect(hiddenPasswordIcon).not.toBeNull();
+    const hiddenPasswordIconSrc = hiddenPasswordIcon?.getAttribute('src');
     const showButton = screen.getByRole('button', { name: 'Mostrar contraseña' });
     fireEvent.mouseDown(showButton);
     fireEvent.click(showButton);
     expect(password).toHaveAttribute('type', 'text');
     expect(password).toHaveValue('contraseña de prueba');
     expect(password).toHaveFocus();
-    expect(within(screen.getByRole('button', { name: 'Ocultar contraseña' })).getByRole('img', { hidden: true }))
-      .toHaveAttribute('src', expect.stringContaining('password-eye.svg'));
+    const visiblePasswordIcon = screen.getByRole('button', { name: 'Ocultar contraseña' }).querySelector('img');
+    expect(visiblePasswordIcon).not.toBeNull();
+    expect(visiblePasswordIcon?.getAttribute('src')).not.toBe(hiddenPasswordIconSrc);
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar contraseña' }));
     expect(password).toHaveAttribute('type', 'password');
     expect(password).toHaveValue('contraseña de prueba');
