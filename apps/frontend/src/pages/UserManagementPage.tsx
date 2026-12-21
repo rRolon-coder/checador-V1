@@ -379,10 +379,13 @@ export function UserManagementPage() {
         setEmployeeAccount(undefined);
         requestAnimationFrame(() => (employeeAccount ? trigger.current : registration.current)?.focus());
       }} /> : null}
-      {editor?.action === 'access' ? <EmployeeStatusModal user={editor.user} onClose={closeEditor} onCompleteEmployee={() => {
-        setEmployeeAccount(editor.user);
-        setEditor(null);
-      }} /> : editor ? <UserEditor key={`${editor.user.id}-${editor.action}`} {...editor} onClose={closeEditor} /> : null}
+      {editor?.action === 'access' ? <EmployeeStatusModal user={editor.user} onClose={closeEditor}
+        onEditAccount={() => setEditor({ user: editor.user, action: 'edit' })}
+        onResetPassword={() => setEditor({ user: editor.user, action: 'password' })}
+        onCompleteEmployee={() => {
+          setEmployeeAccount(editor.user);
+          setEditor(null);
+        }} /> : editor ? <UserEditor key={`${editor.user.id}-${editor.action}`} {...editor} onClose={closeEditor} /> : null}
     </div>
   );
 }

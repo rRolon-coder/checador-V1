@@ -21,6 +21,7 @@
 .employee-status-person { overflow-wrap: anywhere; font-weight: 500; }
 .employee-status-fields { display: grid; gap: 8px; min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
 .employee-status-select { margin-bottom: 10px; }
+.employee-status-action-description { min-height: 36px; margin: -2px 0 4px; color: #687487; font-size: 11px; line-height: 16px; }
 .employee-status-select select { appearance: none; box-sizing: border-box; width: 100%; min-height: 42px; padding: 10px 30px 10px 10px; border: 0; border-radius: 4px; background: white url('../../assets/icons/chevron-down.svg') no-repeat right 10px center; box-shadow: 2px 2px 6px #00000017; color: #347bc5; font: 500 12px/18px var(--on-time-font); cursor: pointer; }
 .employee-status-fields textarea, .employee-status-fields input { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px; border: 0; border-radius: 6px; background: #f1f8ff; color: var(--admin-heading); font: 400 12px/18px var(--on-time-font); }
 .employee-status-fields textarea { resize: vertical; }

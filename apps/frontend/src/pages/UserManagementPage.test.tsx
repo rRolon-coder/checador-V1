@@ -53,9 +53,10 @@ beforeEach(() => {
   vi.mocked(updateUser).mockResolvedValue(account);
   vi.mocked(resetPassword).mockResolvedValue(undefined);
   vi.mocked(revokeSessions).mockResolvedValue(undefined);
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
   window.history.replaceState({}, '', '/admin/users');
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.resetAllMocks(); window.history.replaceState({}, '', '/'); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.resetAllMocks(); vi.restoreAllMocks(); window.history.replaceState({}, '', '/'); });
 
 async function renderPage() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><App /></QueryClientProvider>);
@@ -219,7 +220,7 @@ describe('Creación de cuentas en modal', () => {
 // Contract-validated worker fixture; its identity deliberately differs from the account.
 const employee = employeeSummarySchema.parse({ id: '00000000-0000-4000-8000-000000000101',
   employeeNumber: 'EMP-001', fullName: account.displayName, hireDate: '2024-02-01', userId: account.id,
-  status: 'SUSPENDED', phoneE164: null, createdAt: account.createdAt, updatedAt: account.updatedAt });
+  status: 'ACTIVE', phoneE164: null, createdAt: account.createdAt, updatedAt: account.updatedAt });
 
 it('valida suspensión, evita duplicados y conserva el modal ante errores', async () => {
   vi.mocked(findEmployeeForUser).mockResolvedValue(employee);
@@ -228,7 +229,7 @@ it('valida suspensión, evita duplicados y conserva el modal ante errores', asyn
   await renderPage();
   fireEvent.click(await screen.findByRole('button', { name: `Administrar acceso: ${account.username}` }));
   const dialog = screen.getByRole('dialog');
-  await within(dialog).findByText('Suspendido');
+  await within(dialog).findByText('Activo');
   await chooseCustomOption(dialog, 'SUSPENDED');
   fireEvent.submit(dialog.querySelector('form')!);
   expect(changeEmployeeStatus).not.toHaveBeenCalled();
@@ -246,11 +247,12 @@ it('valida suspensión, evita duplicados y conserva el modal ante errores', asyn
 });
 
 it.each(['INACTIVE', 'ACTIVE'] as const)('envía %s sin fecha ni motivo y actualiza al completar', async (status) => {
-  vi.mocked(findEmployeeForUser).mockResolvedValue(employee);
+  const employeeForAction = status === 'ACTIVE' ? { ...employee, status: 'SUSPENDED' as const } : employee;
+  vi.mocked(findEmployeeForUser).mockResolvedValue(employeeForAction);
   await renderPage();
   fireEvent.click(await screen.findByRole('button', { name: `Administrar acceso: ${account.username}` }));
   const dialog = screen.getByRole('dialog');
-  await within(dialog).findByText('Suspendido');
+  await within(dialog).findByText(status === 'ACTIVE' ? 'Suspendido' : 'Activo');
   await chooseCustomOption(dialog, status);
   expect(within(dialog).queryByLabelText('Fecha de finalización (opcional)')).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
@@ -266,7 +268,7 @@ it('cancela sin guardar y permite suspensión sin fecha final', async () => {
   const trigger = await screen.findByRole('button', { name: `Administrar acceso: ${account.username}` });
   fireEvent.click(trigger);
   let dialog = screen.getByRole('dialog');
-  await within(dialog).findByText('Suspendido');
+  await within(dialog).findByText('Activo');
   await chooseCustomOption(dialog, 'SUSPENDED');
   fireEvent.change(within(dialog).getByLabelText('Motivo (obligatorio)'), { target: { value: 'Permiso' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
@@ -274,7 +276,7 @@ it('cancela sin guardar y permite suspensión sin fecha final', async () => {
   await waitFor(() => expect(trigger).toHaveFocus());
   fireEvent.click(trigger);
   dialog = screen.getByRole('dialog');
-  await within(dialog).findByText('Suspendido');
+  await within(dialog).findByText('Activo');
   await chooseCustomOption(dialog, 'SUSPENDED');
   fireEvent.change(within(dialog).getByLabelText('Motivo (obligatorio)'), { target: { value: 'Permiso' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
@@ -352,7 +354,7 @@ it('recupera un alta parcial tras cerrar y recargar, y el modal reconoce las opc
   await waitFor(() => expect(findEmployeeForUser).toHaveBeenCalledWith(account.id));
   await within(accessDialog).findByText(/Estado laboral actual:/);
   fireEvent.click(within(accessDialog).getByRole('combobox'));
-  expect(screen.getByRole('option', { name: 'Baja temporal' })).toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: 'Baja temporal' })).not.toBeInTheDocument();
   expect(screen.getByRole('option', { name: 'Baja definitiva' })).toBeInTheDocument();
   expect(screen.queryByText('Esta cuenta no tiene un trabajador vinculado.')).not.toBeInTheDocument();
 });

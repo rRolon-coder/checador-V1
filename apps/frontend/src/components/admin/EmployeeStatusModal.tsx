@@ -7,12 +7,24 @@ import { revokeSessions, updateUser } from '../../api/users';
 import { useAuth } from '../../auth/AuthContext';
 import accessIcon from '../../assets/icons/Accions/fluent_person-delete-20-filled-blue.svg';
 import './EmployeeStatusModal.css';
-import { CustomSelect } from '../forms/CustomSelect';
+import { CustomSelect, type CustomSelectOption } from '../forms/CustomSelect';
+import { userAttendanceQueryKey } from '../../api/userAttendance';
 
-type Action = '' | 'SUSPENDED' | 'INACTIVE' | 'ACTIVE' | 'access' | 'sessions';
+type Action = '' | 'edit' | 'password' | 'SUSPENDED' | 'INACTIVE' | 'ACTIVE' | 'access' | 'sessions' | 'complete';
 const statusLabels = { ACTIVE: 'Activo', SUSPENDED: 'Suspendido', INACTIVE: 'Inactivo' };
+const actionDescriptions: Record<Action, string> = {
+  '': 'Selecciona una acción para ver qué ocurrirá.',
+  edit: 'Permite editar los datos de la cuenta y del trabajador.',
+  password: 'Permite restablecer la contraseña temporal de la cuenta.',
+  access: 'Cambia el acceso a la cuenta. Al deshabilitarla, se cierran sus sesiones; el estado laboral no cambia.',
+  sessions: 'Cierra las sesiones activas. No cambia el acceso ni el estado laboral.',
+  SUSPENDED: 'Cambia el estado laboral a suspendido. No cambia el acceso ni cierra sesiones.',
+  INACTIVE: 'Cambia el estado laboral a inactivo. Puede reactivarse manualmente; no elimina la cuenta ni cambia su acceso.',
+  ACTIVE: 'Reactiva al trabajador. No cambia el acceso de la cuenta.',
+  complete: 'Permite crear y vincular el perfil laboral de esta cuenta.',
+};
 
-export function EmployeeStatusModal({ user, onClose, onCompleteEmployee }: { user: PublicUser; onClose: () => void; onCompleteEmployee: () => void }) {
+export function EmployeeStatusModal({ user, onClose, onCompleteEmployee, onEditAccount, onResetPassword }: { user: PublicUser; onClose: () => void; onCompleteEmployee: () => void; onEditAccount: () => void; onResetPassword: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const submitting = useRef(false);
   const { session } = useAuth();
@@ -24,6 +36,20 @@ export function EmployeeStatusModal({ user, onClose, onCompleteEmployee }: { use
   const [endDate, setEndDate] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const laborAction = action === 'SUSPENDED' || action === 'INACTIVE' || action === 'ACTIVE';
+  const options: CustomSelectOption[] = [
+    { value: '', label: 'Selecciona una opción para el usuario', disabled: true },
+    { value: '__account', label: 'Administración de cuenta', disabled: true },
+    { value: 'edit', label: 'Editar cuenta' },
+    { value: 'password', label: 'Restablecer contraseña' },
+    ...(user.enabled ? [{ value: 'access', label: 'Deshabilitar cuenta' }] : [{ value: 'access', label: 'Habilitar cuenta' }]),
+    { value: 'sessions', label: 'Revocar sesiones' },
+    { value: '__labor', label: 'Administración laboral', disabled: true },
+    ...(employee ? [
+      ...(employee.status !== 'SUSPENDED' ? [{ value: 'SUSPENDED', label: 'Baja temporal' }] : []),
+      ...(employee.status !== 'INACTIVE' ? [{ value: 'INACTIVE', label: 'Baja definitiva' }] : []),
+      ...(employee.status !== 'ACTIVE' ? [{ value: 'ACTIVE', label: 'Reactivar trabajador' }] : []),
+    ] : employeeQuery.isSuccess && user.roles.includes('EMPLOYEE') ? [{ value: 'complete', label: 'Completar perfil' }] : []),
+  ];
 
   useEffect(() => {
     const element = dialog.current;
@@ -45,6 +71,9 @@ export function EmployeeStatusModal({ user, onClose, onCompleteEmployee }: { use
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['users'] }),
         queryClient.invalidateQueries({ queryKey: ['employees'] }),
+        queryClient.invalidateQueries({ queryKey: userAttendanceQueryKey }),
+        queryClient.invalidateQueries({ queryKey: ['admin-attendance'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] }),
       ]);
       onClose();
     },
@@ -55,12 +84,21 @@ export function EmployeeStatusModal({ user, onClose, onCompleteEmployee }: { use
     event.preventDefault();
     if (submitting.current || !action) return;
     setValidationError(null);
+    if (action === 'edit') { onEditAccount(); return; }
+    if (action === 'password') { onResetPassword(); return; }
+    if (action === 'complete') { onCompleteEmployee(); return; }
     if (laborAction) {
       if (!employee || employeeQuery.isFetching || employeeQuery.isError) return;
       const parsed = changeEmployeeStatusRequestSchema.safeParse({ status: action, reason: reason.trim() || null,
         ...(action === 'SUSPENDED' ? { suspensionEndDate: endDate || null } : {}) });
       if (!parsed.success) { setValidationError(parsed.error.issues[0]?.message ?? 'Revisa los datos ingresados.'); return; }
     }
+    if ((action === 'INACTIVE' || action === 'sessions' || (action === 'access' && user.enabled))
+      && !window.confirm(action === 'INACTIVE'
+        ? '¿Confirmas la baja definitiva del trabajador?'
+        : action === 'sessions'
+          ? '¿Confirmas la revocación de todas las sesiones activas?'
+          : '¿Confirmas la deshabilitación de la cuenta?')) return;
     submitting.current = true;
     mutation.mutate();
   }
@@ -85,8 +123,9 @@ export function EmployeeStatusModal({ user, onClose, onCompleteEmployee }: { use
           <span className="users-sr-only">Selecciona una opción para el usuario</span>
           <CustomSelect autoFocus required value={action} onChange={(value) => {
             setAction(value as Action); setReason(''); setEndDate(''); setValidationError(null); mutation.reset();
-          }} options={[{ value: '', label: 'Selecciona una opción para el usuario', disabled: true }, ...(employee && !employeeQuery.isError ? [{ value: 'SUSPENDED', label: 'Baja temporal' }, { value: 'INACTIVE', label: 'Baja definitiva' }, ...(employee.status !== 'ACTIVE' ? [{ value: 'ACTIVE', label: 'Reactivar trabajador' }] : [])] : []), { value: 'access', label: user.enabled ? 'Deshabilitar cuenta' : 'Habilitar cuenta' }, { value: 'sessions', label: 'Revocar sesiones' }]} />
+          }} options={options} />
         </label>
+        <p className="employee-status-action-description" role="status">{actionDescriptions[action]}</p>
         {laborAction ? <>
           <label htmlFor="employee-status-reason">Motivo {action === 'SUSPENDED' ? '(obligatorio)' : '(opcional)'}</label>
           <textarea id="employee-status-reason" rows={3} maxLength={500} required={action === 'SUSPENDED'}
@@ -98,13 +137,8 @@ export function EmployeeStatusModal({ user, onClose, onCompleteEmployee }: { use
             <p id="employee-status-date-help" className="employee-status-help">La suspensión es inmediata. {endDate
               ? 'La reactivación automática ocurrirá al día siguiente de la fecha final, según la zona horaria de la instalación.'
               : 'Si no estableces una fecha final, la reactivación deberá realizarse manualmente.'}</p>
-          </> : action === 'INACTIVE' ? <p className="employee-status-help">El trabajador podrá reactivarse manualmente.</p> : null}
-          <p className="employee-status-help">El estado laboral no cambia el acceso a la cuenta ni cierra sesiones.</p>
+          </> : null}
         </> : null}
-        {action === 'access' ? <p className="employee-status-help">{user.enabled
-          ? 'Se impedirá el acceso a la cuenta y se revocarán sus sesiones activas.'
-          : 'Se habilitará el acceso a la cuenta.'} El estado laboral no cambiará.</p> : null}
-        {action === 'sessions' ? <p className="employee-status-help">Se cerrarán las sesiones activas de esta cuenta. Su habilitación y estado laboral no cambiarán.</p> : null}
       </fieldset>
       <div className="employee-status-feedback" aria-live="polite">{error ? <p role="alert">{error}</p> : null}</div>
       <div className="employee-status-actions">
