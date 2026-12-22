@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { rateInputSchema, workforceSettingsInputSchema, type WorkforceSettingsInput } from '@checador/contracts';
 import { settingsError, useInitializeSettings, useOvertimeRates, useSaveOvertimeRate, useSaveWorkforceSettings, useSettings, useSettingsHistory } from './useSettings';
+import historyIcon from '../../assets/icons/Menu/Historial.svg';
 
 type NumericField = 'entryLateMinutes' | 'exitEarlyMinutes' | 'cutoffGraceMinutes' | 'mealReturnToleranceMinutes' | 'mealReturnReminderMinutes' | 'checkOutReminderMinutes' | 'overtimeAvailableReminderMinutes' | 'overtimeLimitReminderMinutes';
 type WorkforceForm = Record<NumericField, string> & { weeklyHours: string; weeklyMinutes: string; overtimeWeeklyHours: string; overtimeWeeklyMinutes: string; overtimeNoWeeklyLimit: boolean; mealStartReminderEnabled: boolean; mealReturnReminderEnabled: boolean; checkOutReminderEnabled: boolean; overtimeAvailableReminderEnabled: boolean; overtimeLimitReminderEnabled: boolean };
@@ -76,6 +77,7 @@ export function GeneralSettingsTab() {
   const [rateValue, setRateValue] = useState('');
   const [rateError, setRateError] = useState('');
   const [rateNotice, setRateNotice] = useState('');
+  const [rateHistoryOpen, setRateHistoryOpen] = useState(false);
 
   useEffect(() => {
     if (workforce) setValues(fromWorkforce(workforce));
@@ -86,7 +88,7 @@ export function GeneralSettingsTab() {
 
   if (current.isPending) return <section aria-labelledby="settings-general-title"><h2 id="settings-general-title">Configuración general</h2><p role="status">Cargando configuración…</p></section>;
   if (current.isError) return <section aria-labelledby="settings-general-title"><h2 id="settings-general-title">Configuración general</h2><p role="alert">{settingsError(current.error)} <button type="button" onClick={() => void current.refetch()}>Reintentar</button></p></section>;
-  if (!workforce) return <section aria-labelledby="settings-general-title"><h2 id="settings-general-title">Configuración general</h2><p>La instalación todavía no tiene configuración inicial de jornada laboral.</p><p className="create-user-field-hint">La inicialización crea los valores iniciales definidos por el backend y sólo puede ejecutarse una vez.</p><button type="button" className="settings-primary" disabled={initialize.isPending} onClick={() => { setError(''); initialize.mutate(undefined, { onSuccess: () => setNotice('Configuración inicial creada correctamente.'), onError: errorValue => setError(settingsError(errorValue)) }); }}>{initialize.isPending ? 'Inicializando…' : 'Inicializar configuración'}</button>{notice ? <p role="status">{notice}</p> : null}{error ? <p role="alert">{error}</p> : null}</section>;
+  if (!workforce) return <section aria-labelledby="settings-general-title"><h2 id="settings-general-title">Configuración general</h2><p>La instalación todavía no tiene configuración inicial de jornada laboral.</p><p className="create-user-field-hint">Configura los valores iniciales para comenzar a administrar las jornadas.</p><button type="button" className="settings-primary" disabled={initialize.isPending} onClick={() => { setError(''); initialize.mutate(undefined, { onSuccess: () => setNotice('Configuración inicial creada correctamente.'), onError: errorValue => setError(settingsError(errorValue)) }); }}>{initialize.isPending ? 'Inicializando…' : 'Inicializar configuración'}</button>{notice ? <p role="status">{notice}</p> : null}{error ? <p role="alert">{error}</p> : null}</section>;
 
   const set = (key: keyof WorkforceForm, value: string | boolean) => setValues(previous => ({ ...previous, [key]: value }));
   const reset = () => setValues(fromWorkforce(workforce));
@@ -100,7 +102,7 @@ export function GeneralSettingsTab() {
     setRateError('');
     setRateNotice('');
     overtimeRateSave.mutate(parsed.data, {
-      onSuccess: rate => setRateNotice(`Tarifa guardada. La versión entrará en vigor el ${rate.effectiveFromDate}.`),
+      onSuccess: rate => setRateNotice(`Tarifa guardada. La versión entrará en vigor el ${formatDateOnly(rate.effectiveFromDate)}.`),
       onError: error => setRateError(settingsError(error)),
     });
   };
@@ -108,7 +110,7 @@ export function GeneralSettingsTab() {
   return <section aria-labelledby="settings-general-title">
     <div className="settings-toolbar">
       <h2 id="settings-general-title">Configuración general</h2>
-      <button type="button" className="settings-card-action settings-history-top-action" onClick={() => setHistoryOpen(true)}><span aria-hidden="true">▤</span>Ver historial</button>
+      <button type="button" className="settings-card-action settings-history-top-action" onClick={() => setHistoryOpen(true)}><img src={historyIcon} alt="" />Historial de configuración</button>
     </div>
     {nextScheduled ? <p className="settings-scheduled-notice" role="status"><span aria-hidden="true">ⓘ</span><span>La versión {nextScheduled.version} de las reglas laborales entrará en vigor el {formatDateOnly(nextScheduled.effectiveFromDate)}</span></p> : null}
     {notice ? <p role="status">{notice}</p> : null}
@@ -131,10 +133,8 @@ export function GeneralSettingsTab() {
           <p className="create-user-field-hint">Los valores se aplican según la fecha local de la instalación.</p>
           <fieldset className="create-user-fields" disabled={busy}><Field label="Tolerancia de entrada tardía" value={values.entryLateMinutes} min={0} max={1440} unit="minutos" onChange={value => set('entryLateMinutes', value)} /><Field label="Tolerancia de salida anticipada" value={values.exitEarlyMinutes} min={0} max={1440} unit="minutos" onChange={value => set('exitEarlyMinutes', value)} /><Field label="Gracia para cierre de jornada" value={values.cutoffGraceMinutes} min={0} max={1440} unit="minutos" onChange={value => set('cutoffGraceMinutes', value)} /><Field label="Tolerancia de regreso de comida" value={values.mealReturnToleranceMinutes} min={0} max={1440} unit="minutos" onChange={value => set('mealReturnToleranceMinutes', value)} /></fieldset>
           <div className="settings-config-heading"><h3>Límite de jornada semanal</h3></div>
-          <p className="create-user-field-hint">Se envía al backend como minutos. No se modifican automáticamente los horarios incompatibles.</p>
           <fieldset className="create-user-fields settings-weekly-fields" disabled={busy}><Field label="Horas ordinarias semanales" value={values.weeklyHours} min={0} max={168} unit="horas" onChange={value => set('weeklyHours', value)} /><Field label="Minutos adicionales" value={values.weeklyMinutes} min={0} max={59} unit="minutos" onChange={value => set('weeklyMinutes', value)} /></fieldset>
           <div className="settings-config-heading"><h3>Horas extraordinarias</h3></div>
-          <p className="create-user-field-hint">El límite diario es fijo: 4 horas. El límite semanal puede dejarse sin configurar.</p>
           <fieldset className="create-user-fields" disabled={busy}>
             <p className="settings-readonly-value"><span>Límite diario de horas extra</span><strong>4 horas</strong></p>
             <Toggle label="Sin límite semanal de horas extra" checked={values.overtimeNoWeeklyLimit} onChange={value => set('overtimeNoWeeklyLimit', value)} />
@@ -147,17 +147,15 @@ export function GeneralSettingsTab() {
         </div>
         <div className="settings-config-column settings-config-column-right">
           <div className="settings-config-heading"><h3>Recordatorios de asistencia</h3></div>
-          <p className="create-user-field-hint">Activar una regla no garantiza la entrega: Web Push se integrará en un bloque posterior.</p>
           <fieldset className="create-user-fields" disabled={busy}><Toggle label="Recordatorio de inicio de comida" checked={values.mealStartReminderEnabled} onChange={value => set('mealStartReminderEnabled', value)} /><Toggle label="Recordatorio de regreso de comida" checked={values.mealReturnReminderEnabled} onChange={value => set('mealReturnReminderEnabled', value)} /><Field label="Anticipación de regreso de comida" value={values.mealReturnReminderMinutes} min={1} max={60} unit="minutos" onChange={value => set('mealReturnReminderMinutes', value)} /><Toggle label="Recordatorio de salida" checked={values.checkOutReminderEnabled} onChange={value => set('checkOutReminderEnabled', value)} /><Field label="Anticipación de salida" value={values.checkOutReminderMinutes} min={1} max={60} unit="minutos" onChange={value => set('checkOutReminderMinutes', value)} /></fieldset>
-          <div className="settings-config-heading"><h3>Tarifas de horas extra</h3></div>
-          <p className="create-user-field-hint">La tarifa se expresa en MXN por hora y entra en vigor desde el siguiente día local.</p>
+          <div className="settings-config-heading"><h3>Tarifa de horas extra</h3></div>
+          <p className="create-user-field-hint">Los cambios se aplican a partir del día siguiente.</p>
           <div className="settings-rate-editor">
-            <label className="create-user-field" htmlFor="overtime-hourly-rate">Tarifa por hora extra (MXN)<span className="settings-number-field"><input id="overtime-hourly-rate" type="text" inputMode="decimal" autoComplete="off" value={rateValue} onChange={event => setRateValue(event.target.value)} placeholder="100.00" /><small>MXN/h</small></span></label>
-            {overtimeRates.current.isPending ? <p role="status">Consultando tarifa vigente…</p> : overtimeRates.current.isError ? <p role="alert">No se pudo consultar la tarifa vigente. {settingsError(overtimeRates.current.error)}</p> : <p className="settings-rate-status" role="status">{overtimeRates.current.data ? `Vigente desde ${formatDateOnly(overtimeRates.current.data.effectiveFromDate)}: MXN ${overtimeRates.current.data.hourlyRate}` : 'No existe una tarifa configurada.'}</p>}
+            <label className="create-user-field" htmlFor="overtime-hourly-rate">Importe por hora<span className="settings-number-field"><input id="overtime-hourly-rate" type="text" inputMode="decimal" autoComplete="off" value={rateValue} onChange={event => setRateValue(event.target.value)} placeholder="100.00" /><small>MXN/h</small></span></label>
+            {overtimeRates.current.isPending ? <p role="status">Consultando tarifa vigente…</p> : overtimeRates.current.isError ? <p role="alert">No se pudo consultar la tarifa vigente. {settingsError(overtimeRates.current.error)}</p> : <p className="settings-rate-status" role="status">{overtimeRates.current.data ? <>Vigente desde {formatDateOnly(overtimeRates.current.data.effectiveFromDate)}{rateValue !== overtimeRates.current.data.hourlyRate ? ` · Nueva tarifa: MXN ${rateValue || '—'}` : ''}</> : 'No existe una tarifa configurada.'}</p>}
             {rateError ? <p className="create-user-error" role="alert">{rateError}</p> : null}
             {rateNotice ? <p className="settings-rate-status" role="status">{rateNotice}</p> : null}
-            <div className="settings-rate-actions"><button type="button" disabled={rateBusy || overtimeRates.current.isPending} onClick={saveRate}>{rateBusy ? 'Guardando…' : 'Guardar tarifa'}</button></div>
-            {overtimeRates.history.isError ? <p role="alert">No se pudo consultar el historial de tarifas. {settingsError(overtimeRates.history.error)}</p> : <details className="settings-rate-history"><summary>Ver historial de tarifas</summary>{overtimeRates.history.isPending ? <p role="status">Cargando historial…</p> : overtimeRates.history.data?.length ? <ul>{overtimeRates.history.data.map(item => <li key={item.id}><span>MXN {item.hourlyRate}</span><span>{rateStatus(item.effectiveFromDate, currentRateDate)} · {formatDateOnly(item.effectiveFromDate)}</span></li>)}</ul> : <p>No hay versiones de tarifa registradas.</p>}</details>}
+            <div className="settings-rate-actions"><div className="settings-rate-history"><button type="button" className="settings-card-action settings-rate-history-toggle" aria-expanded={rateHistoryOpen} aria-controls="overtime-rate-history" onClick={() => setRateHistoryOpen(value => !value)}><img src={historyIcon} alt="" />{rateHistoryOpen ? 'Ocultar historial de tarifas' : 'Historial de tarifas'}</button>{overtimeRates.history.isError ? <p className="settings-rate-history-panel" role="alert">No se pudo consultar el historial de tarifas. {settingsError(overtimeRates.history.error)}</p> : rateHistoryOpen ? <div id="overtime-rate-history" className="settings-rate-history-panel">{overtimeRates.history.isPending ? <p role="status">Cargando historial…</p> : overtimeRates.history.data?.length ? <ul>{overtimeRates.history.data.map(item => <li key={item.id}><span>MXN {item.hourlyRate}</span><span>{rateStatus(item.effectiveFromDate, currentRateDate)} · {formatDateOnly(item.effectiveFromDate)}</span></li>)}</ul> : <p>No hay versiones de tarifa registradas.</p>}</div> : null}</div><button type="button" className="settings-rate-save-button" disabled={rateBusy || overtimeRates.current.isPending} onClick={saveRate}>{rateBusy ? 'Guardando…' : 'Guardar tarifa'}</button></div>
           </div>
         </div>
         <p className="settings-installation-note" role="note"><span aria-hidden="true">ⓘ</span><span>Las fechas laborales se calculan según la zona horaria de la instalación</span></p>

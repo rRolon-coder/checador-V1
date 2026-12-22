@@ -2161,3 +2161,211 @@
   .settings-page .settings-config-card > .settings-installation-note,
   .settings-page .settings-config-card > .create-user-actions { grid-column: auto; }
 }
+
+/* Tarifa de horas extra: jerarquía compacta y acciones secundarias consistentes. */
+.settings-page .settings-rate-editor > .settings-rate-status {
+  width: min(100%, 320px);
+  margin: 0;
+  padding-left: 0;
+}
+.settings-page .settings-rate-actions {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  align-items: start;
+  gap: 10px;
+  margin-top: 2px;
+}
+.settings-page .settings-rate-actions > button,
+.settings-page .settings-rate-history-toggle {
+  display: inline-flex;
+  min-width: 150px;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border: 1px solid #b8cce8;
+  border-radius: 4px;
+  color: #2e4ba9;
+  background: #fff;
+  box-shadow: 0 2px 5px rgba(46, 75, 169, .08);
+  font: 500 12px/18px var(--on-time-font);
+  white-space: nowrap;
+}
+.settings-page .settings-rate-save-button {
+  border-color: #4797e3;
+  color: #fff;
+  background: #4797e3;
+  box-shadow: none;
+}
+.settings-page .settings-rate-actions > button:hover:not(:disabled),
+.settings-page .settings-rate-actions > button:focus-visible,
+.settings-page .settings-rate-history-toggle:hover:not(:disabled),
+.settings-page .settings-rate-history-toggle:focus-visible {
+  border-color: #4797e3;
+  color: #2e4ba9;
+  background: #f1f8ff;
+  outline: none;
+}
+.settings-page .settings-rate-save-button:hover:not(:disabled),
+.settings-page .settings-rate-save-button:focus-visible {
+  color: #fff;
+  background: #347bc5;
+}
+.settings-page .settings-rate-actions > button:active:not(:disabled),
+.settings-page .settings-rate-history-toggle:active:not(:disabled) { background: #dceafb; }
+.settings-page .settings-rate-history {
+  display: contents;
+}
+.settings-page .settings-rate-history-toggle img {
+  display: block;
+  object-fit: contain;
+}
+.settings-page .settings-rate-history-panel {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: none;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #edf1f6;
+  flex-basis: 100%;
+}
+.settings-page .settings-rate-history-panel ul {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+.settings-page .settings-rate-history-panel li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #71849a;
+  font: 400 11px/17px var(--on-time-font);
+}
+.settings-page .settings-rate-history-panel li span:first-child { color: #34495e; font-weight: 600; }
+.settings-page .settings-rate-history-panel p { margin: 0; color: #71849a; font: 400 11px/17px var(--on-time-font); }
+@media (max-width: 520px) {
+  .settings-page .settings-rate-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; }
+  .settings-page .settings-rate-actions > button,
+  .settings-page .settings-rate-history-toggle { width: 100%; min-width: 0; }
+  .settings-page .settings-rate-history-panel { grid-column: 1 / -1; }
+}
+
+/* Ajuste responsive final de Configuración: reduce el espacio de cierre del
+   formulario y mantiene una caja lateral uniforme también en Zonas autorizadas. */
+.settings-page .settings-config-card > .settings-installation-note {
+  grid-row: 2;
+  margin: 0;
+}
+.settings-page .settings-config-card > .create-user-actions {
+  grid-row: 3;
+  margin-top: 0;
+}
+.settings-page .settings-config-card {
+  row-gap: 24px;
+  padding-bottom: 32px;
+}
+
+@media (max-width: 767px) {
+  .settings-page {
+    box-sizing: border-box;
+    padding-inline: 12px;
+  }
+  .settings-page .settings-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    min-width: 0;
+    gap: 0;
+  }
+  .settings-page .settings-tabs button {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: normal;
+    overflow-wrap: normal;
+    text-align: center;
+  }
+  .settings-page > [role="tabpanel"] {
+    box-sizing: border-box;
+    padding: 16px;
+  }
+  .settings-page section[aria-labelledby="schedules-title"] {
+    padding-inline: 0;
+  }
+  .settings-page section[aria-labelledby="settings-zones-title"] {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 0;
+  }
+  .settings-page .settings-config-card {
+    row-gap: 24px;
+    padding-inline: 0;
+  }
+  .settings-page .settings-config-card .settings-number-field {
+    gap: 10px;
+  }
+  .settings-page .settings-config-card > .settings-installation-note,
+  .settings-page .settings-config-card > .create-user-actions {
+    grid-row: auto;
+  }
+  .settings-page .settings-config-card > .create-user-actions {
+    margin-top: 0;
+    gap: 10px;
+  }
+  .settings-page .settings-config-card .create-user-actions button {
+    min-width: 0;
+    padding-inline: 12px;
+    white-space: normal;
+  }
+  .settings-page .zone-modal,
+  .settings-page .zone-create-modal {
+    box-sizing: border-box;
+    width: calc(100% - 32px) !important;
+    padding-inline: 16px;
+  }
+  .settings-page .zone-modal .create-user-field,
+  .settings-page .zone-modal .create-user-field input,
+  .settings-page .zone-modal .create-user-field textarea {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 375px) {
+  .settings-page .settings-config-card .settings-weekly-fields {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
+}
+
+/* El historial superior es una acción auxiliar del encabezado, no una tarjeta. */
+.admin-dashboard .settings-page .settings-history-top-action {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  color: #4797e3;
+  background: transparent;
+  box-shadow: none;
+  font: 500 11px/18px var(--on-time-font);
+  white-space: nowrap;
+}
+.admin-dashboard .settings-page .settings-history-top-action img {
+  display: block;
+  object-fit: contain;
+}
+.admin-dashboard .settings-page .settings-history-top-action:hover:not(:disabled),
+.admin-dashboard .settings-page .settings-history-top-action:focus-visible {
+  border: 0;
+  color: #2e4ba9;
+  background: transparent;
+  outline: 2px solid #4797e3;
+  outline-offset: 3px;
+}
