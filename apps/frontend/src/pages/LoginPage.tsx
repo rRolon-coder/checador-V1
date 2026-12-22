@@ -1,6 +1,6 @@
 import { loginRequestSchema } from '@checador/contracts';
 import { useMutation } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 
 import { login } from '../api/auth';
@@ -18,9 +18,11 @@ export function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const submitting = useRef(false);
   const mutation = useMutation({
     mutationFn: login,
     onSuccess: (session) => auth.setSession(session),
+    onSettled: () => { submitting.current = false; },
   });
 
   if (auth.session !== null) {
@@ -29,8 +31,11 @@ export function LoginPage() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (submitting.current) return;
     const parsed = loginRequestSchema.safeParse({ username, password });
-    if (parsed.success) mutation.mutate(parsed.data);
+    if (!parsed.success) return;
+    submitting.current = true;
+    mutation.mutate(parsed.data);
   };
 
   const message =

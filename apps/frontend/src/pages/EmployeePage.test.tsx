@@ -18,7 +18,7 @@ vi.mock('../api/push', () => ({
   registerPushSubscription: vi.fn(), deletePushDevice: vi.fn(),
   removeLocalPushSubscription: vi.fn().mockResolvedValue(undefined), base64UrlToBytes: vi.fn(),
 }));
-import { getPushConfig } from '../api/push';
+import { getPushConfig, removeLocalPushSubscription } from '../api/push';
 
 vi.mock('../api/auth', () => ({ getCurrentSession: vi.fn(), login: vi.fn(), logout: vi.fn(), changePassword: vi.fn() }));
 const session = authenticatedSessionSchema.parse({ user: {
@@ -50,6 +50,7 @@ function renderApp(path = '/') {
 }
 beforeEach(() => {
   vi.mocked(getPushConfig).mockResolvedValue({ enabled: false, publicKey: null });
+  vi.mocked(removeLocalPushSubscription).mockResolvedValue(undefined);
   vi.mocked(getAttendanceHistory).mockResolvedValue({ items: [], details: [], page: 1, pageSize: 10, total: 0 });
   vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState());
   vi.mocked(getOwnDayHistory).mockResolvedValue(null);
@@ -128,11 +129,19 @@ it('mantiene el cambio obligatorio de contraseña y después abre la vista del t
 
 it('permite reintentar logout sin perder la sesión ni revelar errores internos', async () => {
   vi.mocked(logout).mockRejectedValueOnce(new Error('private error'));
+  vi.mocked(getCurrentSession).mockResolvedValue(session);
   renderApp('/employee');
   fireEvent.click(await screen.findByRole('button', { name: 'Cerrar sesión' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible cerrar sesión');
+  expect(screen.getByText('Hola, Trabajador de prueba')).toBeInTheDocument();
+  vi.mocked(getCurrentSession).mockResolvedValue(null);
   fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
-  expect(await screen.findByRole('heading', { name: 'Inicia sesión' })).toBeInTheDocument();
+  await waitFor(() => expect(logout).toHaveBeenCalledTimes(2));
+  await waitFor(() => {
+    expect(screen.getByRole('heading', { name: 'Inicia sesión' })).toBeInTheDocument();
+    expect(screen.queryByText('Hola, Trabajador de prueba')).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
+  });
   expect(logout).toHaveBeenLastCalledWith(session.csrfToken);
 });
 
