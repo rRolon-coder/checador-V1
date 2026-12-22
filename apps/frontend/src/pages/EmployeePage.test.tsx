@@ -8,7 +8,10 @@ import { getCurrentSession, login, logout, changePassword } from '../api/auth';
 import { getAttendanceHistory } from '../api/attendanceHistory';
 vi.mock('../api/attendanceHistory', () => ({ getAttendanceHistory: vi.fn() }));
 import { getOwnAttendanceState, getOwnDayHistory, getOwnOvertime } from '../api/employeeAttendance';
-vi.mock('../api/employeeAttendance', () => ({ getOwnAttendanceState: vi.fn(), getOwnDayHistory: vi.fn(), getOwnOvertime: vi.fn() }));
+vi.mock('../api/employeeAttendance', async importOriginal => {
+  const original = await importOriginal<typeof import('../api/employeeAttendance')>();
+  return { ...original, getOwnAttendanceState: vi.fn(), getOwnDayHistory: vi.fn(), getOwnOvertime: vi.fn() };
+});
 vi.mock('../api/push', () => ({
   getPushConfig: vi.fn().mockResolvedValue({ enabled: false, publicKey: null }),
   getPushDevices: vi.fn().mockResolvedValue([]),

@@ -48,7 +48,7 @@ export function displayReportValue(key: string, value: unknown, timezone?: strin
     return reportEnumLabels[status] ?? status;
   }
   if (key === 'movementType' && typeof value === 'string' && value in movementPresentation) return movementPresentation[value as keyof typeof movementPresentation].label;
-  if (typeof value === 'string' && value in reportEnumLabels) return reportEnumLabels[value];
+  if (typeof value === 'string' && value in reportEnumLabels) return reportEnumLabels[value] ?? value;
   if (key === 'hasInterventions' && typeof value === 'boolean') return value ? 'Sí' : 'No';
   if (typeof value === 'object') return JSON.stringify(value);
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return `${value}`;
@@ -58,8 +58,21 @@ export function displayReportValue(key: string, value: unknown, timezone?: strin
 export type ExportCell = { value: string | number | boolean | Date | null; kind: 'text' | 'date' | 'duration' | 'currency' | 'number' | 'unknown' | 'empty' };
 
 function localDate(value: string): Date {
-  const [year, month, day] = value.split('-').map(Number);
-  return new Date(year, month - 1, day);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const yearText = match?.[1];
+  const monthText = match?.[2];
+  const dayText = match?.[3];
+  if (yearText === undefined || monthText === undefined || dayText === undefined) {
+    throw new Error('La fecha del reporte no tiene un formato válido.');
+  }
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    throw new Error('La fecha del reporte no es válida.');
+  }
+  return date;
 }
 
 export function exportCellValue(key: string, row: ReportRow, timezone?: string): ExportCell {

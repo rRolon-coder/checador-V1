@@ -61,11 +61,13 @@ export async function generateReportExcel(context: ReportExportContext): Promise
   context.rows.forEach((row, rowIndex) => {
     const output = sheet.addRow(columns.map((column) => exportCellValue(column, row, context.timezone).value));
     output.eachCell((cell, columnNumber) => {
-      const kind = exportCellValue(columns[columnNumber - 1], row, context.timezone).kind;
+      const column = columns[columnNumber - 1];
+      if (column === undefined) throw new Error('La estructura de columnas del reporte no es consistente. No se generó el archivo.');
+      const kind = exportCellValue(column, row, context.timezone).kind;
       cell.font = { name: 'Poppins', size: 10, color: { argb: 'FF253858' } };
       cell.alignment = { vertical: 'top', wrapText: true };
       if (rowIndex % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F5F7' } };
-      if (kind === 'date') cell.numFmt = columns[columnNumber - 1] === 'workDate' || columns[columnNumber - 1] === 'weekStart' ? 'dd/mm/yyyy' : 'dd/mm/yyyy hh:mm';
+      if (kind === 'date') cell.numFmt = column === 'workDate' || column === 'weekStart' ? 'dd/mm/yyyy' : 'dd/mm/yyyy hh:mm';
       if (kind === 'duration') cell.numFmt = '[h]:mm';
       if (kind === 'currency') cell.numFmt = '$#,##0.00';
       if (typeof cell.value === 'string') cell.value = safeExcelText(cell.value);
@@ -75,7 +77,9 @@ export async function generateReportExcel(context: ReportExportContext): Promise
   sheet.autoFilter = { from: 'A8', to: `${lastColumn}8` };
   sheet.views = [{ state: 'frozen', ySplit: 8, showGridLines: false }];
   columns.forEach((column, index) => {
-    const values = [headers[index], ...context.rows.map((row) => String(exportCellValue(column, row, context.timezone).value ?? ''))];
+    const header = headers[index];
+    if (header === undefined) throw new Error('La estructura de encabezados del reporte no es consistente. No se generó el archivo.');
+    const values = [header, ...context.rows.map((row) => String(exportCellValue(column, row, context.timezone).value ?? ''))];
     sheet.getColumn(index + 1).width = Math.min(42, Math.max(13, Math.max(...values.map((value) => value.length)) + 2));
   });
   const buffer = await workbook.xlsx.writeBuffer();

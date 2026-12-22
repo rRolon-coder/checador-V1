@@ -74,8 +74,9 @@ it('crea un horario e invalida el catálogo compartido de usuarios', async () =>
 });
 it('consulta versiones programadas y conserva el modal ante conflicto', async () => {
   vi.mocked(getSchedulesPage).mockResolvedValue({ items: [{ id: version.scheduleId, createdAt: version.recordedAt, currentVersion: version }], page: 1, pageSize: 10, total: 1 });
-  vi.mocked(getSchedule).mockResolvedValue({ id: version.scheduleId, createdAt: version.recordedAt, currentVersion: { ...version, version: 2, effectiveFromDate: '2026-12-17', name: 'Programado' } });
-  vi.mocked(getScheduleVersions).mockResolvedValue({ items: [{ ...version, version: 2, effectiveFromDate: '2026-12-17', name: 'Programado' }, version] });
+  const programmedVersion = { ...version, id: '00000000-0000-4000-8000-000000000003', version: 2, effectiveFromDate: '2026-12-17', name: 'Programado' };
+  vi.mocked(getSchedule).mockResolvedValue({ id: version.scheduleId, createdAt: version.recordedAt, currentVersion: programmedVersion });
+  vi.mocked(getScheduleVersions).mockResolvedValue({ items: [programmedVersion, version] });
   vi.mocked(deactivateSchedule).mockRejectedValue(new Error('conflict'));
   vi.mocked(saveSchedule).mockRejectedValue(new Error('conflict'));
   mount();

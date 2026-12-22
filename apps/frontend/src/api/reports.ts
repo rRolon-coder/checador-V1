@@ -50,7 +50,11 @@ export async function getAllReportRows(type: ReportType, filters: ReportFilters,
   for (let start = 2; start <= totalPages; start += concurrency) {
     const pageNumbers = Array.from({ length: Math.min(concurrency, totalPages - start + 1) }, (_, index) => start + index);
     const responses = await Promise.all(pageNumbers.map((page) => getReport(type, { ...filters, page, pageSize: 100 })));
-    responses.forEach((response, index) => pages.set(pageNumbers[index], response));
+    responses.forEach((response, index) => {
+      const page = pageNumbers[index];
+      if (page === undefined) throw new Error('La respuesta de paginación no es consistente. No se generó el archivo.');
+      pages.set(page, response);
+    });
     const loaded = [...pages.values()].reduce((count, response) => count + response.items.length, 0);
     onProgress?.(loaded, first.total);
   }
