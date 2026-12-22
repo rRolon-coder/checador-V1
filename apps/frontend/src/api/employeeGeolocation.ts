@@ -7,8 +7,9 @@ export class EmployeeGeolocationError extends Error {
 }
 
 export function getCurrentEmployeeLocation(): Promise<WebMovement['location']> {
-  if (!window.isSecureContext || !('geolocation' in navigator)) return Promise.reject(new EmployeeGeolocationError('UNSUPPORTED', 'La ubicación requiere un navegador compatible y un contexto seguro (HTTPS).'));
-  return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
+  const geolocation = 'geolocation' in navigator ? navigator.geolocation : undefined;
+  if (!window.isSecureContext || !geolocation || typeof geolocation.getCurrentPosition !== 'function') return Promise.reject(new EmployeeGeolocationError('UNSUPPORTED', 'La ubicación requiere un navegador compatible y un contexto seguro (HTTPS).'));
+  return new Promise((resolve, reject) => geolocation.getCurrentPosition(
     position => {
       const { latitude, longitude, accuracy } = position.coords;
       if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(accuracy) || accuracy <= 0) {

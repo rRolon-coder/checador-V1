@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import type { AttendanceMovementType, PersonalState } from '@checador/contracts';
 import { useAuth } from '../../auth/AuthContext';
 import { ApiClientError } from '../../api/client';
@@ -53,6 +54,7 @@ type MovementCommand = { type: AttendanceMovementType; reason?: string } | { att
 export function useRegisterEmployeeMovement() {
   const { session } = useAuth();
   const client = useQueryClient();
+  const inFlight = useRef(false);
   const mutation = useMutation({
     mutationFn: async (command: MovementCommand) => {
       const attempt = 'attempt' in command ? command.attempt : createWebMovementAttempt(command.type, await getCurrentEmployeeLocation(), command.reason);
@@ -67,7 +69,15 @@ export function useRegisterEmployeeMovement() {
         client.invalidateQueries({ queryKey: ['attendance'] }),
       ]);
     },
+    onSettled: () => {
+      inFlight.current = false;
+    },
   });
+  const mutate: typeof mutation.mutate = (command, options) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    mutation.mutate(command, options);
+  };
   const prepareMovementAttempt = async (type: AttendanceMovementType, reason?: string) => createWebMovementAttempt(type, await getCurrentEmployeeLocation(), reason);
-  return { ...mutation, prepareMovementAttempt };
+  return { ...mutation, mutate, prepareMovementAttempt };
 }
