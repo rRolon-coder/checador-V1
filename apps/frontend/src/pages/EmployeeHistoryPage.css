@@ -1,7 +1,9 @@
 .employee-history-connected .employee-refresh,
-.employee-history-connected .employee-refresh:hover,
-.employee-history-connected .employee-refresh:active,
-.employee-history-connected .employee-refresh:disabled { background: var(--admin-blue); color: white; }
+.employee-history-connected .employee-refresh:disabled { background: var(--on-time-button-primary); color: white; }
+.employee-history-connected .employee-refresh { -webkit-tap-highlight-color: transparent; }
+.employee-history-connected .employee-refresh:hover:not(:disabled) { background: var(--on-time-button-primary-hover); color: white; }
+.employee-history-connected .employee-refresh:active:not(:disabled),
+.employee-history-connected .employee-refresh:focus-visible { background: var(--on-time-button-primary); color: white; }
 .employee-history-type { min-width: 0; }
 .employee-history-type .custom-select { width: 100%; }
 .employee-history .employee-date > span { white-space: nowrap; }

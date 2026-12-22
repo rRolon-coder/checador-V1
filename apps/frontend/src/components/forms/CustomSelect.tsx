@@ -95,7 +95,7 @@ export function CustomSelect({ value, options, onChange, placeholder = 'Seleccio
     {open ? createPortal(<ul ref={menuRef} id={listboxId} className="custom-select-menu" role="listbox" aria-label={ariaLabel ?? placeholder} style={menuStyle}>
       {options.map((option, index) => <li key={option.value} id={`${listboxId}-option-${index}`} role="option" aria-selected={option.value === value} aria-disabled={option.disabled || undefined}
         className={`${option.value === value ? 'is-selected ' : ''}${index === highlighted ? 'is-highlighted' : ''}${option.disabled ? 'is-disabled' : ''}`}
-        onMouseEnter={() => !option.disabled && setHighlighted(index)} onMouseDown={event => event.preventDefault()} onClick={() => choose(option)}>{option.label}</li>)}
+        onMouseEnter={() => !option.disabled && setHighlighted(index)} onPointerDown={event => { if (event.pointerType === 'mouse') event.preventDefault(); }} onClick={() => choose(option)}>{option.label}</li>)}
     </ul>, portalTarget) : null}
     {required ? <span className="custom-select-required" aria-hidden="true">{value ? '' : '*'}</span> : null}
   </div>;

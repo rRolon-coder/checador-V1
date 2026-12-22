@@ -5,14 +5,13 @@ import { attendanceMovementTypeSchema, type AttendanceMovementType } from '@chec
 import { getAttendanceHistory, getAttendanceTimezone } from '../api/attendanceHistory';
 import { listEmployees } from '../api/employees';
 import cleanIcon from '../assets/icons/streamline-sharp_clean-broom-wipe-solid.svg';
-import filterIcon from '../assets/icons/clarity_filter-solid.svg';
+import refreshIcon from '../assets/icons/refresh.svg';
 import calendarIcon from '../assets/icons/calendar-days.svg';
 import rangeSeparator from '../assets/icons/date-range-separator.svg';
 import chevronIcon from '../assets/icons/chevron-down.svg';
 import manageAttendanceIcon from '../assets/icons/figma/attendance-manage.svg';
 import './AttendanceHistoryPage.css';
 import { AttendanceCorrectionModal } from '../components/admin/AttendanceCorrectionModal';
-import { MealSummary } from '../components/attendance/MealSummary';
 import { CustomSelect } from '../components/forms/CustomSelect';
 import { OvertimeAdminPanel, type OvertimeView } from '../components/admin/OvertimeAdminPanel';
 
@@ -61,46 +60,49 @@ export function AttendanceHistoryPage() {
     movement, day: detail.effective!,
   })) ?? []) ?? [];
   const invalidDates = Boolean(startDate && endDate && startDate > endDate);
-  const apply = () => {
-    if (invalidDates) return;
-    const next = { employeeId, from: startDate, to: endDate, movementType };
-    if (JSON.stringify(next) === JSON.stringify(applied) && page === 1) void history.refetch();
-    setApplied(next); setPage(1);
-    if (employees.isError) void employees.refetch();
-    void timezone.refetch();
+  const updateHistoryFilters = (next: typeof applied) => {
+    if (next.from && next.to && next.from > next.to) return;
+    setApplied((current) => current.employeeId === next.employeeId && current.from === next.from
+      && current.to === next.to && current.movementType === next.movementType ? current : next);
+    setPage(1);
+  };
+  const refreshHistory = () => { if (!invalidDates) void history.refetch(); };
+  const clearHistoryFilters = () => {
+    const empty = { employeeId: '', from: '', to: '', movementType: '' as const };
+    setEmployeeId(''); setEndDate(''); setStartDate(''); setMovementType(''); updateHistoryFilters(empty);
   };
 
   const historyFilters = <div className="attendance-history-filters" role="group" aria-label="Filtros del historial" aria-describedby="attendance-history-availability">
-    <CustomSelect aria-label="Trabajador" disabled={!employees.isSuccess} value={employeeId} onChange={setEmployeeId} options={[{ value: '', label: 'Todos los trabajadores' }, ...(employees.data?.map(employee => ({ value: employee.id, label: `${employee.fullName} · ${employee.employeeNumber}` })) ?? [])]} />
-    <div className="attendance-history-type-filter"><CustomSelect aria-label="Tipo de movimiento" value={movementType} onChange={(value) => setMovementType(value as AttendanceMovementType | '')} options={[{ value: '', label: 'Tipo de movimiento' }, ...attendanceMovementTypeSchema.options.map(type => ({ value: type, label: movementPresentation[type].label }))]} /></div>
+    <CustomSelect aria-label="Trabajador" disabled={!employees.isSuccess} value={employeeId} onChange={(value) => { setEmployeeId(value); updateHistoryFilters({ employeeId: value, from: startDate, to: endDate, movementType }); }} options={[{ value: '', label: 'Todos los trabajadores' }, ...(employees.data?.map(employee => ({ value: employee.id, label: `${employee.fullName} · ${employee.employeeNumber}` })) ?? [])]} />
+    <div className="attendance-history-type-filter"><CustomSelect aria-label="Tipo de movimiento" value={movementType} onChange={(value) => { const next = value as AttendanceMovementType | ''; setMovementType(next); updateHistoryFilters({ employeeId, from: startDate, to: endDate, movementType: next }); }} options={[{ value: '', label: 'Tipo de movimiento' }, ...attendanceMovementTypeSchema.options.map(type => ({ value: type, label: movementPresentation[type].label }))]} /></div>
     <div className="attendance-history-dates">
-      <label className="attendance-history-date"><span><img src={calendarIcon} alt="" />Fecha inicial</span><span className="attendance-history-date-value"><span aria-hidden="true">{startDate ? startDate.split('-').reverse().join('/') : 'dd/mm/aa'}</span><img src={chevronIcon} alt="" /><input type="date" aria-label="Fecha inicial" value={startDate} max={endDate || undefined} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setStartDate(event.target.value)} /></span></label>
+      <label className="attendance-history-date"><span><img src={calendarIcon} alt="" />Fecha inicial</span><span className="attendance-history-date-value"><span aria-hidden="true">{startDate ? startDate.split('-').reverse().join('/') : 'dd/mm/aa'}</span><img src={chevronIcon} alt="" /><input type="date" aria-label="Fecha inicial" value={startDate} max={endDate || undefined} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => { const next = event.target.value; setStartDate(next); updateHistoryFilters({ employeeId, from: next, to: endDate, movementType }); }} /></span></label>
       <img className="attendance-history-range" src={rangeSeparator} alt="" />
-      <label className="attendance-history-date"><span><img src={calendarIcon} alt="" />Fecha final</span><span className="attendance-history-date-value"><span aria-hidden="true">{endDate ? endDate.split('-').reverse().join('/') : 'dd/mm/aa'}</span><img src={chevronIcon} alt="" /><input type="date" aria-label="Fecha final" value={endDate} min={startDate || undefined} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setEndDate(event.target.value)} /></span></label>
+      <label className="attendance-history-date"><span><img src={calendarIcon} alt="" />Fecha final</span><span className="attendance-history-date-value"><span aria-hidden="true">{endDate ? endDate.split('-').reverse().join('/') : 'dd/mm/aa'}</span><img src={chevronIcon} alt="" /><input type="date" aria-label="Fecha final" value={endDate} min={startDate || undefined} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => { const next = event.target.value; setEndDate(next); updateHistoryFilters({ employeeId, from: startDate, to: next, movementType }); }} /></span></label>
     </div>
     <div className="attendance-history-filter-actions">
-      <button type="button" className="attendance-history-clear" onClick={() => { setStartDate(''); setEndDate(''); setEmployeeId(''); setMovementType(''); setApplied({ employeeId: '', from: '', to: '', movementType: '' }); setPage(1); }}><img src={cleanIcon} alt="" />Limpiar filtros</button>
-      <button type="button" className="attendance-history-apply" disabled={busy || invalidDates} onClick={apply} aria-describedby="attendance-history-availability"><img src={filterIcon} alt="" />Aplicar filtros</button>
+      <button type="button" className="attendance-history-refresh" disabled={busy || invalidDates} onClick={refreshHistory}><img src={refreshIcon} alt="" />Actualizar</button>
+      <button type="button" className="attendance-history-clear" onClick={clearHistoryFilters}><img src={cleanIcon} alt="" />Limpiar filtros</button>
     </div>
   </div>;
 
-  return <section className={`attendance-history${section === 'overtime' ? ' is-overtime' : ''}`} aria-labelledby="attendance-history-title">
-    {section === 'history' ? <><p className="attendance-history-filter-hint">Buscar por filtro...</p>{historyFilters}</> : null}
-    <div className="attendance-history-heading">
-      <h1 id="attendance-history-title">Historial de asistencia</h1>
-      <div className="attendance-history-actions">
-        {section === 'history' ? <>
-        <button type="button" className="attendance-history-manage" onClick={() => setCorrection(true)}><img src={manageAttendanceIcon} alt="" />Gestionar asistencia</button>
-        </> : <nav className="admin-overtime-subtabs" aria-label="Consultas de horas extra">
-          {(['balances', 'periods', 'estimates'] as const).map((item) => <button key={item} type="button" className={overtimeView === item ? 'is-active' : ''} aria-selected={overtimeView === item} onClick={() => setOvertimeView(item)}>{item === 'balances' ? 'Balances' : item === 'periods' ? 'Periodos' : 'Estimaciones'}</button>)}
-        </nav>}
-      </div>
-      <nav className="attendance-history-sections" aria-label="Secciones de asistencia">
+  const sectionHeading = <div className="attendance-history-heading">
+    <div className="attendance-history-actions">
+      {section === 'history' ? <button type="button" className="attendance-history-manage" onClick={() => setCorrection(true)}><img src={manageAttendanceIcon} alt="" />Gestionar asistencia</button> : <nav className="admin-overtime-subtabs" aria-label="Consultas de horas extra">
+        {(['balances', 'periods', 'estimates'] as const).map((item) => <button key={item} type="button" className={overtimeView === item ? 'is-active' : ''} aria-selected={overtimeView === item} onClick={() => setOvertimeView(item)}>{item === 'balances' ? 'Balances' : item === 'periods' ? 'Periodos' : 'Estimaciones'}</button>)}
+      </nav>}
+    </div>
+    <nav className="attendance-history-sections" aria-label="Secciones de asistencia">
       <button type="button" className={section === 'history' ? 'is-active' : ''} aria-selected={section === 'history'} onClick={() => setSection('history')}>Historial general</button>
       <button type="button" className={section === 'overtime' ? 'is-active' : ''} aria-selected={section === 'overtime'} onClick={() => setSection('overtime')}>Horas extra</button>
-      </nav>
-    </div>
-    {section === 'overtime' ? <OvertimeAdminPanel view={overtimeView} /> : <>
+    </nav>
+  </div>;
+
+  return <section className={`attendance-history${section === 'overtime' ? ' is-overtime' : ''}`} aria-labelledby="attendance-history-title">
+    <h1 id="attendance-history-title" className="attendance-history-page-title">Historial de asistencia</h1>
+    {section === 'overtime' ? <OvertimeAdminPanel view={overtimeView} header={sectionHeading} /> : <>
+    {historyFilters}
+    {sectionHeading}
     <div className="attendance-history-results">
       <div className="attendance-history-scroll" role="region" aria-label="Tabla de historial de asistencia" tabIndex={0}>
         <table className="attendance-history-table">
@@ -122,19 +124,8 @@ export function AttendanceHistoryPage() {
           </tr>) : null}</tbody>
         </table>
       </div>
-      {ready && !failed ? <div className="attendance-history-day-details">
-        {history.data.details.map((detail, index) => {
-          const summary = history.data!.items[index];
-          const meal = detail.effective?.meal ?? detail.original?.meal;
-          if (!summary || !meal) return null;
-          return <section key={`${summary.employeeId}-${summary.workDate}`} className="attendance-history-day-detail">
-            <h2>{people.get(summary.employeeId)?.fullName ?? 'Trabajador'} · {summary.workDate.split('-').reverse().join('/')}</h2>
-            <MealSummary meal={meal} timeZone={timezone.data!} />
-          </section>;
-        })}
-      </div> : null}
       <p id="attendance-history-availability" className="attendance-history-empty" role="status">
-        {busy ? 'Cargando historial de asistencia…' : failed ? 'No fue posible cargar el historial completo. Vuelve a aplicar los filtros para reintentar.' : ready && rows.length === 0
+        {busy ? 'Cargando historial de asistencia…' : failed ? 'No fue posible cargar el historial completo. Pulsa Actualizar para reintentar.' : ready && rows.length === 0
           ? 'No se encontraron registros de asistencia' : ''}
       </p>
       {invalidDates ? <p role="alert">La fecha inicial no puede ser posterior a la final.</p> : null}

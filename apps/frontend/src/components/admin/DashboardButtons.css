@@ -1,11 +1,12 @@
 /* Opt-in variants: do not change global buttons or other admin screens.
    Existing dashboard tokens; confirmation against Figma 93:56 is pending. */
 .admin-dashboard .dashboard-button {
-  --dashboard-button-blue: var(--admin-blue);
+  --dashboard-button-blue: var(--on-time-button-primary);
   --dashboard-button-ink: var(--admin-heading);
   --dashboard-button-surface: var(--on-time-surface);
   --dashboard-button-hover-surface: #f1f8ff;
   font-family: var(--on-time-font);
+  -webkit-tap-highlight-color: transparent;
 }
 .admin-dashboard .dashboard-button:focus-visible {
   outline: 2px solid var(--dashboard-button-ink);
@@ -15,9 +16,16 @@
 
 /* Filled refresh action: preserve its existing dimensions, icon and spacing. */
 .admin-dashboard .dashboard-button--primary,
-.admin-dashboard .dashboard-button--primary:hover,
-.admin-dashboard .dashboard-button--primary:active,
 .admin-dashboard .dashboard-button--primary:disabled {
+  background: var(--dashboard-button-blue);
+  color: white;
+}
+.admin-dashboard .dashboard-button--primary:hover:not(:disabled) {
+  background: var(--on-time-button-primary-hover);
+  color: white;
+}
+.admin-dashboard .dashboard-button--primary:active:not(:disabled),
+.admin-dashboard .dashboard-button--primary:focus-visible {
   background: var(--dashboard-button-blue);
   color: white;
 }
