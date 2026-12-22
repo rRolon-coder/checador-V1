@@ -38,7 +38,13 @@ export async function apiRequest<T>(
   });
 
   if (!response.ok) {
-    const parsed = apiErrorSchema.safeParse(await response.json());
+    let errorBody: unknown;
+    try {
+      errorBody = await response.json();
+    } catch {
+      errorBody = undefined;
+    }
+    const parsed = apiErrorSchema.safeParse(errorBody);
     const errorResponse: ApiErrorResponse = parsed.success
       ? parsed.data
       : {
