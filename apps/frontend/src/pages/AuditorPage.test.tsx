@@ -1,10 +1,10 @@
-import { authenticatedSessionSchema, type Role } from '@checador/contracts';
+import { authenticatedSessionSchema, extractionPageSchema, type Role } from '@checador/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type * as EvidenceModule from '../api/evidence';
-import { extractEvidence } from '../api/evidence';
-vi.mock('../api/evidence', async (importOriginal) => ({ ...await importOriginal<typeof EvidenceModule>(), extractEvidence: vi.fn() }));
+import { extractEvidence, getEvidenceExports } from '../api/evidence';
+vi.mock('../api/evidence', async (importOriginal) => ({ ...await importOriginal<typeof EvidenceModule>(), extractEvidence: vi.fn(), getEvidenceExports: vi.fn() }));
 import { App } from '../App';
 import { getCurrentSession, login, logout, changePassword } from '../api/auth';
 
@@ -21,6 +21,7 @@ function renderApp(path = '/') {
 beforeEach(() => {
   vi.mocked(getCurrentSession).mockResolvedValue(session);
   vi.mocked(logout).mockResolvedValue(undefined);
+  vi.mocked(getEvidenceExports).mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); window.history.replaceState({}, '', '/'); });
 
@@ -118,4 +119,54 @@ it.each(['Fecha inicial', 'Fecha final'])('no envía una extracción con sólo %
   fireEvent.click(screen.getByRole('button', { name: 'Extraer datos' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Selecciona ambas fechas');
   expect(extractEvidence).not.toHaveBeenCalled();
+});
+
+it('muestra el historial de extracciones vacío sin inventar registros', async () => {
+  renderApp('/auditor');
+  expect(await screen.findByRole('heading', { name: 'Datos para auditoría' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Historial de extracciones'));
+  expect(await screen.findByText('No hay extracciones registradas.')).toBeInTheDocument();
+  expect(getEvidenceExports).toHaveBeenCalledWith(1);
+  expect(screen.queryByText('Generada')).not.toBeInTheDocument();
+});
+
+it('permite reintentar el historial de extracciones después de un error', async () => {
+  vi.mocked(getEvidenceExports).mockRejectedValueOnce(new Error('Servicio no disponible'));
+  renderApp('/auditor');
+  expect(await screen.findByRole('heading', { name: 'Datos para auditoría' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Historial de extracciones'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible consultar el historial de extracciones.');
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  expect(await screen.findByText('No hay extracciones registradas.')).toBeInTheDocument();
+  expect(getEvidenceExports).toHaveBeenCalledTimes(2);
+});
+
+it('presenta responsable, periodo, estado y hash de una extracción real', async () => {
+  const auditorId = session.user.id;
+  const extraction = extractionPageSchema.parse({
+    page: 1, pageSize: 20, total: 1,
+    items: [{
+      id: '00000000-0000-4000-8000-000000000801', auditorId, createdAt: '2030-01-15T18:00:00.000Z',
+      filters: { report: { from: '2030-01-01', to: '2030-01-15', view: 'EFFECTIVE' } },
+      packageHash: 'a'.repeat(64), status: 'GENERATED', scope: {},
+    }],
+  });
+  vi.mocked(getEvidenceExports).mockResolvedValueOnce(extraction);
+  renderApp('/auditor');
+  expect(await screen.findByRole('heading', { name: 'Datos para auditoría' })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Historial de extracciones'));
+  expect(await screen.findByText('2030-01-01 a 2030-01-15')).toBeInTheDocument();
+  const extractionRecord = screen.getByText('2030-01-01 a 2030-01-15').closest('details');
+  if (!extractionRecord) throw new Error('No se encontró el registro de extracción.');
+  const record = within(extractionRecord);
+  const valueFor = (label: string): HTMLElement => {
+    const term = record.getByText(label, { selector: 'dt', exact: true });
+    if (!(term.nextElementSibling instanceof HTMLElement)) throw new Error(`No se encontró el valor de ${label}.`);
+    return term.nextElementSibling;
+  };
+  expect(valueFor('Identificador')).toHaveTextContent('00000000-0000-4000-8000-000000000801');
+  expect(valueFor('Periodo solicitado')).toHaveTextContent('2030-01-01 a 2030-01-15');
+  expect(valueFor('Responsable')).toHaveTextContent(auditorId);
+  expect(valueFor('Estado')).toHaveTextContent('Generada');
+  expect(valueFor('Hash del paquete')).toHaveTextContent('a'.repeat(64));
 });

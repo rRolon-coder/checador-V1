@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authenticatedSessionSchema, calendarDaySchema, reportExamples, type Role } from '@checador/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -105,4 +105,27 @@ it('distingue cero real de estadísticas desconocidas y actualiza la consulta co
   expect(screen.getByText('Salidas definitivas hoy')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
   await waitFor(() => expect(getDashboardStatistics).toHaveBeenCalled());
+});
+
+it('navega entre las páginas de indicadores usando las categorías recibidas', async () => {
+  vi.mocked(getDashboardStatistics).mockResolvedValue({
+    from: '2030-01-15', to: '2030-01-15', view: 'ORIGINAL', timezone: 'America/Mexico_City', generatedAt: '2030-01-15T18:00:00.000Z',
+    days: { expected: 4, withRecord: 3, withoutRecord: 1, completed: 2, incomplete: 1, justified: 0 },
+    entries: { onTime: 2, late: 1, ratioOnTime: { numerator: 2, denominator: 3, percentage: 66.7 } },
+    exits: { early: 0, onTime: 2, afterSchedule: 1, ratioOnTime: { numerator: 2, denominator: 3, percentage: 66.7 } },
+    temporaryExits: { total: 1, knownDurationCount: 1, knownDurationMinutes: 30 },
+    dayDurations: { knownCount: 2, knownMinutes: 900, knownWithoutTemporaryCount: 2, knownWithoutTemporaryMinutes: 870 },
+    interventions: { total: 0, JUSTIFY: 0, COMPLETE: 0, CORRECT: 0, INVALIDATE: 0 }, series: [],
+  });
+  renderSession(['ADMIN']);
+  expect(await screen.findByRole('heading', { name: 'Estados laborales' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Siguientes indicadores' }));
+  expect(await screen.findByRole('heading', { name: 'Jornadas y movimientos' })).toBeInTheDocument();
+  const movementIndicators = screen.getByRole('region', { name: 'Jornadas y movimientos' });
+  const completedMetric = within(movementIndicators).getByText('Completas');
+  expect(completedMetric).toBeInTheDocument();
+  expect(completedMetric.parentElement).toHaveTextContent('2');
+  fireEvent.click(screen.getByRole('button', { name: 'Siguientes indicadores' }));
+  expect(await screen.findByRole('heading', { name: 'Puntualidad y salidas' })).toBeInTheDocument();
+  expect(screen.getByText('Entradas puntuales')).toBeInTheDocument();
 });
