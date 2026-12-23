@@ -1,4 +1,4 @@
-import { test as base } from '@playwright/test';
+import { test as base, type Route } from '@playwright/test';
 
 export type InterceptedApiRequest = {
   method: string;
@@ -7,7 +7,10 @@ export type InterceptedApiRequest = {
 };
 
 type E2EFixtures = {
+  apiMocks: Map<string, (route: Route) => Promise<void>>;
+  allowUnexpectedApiRequests: boolean;
   interceptedApiRequests: InterceptedApiRequest[];
+  unexpectedApiRequests: string[];
 };
 
 const unauthenticatedResponse = {
@@ -21,12 +24,19 @@ const allowedApiOrigin = new URL(
 ).origin;
 
 export const test = base.extend<E2EFixtures>({
+  apiMocks: async ({}, use) => {
+    await use(new Map());
+  },
+  allowUnexpectedApiRequests: async ({}, use) => {
+    await use(false);
+  },
   interceptedApiRequests: async ({}, use) => {
     await use([]);
   },
-  page: async ({ page, interceptedApiRequests }, use) => {
-    const unexpectedApiRequests: string[] = [];
-
+  unexpectedApiRequests: async ({}, use) => {
+    await use([]);
+  },
+  page: async ({ page, apiMocks, allowUnexpectedApiRequests, interceptedApiRequests, unexpectedApiRequests }, use) => {
     await page.route('**/*', async (route) => {
       const requestUrl = new URL(route.request().url());
       const path = requestUrl.pathname;
@@ -56,6 +66,11 @@ export const test = base.extend<E2EFixtures>({
       }
 
       if (path === '/api/auth/me') {
+        const mock = apiMocks.get(`${route.request().method()} ${path}`);
+        if (mock) {
+          await mock(route);
+          return;
+        }
         interceptedApiRequests.push({
           method: route.request().method(),
           path,
@@ -66,6 +81,12 @@ export const test = base.extend<E2EFixtures>({
           contentType: 'application/json',
           body: JSON.stringify(unauthenticatedResponse),
         });
+        return;
+      }
+
+      const mock = apiMocks.get(`${route.request().method()} ${path}`);
+      if (mock) {
+        await mock(route);
         return;
       }
 
@@ -88,7 +109,7 @@ export const test = base.extend<E2EFixtures>({
 
     await use(page);
 
-    if (unexpectedApiRequests.length > 0) {
+    if (!allowUnexpectedApiRequests && unexpectedApiRequests.length > 0) {
       throw new Error(`La prueba realizó solicitudes API no simuladas: ${unexpectedApiRequests.join(', ')}`);
     }
   },
