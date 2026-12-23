@@ -43,11 +43,49 @@ it('valida el motivo de una salida temporal antes de notificarla', () => {
   const onMovement = renderActions(['TEMPORARY_EXIT']);
   fireEvent.click(screen.getByRole('button', { name: 'Registrar salida temporal' }));
   const reason = screen.getByLabelText('Motivo');
+  expect(reason).toHaveAttribute('maxlength', '500');
+  expect(screen.getByRole('button', { name: 'Registrar salida' })).toBeDisabled();
+  fireEvent.change(reason, { target: { value: '   ' } });
   expect(screen.getByRole('button', { name: 'Registrar salida' })).toBeDisabled();
   fireEvent.change(reason, { target: { value: '  Asunto personal  ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Registrar salida' }));
   expect(onMovement).toHaveBeenCalledWith('TEMPORARY_EXIT', 'Asunto personal');
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('cancela la salida temporal sin registrar y conserva el motivo si el backend rechaza el movimiento', async () => {
+  const onMovement = vi.fn();
+  const { rerender } = render(<EmployeeAttendanceActions availableMovements={['TEMPORARY_EXIT']} isPending={false} error={null} onMovement={onMovement} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar salida temporal' }));
+  fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Trámite personal' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(onMovement).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar salida temporal' }));
+  fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Trámite personal' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar salida' }));
+  expect(onMovement).toHaveBeenCalledWith('TEMPORARY_EXIT', 'Trámite personal');
+  rerender(<EmployeeAttendanceActions availableMovements={['TEMPORARY_EXIT']} isPending={false} error={new ApiClientError(409, { requestId: 'test', code: 'ATTENDANCE_CONFLICT', message: 'conflicto' })} onMovement={onMovement} />);
+  expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  expect(screen.getByLabelText('Motivo')).toHaveValue('Trámite personal');
+  expect(screen.queryByText(/registrado correctamente/i)).not.toBeInTheDocument();
+});
+
+it('muestra y envía regreso temporal y movimientos de comida sólo cuando el backend los habilita', () => {
+  const onMovement = renderActions(['TEMPORARY_RETURN', 'MEAL_START', 'MEAL_END']);
+  expect(screen.getByRole('button', { name: 'Finalizar salida temporal' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Tomar almuerzo' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Finalizar almuerzo' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Registrar salida temporal' })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Finalizar salida temporal' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Tomar almuerzo' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Finalizar almuerzo' }));
+
+  expect(onMovement).toHaveBeenNthCalledWith(1, 'TEMPORARY_RETURN');
+  expect(onMovement).toHaveBeenNthCalledWith(2, 'MEAL_START');
+  expect(onMovement).toHaveBeenNthCalledWith(3, 'MEAL_END');
 });
 
 it('presenta los errores de ubicación y de negocio sin mostrar una confirmación falsa', () => {

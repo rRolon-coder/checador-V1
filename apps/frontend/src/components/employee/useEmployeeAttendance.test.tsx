@@ -2,14 +2,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { authenticatedSessionSchema, webReceiptSchema, type Role } from '@checador/contracts';
+import { authenticatedSessionSchema, webReceiptSchema, type AttendanceMovementType, type AttendanceOperationalState, type Role, type WebReceipt } from '@checador/contracts';
 import type * as AttendanceApi from '../../api/employeeAttendance';
 import type * as Auth from '../../auth/AuthContext';
 import type * as Geolocation from '../../api/employeeGeolocation';
 import { ApiClientError } from '../../api/client';
 import { EmployeeGeolocationError } from '../../api/employeeGeolocation';
 import { useAuth } from '../../auth/AuthContext';
-import { createWebMovementAttempt, registerOwnMovement } from '../../api/employeeAttendance';
+import { createWebMovementAttempt, registerOwnMovement, type WebMovementAttempt } from '../../api/employeeAttendance';
 import { employeeAttendanceError, useRegisterEmployeeMovement } from './useEmployeeAttendance';
 
 vi.mock('../../auth/AuthContext', async importOriginal => ({ ...await importOriginal<typeof Auth>(), useAuth: vi.fn() }));
@@ -120,6 +120,132 @@ it('propaga el rechazo del backend sin mostrar éxito y conserva el intento para
   expect(result.current.data).toBeUndefined();
   expect(result.current.error).toBe(error);
   expect(employeeAttendanceError(error)).toBe('La solicitud de asistencia no coincide con el intento original. No se reintentó automáticamente.');
+});
+
+it('registra una salida temporal con motivo, ubicación, CSRF e idempotencia', async () => {
+  const location = { latitude: 19.4326, longitude: -99.1332, accuracyMeters: 7 };
+  const attempt = {
+    idempotencyKey: '00000000-0000-4000-8000-000000001101',
+    input: { type: 'TEMPORARY_EXIT' as const, reason: 'Asunto personal', location },
+  } satisfies WebMovementAttempt;
+  const exitReceipt = webReceiptSchema.parse({
+    movement: { id: '00000000-0000-4000-8000-000000001102', type: 'TEMPORARY_EXIT', effectiveAt: '2030-01-15T18:00:00.000Z', classification: null, zoneName: 'Oficina' },
+    operationalState: 'ON_PERMISSION', availableMovements: ['TEMPORARY_RETURN', 'CHECK_OUT'],
+  });
+  const getLocation = vi.mocked((await import('../../api/employeeGeolocation')).getCurrentEmployeeLocation);
+  getLocation.mockResolvedValue(location);
+  vi.mocked(createWebMovementAttempt).mockReturnValue(attempt);
+  vi.mocked(registerOwnMovement).mockResolvedValue(exitReceipt);
+  const { result } = renderHook(() => useRegisterEmployeeMovement(), { wrapper });
+
+  act(() => result.current.mutate({ type: 'TEMPORARY_EXIT', reason: 'Asunto personal' }));
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(createWebMovementAttempt).toHaveBeenCalledWith('TEMPORARY_EXIT', location, 'Asunto personal');
+  expect(registerOwnMovement).toHaveBeenCalledWith(attempt, session.csrfToken);
+  expect(result.current.data?.operationalState).toBe('ON_PERMISSION');
+  expect(result.current.data?.availableMovements).toEqual(['TEMPORARY_RETURN', 'CHECK_OUT']);
+});
+
+it.each([
+  { type: 'TEMPORARY_RETURN', operationalState: 'WORKING', availableMovements: ['MEAL_START', 'CHECK_OUT'] },
+  { type: 'MEAL_START', operationalState: 'ON_MEAL', availableMovements: ['MEAL_END', 'CHECK_OUT'] },
+  { type: 'MEAL_END', operationalState: 'WORKING', availableMovements: ['TEMPORARY_EXIT', 'CHECK_OUT'] },
+] satisfies ReadonlyArray<{ type: AttendanceMovementType; operationalState: AttendanceOperationalState; availableMovements: AttendanceMovementType[] }>)('aplica la transición confirmada de %s sin inventar un motivo', async ({ type, operationalState, availableMovements }) => {
+  const location = { latitude: 19.4326, longitude: -99.1332, accuracyMeters: 6 };
+  const attempt: WebMovementAttempt = { idempotencyKey: `00000000-0000-4000-8000-00000000110${type.length}`, input: { type, location } };
+  const receiptForMovement = webReceiptSchema.parse({
+    movement: { id: '00000000-0000-4000-8000-000000001103', type, effectiveAt: '2030-01-15T19:00:00.000Z', classification: null, zoneName: 'Oficina' },
+    operationalState, availableMovements,
+  });
+  const getLocation = vi.mocked((await import('../../api/employeeGeolocation')).getCurrentEmployeeLocation);
+  getLocation.mockResolvedValue(location);
+  vi.mocked(createWebMovementAttempt).mockReturnValue(attempt);
+  vi.mocked(registerOwnMovement).mockResolvedValue(receiptForMovement);
+  const { result } = renderHook(() => useRegisterEmployeeMovement(), { wrapper });
+
+  act(() => result.current.mutate({ type }));
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(getLocation).toHaveBeenCalledTimes(1);
+  expect(createWebMovementAttempt).toHaveBeenCalledWith(type, location, undefined);
+  expect(registerOwnMovement).toHaveBeenCalledWith(attempt, session.csrfToken);
+  expect(result.current.data?.movement.type).toBe(type);
+  expect(result.current.data?.operationalState).toBe(operationalState);
+  expect(result.current.data?.availableMovements).toEqual(availableMovements);
+});
+
+it('usa una ubicación y una clave de idempotencia nuevas para una segunda salida y regreso', async () => {
+  const firstLocation = { latitude: 19.4326, longitude: -99.1332, accuracyMeters: 7 };
+  const secondLocation = { latitude: 19.433, longitude: -99.134, accuracyMeters: 8 };
+  const exitAttempt = { idempotencyKey: '00000000-0000-4000-8000-000000001104', input: { type: 'TEMPORARY_EXIT' as const, reason: 'Trámite', location: firstLocation } } satisfies WebMovementAttempt;
+  const returnAttempt = { idempotencyKey: '00000000-0000-4000-8000-000000001105', input: { type: 'TEMPORARY_RETURN' as const, location: secondLocation } } satisfies WebMovementAttempt;
+  const exitReceipt = webReceiptSchema.parse({ movement: { id: '00000000-0000-4000-8000-000000001106', type: 'TEMPORARY_EXIT', effectiveAt: '2030-01-15T18:00:00.000Z', classification: null, zoneName: 'Oficina' }, operationalState: 'ON_PERMISSION', availableMovements: ['TEMPORARY_RETURN'] });
+  const returnReceipt = webReceiptSchema.parse({ movement: { id: '00000000-0000-4000-8000-000000001107', type: 'TEMPORARY_RETURN', effectiveAt: '2030-01-15T19:00:00.000Z', classification: null, zoneName: 'Oficina' }, operationalState: 'WORKING', availableMovements: ['TEMPORARY_EXIT', 'MEAL_START'] });
+  const getLocation = vi.mocked((await import('../../api/employeeGeolocation')).getCurrentEmployeeLocation);
+  getLocation.mockResolvedValueOnce(firstLocation).mockResolvedValueOnce(secondLocation);
+  vi.mocked(createWebMovementAttempt).mockReturnValueOnce(exitAttempt).mockReturnValueOnce(returnAttempt);
+  vi.mocked(registerOwnMovement).mockResolvedValueOnce(exitReceipt).mockResolvedValueOnce(returnReceipt);
+  const { result } = renderHook(() => useRegisterEmployeeMovement(), { wrapper });
+
+  act(() => result.current.mutate({ type: 'TEMPORARY_EXIT', reason: 'Trámite' }));
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  act(() => result.current.mutate({ type: 'TEMPORARY_RETURN' }));
+  await waitFor(() => expect(registerOwnMovement).toHaveBeenCalledTimes(2));
+  expect(getLocation).toHaveBeenNthCalledWith(1);
+  expect(getLocation).toHaveBeenNthCalledWith(2);
+  expect(registerOwnMovement).toHaveBeenNthCalledWith(1, exitAttempt, session.csrfToken);
+  expect(registerOwnMovement).toHaveBeenNthCalledWith(2, returnAttempt, session.csrfToken);
+  expect(exitAttempt.idempotencyKey).not.toBe(returnAttempt.idempotencyKey);
+  expect(result.current.data?.operationalState).toBe('WORKING');
+});
+
+it('permite dos ciclos completos de salida y regreso sin limitar artificialmente la jornada', async () => {
+  const locations = [
+    { latitude: 19.4326, longitude: -99.1332, accuracyMeters: 7 },
+    { latitude: 19.4327, longitude: -99.1333, accuracyMeters: 8 },
+    { latitude: 19.4328, longitude: -99.1334, accuracyMeters: 6 },
+    { latitude: 19.4329, longitude: -99.1335, accuracyMeters: 7 },
+  ] as const;
+  const attempts = [
+    { idempotencyKey: '00000000-0000-4000-8000-000000001108', input: { type: 'TEMPORARY_EXIT' as const, reason: 'Primera salida', location: locations[0] } },
+    { idempotencyKey: '00000000-0000-4000-8000-000000001109', input: { type: 'TEMPORARY_RETURN' as const, location: locations[1] } },
+    { idempotencyKey: '00000000-0000-4000-8000-000000001110', input: { type: 'TEMPORARY_EXIT' as const, reason: 'Segunda salida', location: locations[2] } },
+    { idempotencyKey: '00000000-0000-4000-8000-000000001111', input: { type: 'TEMPORARY_RETURN' as const, location: locations[3] } },
+  ] as const satisfies readonly WebMovementAttempt[];
+  const receipts: readonly [WebReceipt, WebReceipt, WebReceipt, WebReceipt] = [
+    webReceiptSchema.parse({ movement: { id: '00000000-0000-4000-8000-000000001112', type: 'TEMPORARY_EXIT', effectiveAt: '2030-01-15T18:00:00.000Z', classification: null, zoneName: 'Oficina' }, operationalState: 'ON_PERMISSION', availableMovements: ['TEMPORARY_RETURN'] }),
+    webReceiptSchema.parse({ movement: { id: '00000000-0000-4000-8000-000000001113', type: 'TEMPORARY_RETURN', effectiveAt: '2030-01-15T19:00:00.000Z', classification: null, zoneName: 'Oficina' }, operationalState: 'WORKING', availableMovements: ['TEMPORARY_EXIT', 'CHECK_OUT'] }),
+    webReceiptSchema.parse({ movement: { id: '00000000-0000-4000-8000-000000001114', type: 'TEMPORARY_EXIT', effectiveAt: '2030-01-15T20:00:00.000Z', classification: null, zoneName: 'Oficina' }, operationalState: 'ON_PERMISSION', availableMovements: ['TEMPORARY_RETURN'] }),
+    webReceiptSchema.parse({ movement: { id: '00000000-0000-4000-8000-000000001115', type: 'TEMPORARY_RETURN', effectiveAt: '2030-01-15T21:00:00.000Z', classification: null, zoneName: 'Oficina' }, operationalState: 'WORKING', availableMovements: ['TEMPORARY_EXIT', 'MEAL_START', 'CHECK_OUT'] }),
+  ];
+  const getLocation = vi.mocked((await import('../../api/employeeGeolocation')).getCurrentEmployeeLocation);
+  const registerMovementMock = vi.mocked(registerOwnMovement);
+  getLocation.mockResolvedValueOnce(locations[0]).mockResolvedValueOnce(locations[1]).mockResolvedValueOnce(locations[2]).mockResolvedValueOnce(locations[3]);
+  vi.mocked(createWebMovementAttempt).mockReturnValueOnce(attempts[0]).mockReturnValueOnce(attempts[1]).mockReturnValueOnce(attempts[2]).mockReturnValueOnce(attempts[3]);
+  registerMovementMock.mockResolvedValueOnce(receipts[0]).mockResolvedValueOnce(receipts[1]).mockResolvedValueOnce(receipts[2]).mockResolvedValueOnce(receipts[3]);
+  const { result } = renderHook(() => useRegisterEmployeeMovement(), { wrapper });
+  const waitForSuccess = async (count: number) => {
+    await waitFor(() => {
+      expect(registerMovementMock).toHaveBeenCalledTimes(count);
+      expect(result.current.isSuccess).toBe(true);
+    });
+  };
+
+  act(() => result.current.mutate({ type: 'TEMPORARY_EXIT', reason: 'Primera salida' }));
+  await waitForSuccess(1);
+  expect(result.current.data?.operationalState).toBe('ON_PERMISSION');
+  act(() => result.current.mutate({ type: 'TEMPORARY_RETURN' }));
+  await waitForSuccess(2);
+  expect(result.current.data?.operationalState).toBe('WORKING');
+  act(() => result.current.mutate({ type: 'TEMPORARY_EXIT', reason: 'Segunda salida' }));
+  await waitForSuccess(3);
+  expect(result.current.data?.operationalState).toBe('ON_PERMISSION');
+  act(() => result.current.mutate({ type: 'TEMPORARY_RETURN' }));
+  await waitForSuccess(4);
+  expect(result.current.data?.operationalState).toBe('WORKING');
+
+  expect(getLocation).toHaveBeenCalledTimes(4);
+  expect(new Set(attempts.map(attempt => attempt.idempotencyKey)).size).toBe(4);
+  expect(registerMovementMock.mock.calls.map(call => call[0])).toEqual(attempts);
 });
 
 it('permite reintentar explícitamente el mismo intento sin cambiar su clave ni su cuerpo', async () => {

@@ -71,6 +71,13 @@ it('exige motivo únicamente para una salida temporal', () => {
   expect(() => createWebMovementAttempt('CHECK_IN', location, 'No corresponde')).toThrow();
 });
 
+it('rechaza un motivo de salida temporal que supera el máximo del contrato', () => {
+  vi.stubGlobal('crypto', { randomUUID: vi.fn().mockReturnValue('00000000-0000-4000-8000-000000000999') });
+  const location = { latitude: 19, longitude: -103, accuracyMeters: 8 };
+  expect(() => createWebMovementAttempt('TEMPORARY_EXIT', location, 'a'.repeat(501))).toThrow();
+  expect(apiRequest).not.toHaveBeenCalled();
+});
+
 it('no confirma una operación cuando la respuesta no cumple el recibo del contrato', async () => {
   vi.mocked(apiRequest).mockResolvedValue({ movement: { id: 'not-an-uuid' } });
   const attempt = { idempotencyKey: '00000000-0000-4000-8000-000000000999', input: { type: 'CHECK_IN' as const, location: { latitude: 19, longitude: -103, accuracyMeters: 8 } } };

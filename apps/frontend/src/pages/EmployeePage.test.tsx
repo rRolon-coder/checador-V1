@@ -188,6 +188,53 @@ it('muestra permiso, movimientos administrativos y actualiza estado e historial'
   expect(getOwnDayHistory).toHaveBeenCalledTimes(2);
 });
 
+it('muestra todos los permisos y movimientos de comida de la jornada sin duplicarlos', async () => {
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState({ dayId: attendanceExamples.day.id, dayStatus: 'OPEN', operationalState: 'WORKING', availableMovements: ['TEMPORARY_EXIT', 'MEAL_START'] }));
+  vi.mocked(getOwnDayHistory).mockResolvedValue(attendanceHistoryDetailSchema.parse({ original: { ...attendanceExamples.day, movements: [] }, interventions: [], effective: {
+    employeeId: attendanceExamples.state.employeeId, workDate: attendanceExamples.state.workDate, originalDayId: attendanceExamples.day.id, disposition: 'ATTENDANCE', status: 'OPEN', revision: 1, justification: null, latestInterventionId: null,
+    movements: [
+      { id: '00000000-0000-4000-8000-000000001201', type: 'TEMPORARY_EXIT', effectiveAt: '2030-01-15T16:00:00.000Z', reason: 'Trámite uno', classification: null, origin: 'ORDINARY', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null, originalEvidence: null },
+      { id: '00000000-0000-4000-8000-000000001202', type: 'TEMPORARY_RETURN', effectiveAt: '2030-01-15T17:00:00.000Z', reason: null, classification: null, origin: 'ORDINARY', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null, originalEvidence: null },
+      { id: '00000000-0000-4000-8000-000000001203', type: 'MEAL_START', effectiveAt: '2030-01-15T18:00:00.000Z', reason: null, classification: null, origin: 'ORDINARY', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null, originalEvidence: null },
+      { id: '00000000-0000-4000-8000-000000001204', type: 'MEAL_END', effectiveAt: '2030-01-15T19:00:00.000Z', reason: null, classification: null, origin: 'ORDINARY', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null, originalEvidence: null },
+    ],
+  } }));
+  renderApp('/employee');
+  expect(await screen.findByText('Trámite uno')).toBeInTheDocument();
+  const movementLabels = screen.getAllByRole('listitem').map(item => item.querySelector('span')?.textContent);
+  expect(movementLabels).toEqual(['Salida temporal', 'Regreso de salida temporal', 'Inicio de comida', 'Regreso de comida']);
+  expect(screen.getByText('16:00 UTC')).toBeInTheDocument();
+  expect(screen.getByText('17:00 UTC')).toBeInTheDocument();
+  expect(screen.getByText('18:00 UTC')).toBeInTheDocument();
+  expect(screen.getByText('19:00 UTC')).toBeInTheDocument();
+  expect(screen.getAllByRole('listitem')).toHaveLength(4);
+});
+
+it('muestra únicamente el regreso temporal cuando el estado operativo es permiso', async () => {
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState({ dayId: attendanceExamples.day.id, dayStatus: 'OPEN', operationalState: 'ON_PERMISSION', availableMovements: ['TEMPORARY_RETURN'] }));
+  renderApp('/employee');
+  expect(await screen.findByText('En salida temporal')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Finalizar salida temporal' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Registrar salida temporal' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Tomar almuerzo' })).not.toBeInTheDocument();
+});
+
+it('muestra únicamente finalizar comida cuando el estado operativo es almuerzo', async () => {
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState({
+    dayId: attendanceExamples.day.id,
+    dayStatus: 'OPEN',
+    operationalState: 'ON_MEAL',
+    availableMovements: ['MEAL_END'],
+    meal: { scheduled: true, scheduledStartAt: '2030-01-15T18:00:00.000Z', scheduledEndAt: '2030-01-15T19:00:00.000Z', startedAt: '2030-01-15T18:05:00.000Z', returnedAt: null, scheduledMinutes: 60, returnToleranceMinutes: 10, actualMinutes: null, deductibleMinutes: null, lateMinutes: null, excessMinutes: null, grossMinutes: null, permissionMinutes: null, netMinutes: null, incidents: [] },
+    nextStateChangeAt: '2030-01-15T19:00:00.000Z',
+  }));
+  renderApp('/employee');
+  expect(await screen.findByText('En almuerzo')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Finalizar almuerzo' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Tomar almuerzo' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Registrar salida temporal' })).not.toBeInTheDocument();
+});
+
 it('aplica fechas en servidor, valida el rango y consulta únicamente el UUID propio', async () => {
   renderApp('/employee/history');
   expect(await screen.findByText('No se encontraron registros de asistencia.')).toBeInTheDocument();
