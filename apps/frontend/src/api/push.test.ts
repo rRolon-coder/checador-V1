@@ -1,6 +1,6 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiRequest } from './client';
-import { deletePushDevice, getPushConfig, getPushDevices, registerPushSubscription, sendPushTest } from './push';
+import { base64UrlToBytes, deletePushDevice, getLocalPushSubscription, getPushConfig, getPushDevices, registerPushSubscription, removeLocalPushSubscription, sendPushTest } from './push';
 
 vi.mock('./client', () => ({ apiRequest: vi.fn() }));
 afterEach(() => vi.resetAllMocks());
@@ -25,4 +25,48 @@ it('registra, prueba y elimina una suscripción con CSRF', async () => {
   expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/push/subscriptions', { method: 'POST', body: input, csrfToken: 'csrf-token', notifyAuthFailure: true });
   expect(apiRequest).toHaveBeenNthCalledWith(2, `/api/push/subscriptions/${id}/test`, { method: 'POST', csrfToken: 'csrf-token', notifyAuthFailure: true });
   expect(apiRequest).toHaveBeenNthCalledWith(3, `/api/push/subscriptions/${id}`, { method: 'DELETE', csrfToken: 'csrf-token', notifyAuthFailure: true });
+});
+
+describe('suscripción local del navegador', () => {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker');
+
+  afterEach(() => {
+    if (originalDescriptor) Object.defineProperty(navigator, 'serviceWorker', originalDescriptor);
+    else Reflect.deleteProperty(navigator, 'serviceWorker');
+  });
+
+  it('devuelve null sin service worker y no intenta cancelar una suscripción inexistente', async () => {
+    Reflect.deleteProperty(navigator, 'serviceWorker');
+
+    await expect(getLocalPushSubscription()).resolves.toBeNull();
+    await expect(removeLocalPushSubscription()).resolves.toBeUndefined();
+  });
+
+  it('obtiene y cancela la suscripción local sin llamar al backend', async () => {
+    const unsubscribe = vi.fn().mockResolvedValue(true);
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/example',
+      expirationTime: null,
+      options: { applicationServerKey: null, userVisibleOnly: true },
+      getKey: () => null,
+      toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/example', expirationTime: null, keys: {} }),
+      unsubscribe,
+    } satisfies PushSubscription;
+    const getSubscription = vi.fn().mockResolvedValue(subscription);
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistration: vi.fn().mockResolvedValue({ pushManager: { getSubscription } }) },
+    });
+
+    await expect(getLocalPushSubscription()).resolves.toBe(subscription);
+    await removeLocalPushSubscription();
+
+    expect(getSubscription).toHaveBeenCalledTimes(2);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('decodifica claves VAPID base64url sin alterar sus bytes', () => {
+    expect(Array.from(base64UrlToBytes('AQID-_8'))).toEqual([1, 2, 3, 251, 255]);
+  });
 });

@@ -142,6 +142,7 @@ it('permite reintentar logout sin perder la sesión ni revelar errores internos'
     expect(screen.queryByText('Hola, Trabajador de prueba')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/login');
   });
+  expect(removeLocalPushSubscription).toHaveBeenCalledTimes(1);
   expect(logout).toHaveBeenLastCalledWith(session.csrfToken);
 });
 

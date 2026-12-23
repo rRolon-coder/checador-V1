@@ -10,7 +10,7 @@ self.addEventListener('push', event => {
   if (!event.data) return;
   let message;
   try { message = event.data.json(); } catch { return; }
-  if (message?.version !== 1 || !PUSH_TYPES.has(message.type) || typeof message.title !== 'string' || typeof message.body !== 'string' || typeof message.tag !== 'string' || typeof message.expiresAt !== 'string') return;
+  if (message?.version !== 1 || !PUSH_TYPES.has(message.type) || message.url !== '/attendance' || typeof message.title !== 'string' || typeof message.body !== 'string' || typeof message.tag !== 'string' || typeof message.expiresAt !== 'string') return;
   if (Date.parse(message.expiresAt) <= Date.now()) return;
   event.waitUntil(self.registration.showNotification(message.title, {
     body: message.body,

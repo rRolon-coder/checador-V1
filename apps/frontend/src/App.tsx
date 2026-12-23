@@ -13,6 +13,7 @@ import {
 } from 'react-router-dom';
 
 import { logout } from './api/auth';
+import { removeLocalPushSubscription } from './api/push';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { EmployeeLayout, EmployeeStatusPage, EmployeeHistoryPage } from './pages/EmployeePage';
@@ -79,6 +80,7 @@ function AuthenticatedLayout() {
     mutationFn: () => logout(auth.session!.csrfToken),
     onSuccess: () => {
       auth.setSession(null);
+      void removeLocalPushSubscription().catch(() => undefined);
       navigate('/login', { replace: true });
     },
   });
