@@ -235,6 +235,79 @@ it('muestra únicamente finalizar comida cuando el estado operativo es almuerzo'
   expect(screen.queryByRole('button', { name: 'Registrar salida temporal' })).not.toBeInTheDocument();
 });
 
+it('presenta las horas extraordinarias sólo cuando el backend ofrece OVERTIME_START', async () => {
+  const overtime = overtimeBalanceSchema.parse({
+    employeeId: attendanceExamples.state.employeeId, authorized: true, weekStart: '2030-01-14', weekEnd: '2030-01-20',
+    dailyLimitMinutes: 240, weeklyLimitMinutes: 480, weeklyConsumedMinutes: 120, weeklyRemainingMinutes: 360,
+    availableTodayMinutes: 150, canStart: true, restriction: null, status: 'NOT_STARTED', startWindowOpensAt: null,
+    startWindowClosesAt: '2030-01-15T23:00:00.000Z', startedAt: null, authorizedUntil: null, recognizedMinutes: null,
+  });
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState({ operationalState: 'WORKING', availableMovements: ['OVERTIME_START', 'CHECK_OUT'], overtime }));
+  vi.mocked(getOwnOvertime).mockResolvedValue(overtime);
+  renderApp('/employee');
+
+  expect(await screen.findByRole('button', { name: 'Realizar horas extras (+2 h 30 min)' })).toBeInTheDocument();
+  expect(screen.getByText('Disponible hoy')).toBeInTheDocument();
+  expect(screen.getByText('2 h 30 min')).toBeInTheDocument();
+});
+
+it('presenta un periodo extraordinario activo con sus límites del backend y no ofrece iniciar otro', async () => {
+  const overtime = overtimeBalanceSchema.parse({
+    employeeId: attendanceExamples.state.employeeId, authorized: true, weekStart: '2030-01-14', weekEnd: '2030-01-20',
+    dailyLimitMinutes: 240, weeklyLimitMinutes: null, weeklyConsumedMinutes: 120, weeklyRemainingMinutes: 0,
+    availableTodayMinutes: 0, canStart: false, restriction: null, status: 'ACTIVE', startWindowOpensAt: null,
+    startWindowClosesAt: null, startedAt: '2030-01-15T22:00:00.000Z', authorizedUntil: '2030-01-16T00:00:00.000Z', recognizedMinutes: 45,
+  });
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState({ operationalState: 'WORKING', availableMovements: ['CHECK_OUT'], overtime }));
+  vi.mocked(getOwnOvertime).mockResolvedValue(overtime);
+  renderApp('/employee');
+
+  expect(await screen.findByRole('heading', { name: 'Horas extras en curso' })).toBeInTheDocument();
+  expect(screen.getByText('22:00 UTC')).toBeInTheDocument();
+  expect(screen.getByText('00:00 UTC')).toBeInTheDocument();
+  expect(await screen.findByText('0 h 45 min')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Finalizar jornada' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Realizar horas extras/ })).not.toBeInTheDocument();
+});
+
+it('presenta un cierre automático de horas extra sin fabricar CHECK_OUT ni nuevas ubicaciones', async () => {
+  const overtime = overtimeBalanceSchema.parse({
+    employeeId: attendanceExamples.state.employeeId, authorized: true, weekStart: '2030-01-14', weekEnd: '2030-01-20',
+    dailyLimitMinutes: 240, weeklyLimitMinutes: 480, weeklyConsumedMinutes: 240, weeklyRemainingMinutes: 240,
+    availableTodayMinutes: 0, canStart: false, restriction: 'OVERTIME_DAY_CLOSED', status: 'AUTO_CLOSED',
+    startWindowOpensAt: null, startWindowClosesAt: null, startedAt: '2030-01-15T22:00:00.000Z',
+    authorizedUntil: '2030-01-16T00:00:00.000Z', recognizedMinutes: 120,
+  });
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState({ dayStatus: 'INCOMPLETE', operationalState: 'OUTSIDE', availableMovements: [], overtime }));
+  vi.mocked(getOwnOvertime).mockResolvedValue(overtime);
+  renderApp('/employee');
+
+  expect(await screen.findByText('Jornada cerrada automáticamente; no se registró una salida definitiva.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Finalizar jornada' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Realizar horas extras/ })).not.toBeInTheDocument();
+});
+
+it('presenta el inicio y la finalización de horas extra en el historial personal sin duplicarlos', async () => {
+  vi.mocked(getOwnAttendanceState).mockResolvedValue(personalState({ dayId: attendanceExamples.day.id, dayStatus: 'OPEN', operationalState: 'OUTSIDE', availableMovements: ['CHECK_IN'] }));
+  vi.mocked(getOwnDayHistory).mockResolvedValue(attendanceHistoryDetailSchema.parse({
+    original: { ...attendanceExamples.day, movements: [] }, interventions: [], effective: {
+      employeeId: attendanceExamples.state.employeeId, workDate: attendanceExamples.state.workDate, originalDayId: attendanceExamples.day.id,
+      disposition: 'ATTENDANCE', status: 'COMPLETED', revision: 1, justification: null, latestInterventionId: null,
+      movements: [
+        { id: '00000000-0000-4000-8000-000000001120', type: 'OVERTIME_START', effectiveAt: '2030-01-15T22:00:00.000Z', reason: null, classification: null, origin: 'ORDINARY', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null, originalEvidence: null },
+        { id: '00000000-0000-4000-8000-000000001121', type: 'CHECK_OUT', effectiveAt: '2030-01-16T00:00:00.000Z', reason: null, classification: 'AFTER_SCHEDULE', origin: 'ORDINARY', originalMovementId: null, lastInterventionId: null, includedInEffective: true, justification: null, originalEvidence: null },
+      ],
+    },
+  }));
+  renderApp('/employee');
+
+  expect(await screen.findByText('Inicio de horas extra')).toBeInTheDocument();
+  expect(screen.getByText('Salida definitiva')).toBeInTheDocument();
+  expect(screen.getByText('22:00 UTC')).toBeInTheDocument();
+  expect(screen.getByText('00:00 UTC')).toBeInTheDocument();
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+});
+
 it('aplica fechas en servidor, valida el rango y consulta únicamente el UUID propio', async () => {
   renderApp('/employee/history');
   expect(await screen.findByText('No se encontraron registros de asistencia.')).toBeInTheDocument();

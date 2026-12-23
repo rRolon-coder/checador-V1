@@ -2,14 +2,18 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
-import { employeeExamples, employeeDetailSchema, publicUserSchema } from '@checador/contracts';
+import { authorizationSchema, employeeExamples, employeeDetailSchema, overtimeBalanceSchema, publicUserSchema } from '@checador/contracts';
 import { EmployeeInformation } from './EmployeeInformation';
 import { createEmployee, listEmployees } from '../../api/employees';
 import { getEmployee, getScheduleAssignments, linkEmployee, listSchedules, listZones, setEmployeeSchedule, updateEmployee } from '../../api/employeeManagement';
+import { getEmployeeOvertime, getEmployeeOvertimeAuthorizationHistory, setEmployeeOvertimeAuthorization } from '../../api/overtime';
+import { getOvertimeRate } from '../../api/settings';
 
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ session: { csrfToken: 'test-csrf' } }) }));
 vi.mock('../../api/employees', () => ({ createEmployee: vi.fn(), listEmployees: vi.fn() }));
 vi.mock('../../api/employeeManagement', () => ({ getEmployee: vi.fn(), getScheduleAssignments: vi.fn(), linkEmployee: vi.fn(), listSchedules: vi.fn(), listZones: vi.fn(), updateEmployee: vi.fn(), setEmployeePhone: vi.fn(), setEmployeeSchedule: vi.fn(), setEmployeeZone: vi.fn() }));
+vi.mock('../../api/overtime', () => ({ getEmployeeOvertime: vi.fn(), getEmployeeOvertimeAuthorizationHistory: vi.fn(), setEmployeeOvertimeAuthorization: vi.fn() }));
+vi.mock('../../api/settings', async importOriginal => ({ ...await importOriginal<typeof import('../../api/settings')>(), getOvertimeRate: vi.fn() }));
 const user = publicUserSchema.parse({ id: '00000000-0000-4000-8000-000000000002', username: 'worker', displayName: 'Nombre de cuenta', roles: ['EMPLOYEE'], enabled: true, mustChangePassword: false, createdAt: '2030-01-01T00:00:00.000Z', updatedAt: '2030-01-01T00:00:00.000Z' });
 const employee = employeeDetailSchema.parse({ ...employeeExamples.summary, userId: user.id, socialSecurityNumber: '01234567890', currentSchedule: null, authorizedZones: [] });
 function mount() {
@@ -22,6 +26,9 @@ beforeEach(() => {
   vi.mocked(listSchedules).mockResolvedValue([]);
   vi.mocked(listZones).mockResolvedValue([]);
   vi.mocked(getScheduleAssignments).mockResolvedValue({ items: [] });
+  vi.mocked(getEmployeeOvertime).mockResolvedValue(overtimeBalanceSchema.parse({ employeeId: employee.id, authorized: false, weekStart: '2030-01-14', weekEnd: '2030-01-20', dailyLimitMinutes: 240, weeklyLimitMinutes: null, weeklyConsumedMinutes: 0, weeklyRemainingMinutes: 0, availableTodayMinutes: 0, canStart: false, restriction: null, status: 'NOT_STARTED', startWindowOpensAt: null, startWindowClosesAt: null, startedAt: null, authorizedUntil: null, recognizedMinutes: null }));
+  vi.mocked(getEmployeeOvertimeAuthorizationHistory).mockResolvedValue({ items: [] });
+  vi.mocked(getOvertimeRate).mockResolvedValue(null);
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
@@ -94,4 +101,32 @@ it('guarda la asignación usando el UUID del trabajador y conserva el cambio pro
   fireEvent.click(screen.getByRole('button', { name: 'Guardar horario' }));
   await waitFor(() => expect(setEmployeeSchedule).toHaveBeenCalledWith(employee.id, scheduleId, 'test-csrf'));
   expect(await screen.findByText(/Programada desde 2030-01-02/)).toBeInTheDocument();
+});
+
+it('habilita horas extra usando el UUID del trabajador, CSRF y actualiza el estado confirmado', async () => {
+  vi.mocked(listEmployees).mockResolvedValue([employee]);
+  const enabledBalance = overtimeBalanceSchema.parse({ employeeId: employee.id, authorized: true, weekStart: '2030-01-14', weekEnd: '2030-01-20', dailyLimitMinutes: 240, weeklyLimitMinutes: 480, weeklyConsumedMinutes: 0, weeklyRemainingMinutes: 480, availableTodayMinutes: 120, canStart: true, restriction: null, status: 'NOT_STARTED', startWindowOpensAt: null, startWindowClosesAt: null, startedAt: null, authorizedUntil: null, recognizedMinutes: null });
+  vi.mocked(getEmployeeOvertime).mockResolvedValueOnce({ ...enabledBalance, authorized: false, weeklyLimitMinutes: null, weeklyRemainingMinutes: 0, canStart: false, availableTodayMinutes: 0 }).mockResolvedValue(enabledBalance);
+  vi.mocked(setEmployeeOvertimeAuthorization).mockResolvedValue(authorizationSchema.parse({ id: '00000000-0000-4000-8000-000000000701', employeeId: employee.id, overtimeEnabled: true, effectiveFrom: '2030-01-15T00:00:00.000Z', actorId: user.id, version: 2 }));
+  mount();
+  expect(await screen.findByText('No autorizado')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Editar autorización de horas extra' }));
+  fireEvent.click(screen.getByLabelText('Permitir realizar horas extra'));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar autorización de horas extra' }));
+  await waitFor(() => expect(setEmployeeOvertimeAuthorization).toHaveBeenCalledWith(employee.id, true, 'test-csrf'));
+  expect(await screen.findByText('Autorización de horas extra guardada.')).toBeInTheDocument();
+  expect(getEmployeeOvertime).toHaveBeenCalledWith(employee.id);
+});
+
+it('conserva la autorización editada y no muestra éxito cuando el backend rechaza el cambio', async () => {
+  vi.mocked(listEmployees).mockResolvedValue([employee]);
+  vi.mocked(setEmployeeOvertimeAuthorization).mockRejectedValue(new Error('conflicto de autorización'));
+  mount();
+  await screen.findByText('No autorizado');
+  fireEvent.click(screen.getByRole('button', { name: 'Editar autorización de horas extra' }));
+  fireEvent.click(screen.getByLabelText('Permitir realizar horas extra'));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar autorización de horas extra' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo confirmar la operación');
+  expect(screen.getByLabelText('Permitir realizar horas extra')).toBeChecked();
+  expect(screen.queryByText('Autorización de horas extra guardada.')).not.toBeInTheDocument();
 });

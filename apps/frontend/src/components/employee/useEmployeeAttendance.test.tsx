@@ -146,6 +146,50 @@ it('registra una salida temporal con motivo, ubicación, CSRF e idempotencia', a
   expect(result.current.data?.availableMovements).toEqual(['TEMPORARY_RETURN', 'CHECK_OUT']);
 });
 
+it('registra OVERTIME_START con la ubicación actual, CSRF e idempotencia', async () => {
+  const location = { latitude: 19.4326, longitude: -99.1332, accuracyMeters: 5 };
+  const attempt = { idempotencyKey: '00000000-0000-4000-8000-000000001116', input: { type: 'OVERTIME_START' as const, location } } satisfies WebMovementAttempt;
+  const overtimeReceipt = webReceiptSchema.parse({
+    movement: { id: '00000000-0000-4000-8000-000000001117', type: 'OVERTIME_START', effectiveAt: '2030-01-15T23:00:00.000Z', classification: null, zoneName: 'Oficina' },
+    operationalState: 'WORKING', availableMovements: ['CHECK_OUT'],
+  });
+  const getLocation = vi.mocked((await import('../../api/employeeGeolocation')).getCurrentEmployeeLocation);
+  getLocation.mockResolvedValue(location);
+  vi.mocked(createWebMovementAttempt).mockReturnValue(attempt);
+  vi.mocked(registerOwnMovement).mockResolvedValue(overtimeReceipt);
+  const { result } = renderHook(() => useRegisterEmployeeMovement(), { wrapper });
+
+  act(() => result.current.mutate({ type: 'OVERTIME_START' }));
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(getLocation).toHaveBeenCalledTimes(1);
+  expect(createWebMovementAttempt).toHaveBeenCalledWith('OVERTIME_START', location, undefined);
+  expect(registerOwnMovement).toHaveBeenCalledWith(attempt, session.csrfToken);
+  expect(result.current.data?.movement.type).toBe('OVERTIME_START');
+  expect(result.current.data?.availableMovements).toEqual(['CHECK_OUT']);
+});
+
+it('finaliza el periodo extraordinario mediante CHECK_OUT con una ubicación y clave nuevas', async () => {
+  const location = { latitude: 19.4327, longitude: -99.1333, accuracyMeters: 6 };
+  const attempt = { idempotencyKey: '00000000-0000-4000-8000-000000001118', input: { type: 'CHECK_OUT' as const, location } } satisfies WebMovementAttempt;
+  const checkoutReceipt = webReceiptSchema.parse({
+    movement: { id: '00000000-0000-4000-8000-000000001119', type: 'CHECK_OUT', effectiveAt: '2030-01-16T00:00:00.000Z', classification: 'AFTER_SCHEDULE', zoneName: 'Oficina' },
+    operationalState: 'OUTSIDE', availableMovements: ['CHECK_IN'],
+  });
+  const getLocation = vi.mocked((await import('../../api/employeeGeolocation')).getCurrentEmployeeLocation);
+  getLocation.mockResolvedValue(location);
+  vi.mocked(createWebMovementAttempt).mockReturnValue(attempt);
+  vi.mocked(registerOwnMovement).mockResolvedValue(checkoutReceipt);
+  const { result } = renderHook(() => useRegisterEmployeeMovement(), { wrapper });
+
+  act(() => result.current.mutate({ type: 'CHECK_OUT' }));
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(getLocation).toHaveBeenCalledTimes(1);
+  expect(createWebMovementAttempt).toHaveBeenCalledWith('CHECK_OUT', location, undefined);
+  expect(registerOwnMovement).toHaveBeenCalledWith(attempt, session.csrfToken);
+  expect(result.current.data?.operationalState).toBe('OUTSIDE');
+  expect(result.current.data?.availableMovements).toEqual(['CHECK_IN']);
+});
+
 it.each([
   { type: 'TEMPORARY_RETURN', operationalState: 'WORKING', availableMovements: ['MEAL_START', 'CHECK_OUT'] },
   { type: 'MEAL_START', operationalState: 'ON_MEAL', availableMovements: ['MEAL_END', 'CHECK_OUT'] },
