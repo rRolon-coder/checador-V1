@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { apiRequest } from './client';
-import { completeAttendance, correctAttendance, invalidateAttendance, justifyAttendance } from './corrections';
+import { completeAttendance, correctAttendance, invalidateAttendance, justifyAttendance, revokeJustification } from './corrections';
 
 vi.mock('./client', () => ({ apiRequest: vi.fn() }));
 afterEach(() => vi.resetAllMocks());
@@ -29,4 +29,23 @@ it('permite corregir un movimiento MEAL_END respaldado por el contrato', async (
   const input = { ...base, movementId: '00000000-0000-4000-8000-000000000002', changes: { type: 'MEAL_END' as const } };
   await correctAttendance(input, 'csrf-token');
   expect(apiRequest).toHaveBeenCalledWith('/api/attendance/interventions/correct', { method: 'POST', body: input, csrfToken: 'csrf-token', notifyAuthFailure: true });
+});
+
+it('envía una revocación con el identificador de la justificación y la revisión esperada', async () => {
+  vi.mocked(apiRequest).mockResolvedValueOnce(detail);
+  const input = { ...base, justificationId: '00000000-0000-4000-8000-000000000003' };
+
+  await revokeJustification(input, 'csrf-token');
+
+  expect(apiRequest).toHaveBeenCalledWith('/api/attendance/interventions/revoke-justification', {
+    method: 'POST', body: input, csrfToken: 'csrf-token', notifyAuthFailure: true,
+  });
+});
+
+it('propaga un error de conflicto de la operación de corrección', async () => {
+  const conflict = new Error('conflicto');
+  vi.mocked(apiRequest).mockRejectedValueOnce(conflict);
+  const input = { ...base, movementId: '00000000-0000-4000-8000-000000000002', changes: { type: 'CHECK_IN' as const } };
+
+  await expect(correctAttendance(input, 'csrf-token')).rejects.toBe(conflict);
 });
