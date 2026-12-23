@@ -38,3 +38,35 @@ it('conserva comidas nulas en descansos y exige un intervalo dentro de la jornad
   configuredFirstDay.mealEndTime = '19:00';
   expect(validateSchedule('Horario', true, days).success).toBe(false);
 });
+
+it('rechaza días duplicados o faltantes y conserva exactamente siete días válidos', () => {
+  const days = scheduleDraft();
+  const first = days[0];
+  if (!first) throw new Error('El borrador debe contener el primer día.');
+  const duplicate = [...days.slice(0, 6), { ...first, weekday: 1 }];
+  expect(validateSchedule('Horario', true, duplicate).success).toBe(false);
+  expect(validateSchedule('Horario', true, days).success).toBe(true);
+});
+
+it('rechaza comida igual a los límites de la jornada o en orden incorrecto', () => {
+  const days = scheduleDraft();
+  const first = days[0];
+  if (!first) throw new Error('El borrador debe contener el primer día.');
+  days[0] = { ...first, isWorkday: true, startTime: '09:00', endTime: '18:00', mealStartTime: '09:00', mealEndTime: '10:00' };
+  expect(validateSchedule('Horario', true, days).success).toBe(false);
+  days[0] = { ...days[0], mealStartTime: '15:00', mealEndTime: '14:00' };
+  expect(validateSchedule('Horario', true, days).success).toBe(false);
+});
+
+it('convierte los días de descanso a null y conserva los tiempos laborales', () => {
+  const days = scheduleDraft();
+  const first = days[0];
+  if (!first) throw new Error('El borrador debe contener el primer día.');
+  days[0] = { ...first, isWorkday: true, startTime: '08:30', endTime: '17:15', mealStartTime: '', mealEndTime: '' };
+  const result = validateSchedule('Horario', true, days);
+  expect(result.success).toBe(true);
+  if (result.success) {
+    expect(result.data.days[0]).toMatchObject({ weekday: 1, startTime: '08:30', endTime: '17:15', mealStartTime: null, mealEndTime: null });
+    expect(result.data.days[1]).toMatchObject({ isWorkday: false, startTime: null, endTime: null, mealStartTime: null, mealEndTime: null });
+  }
+});
