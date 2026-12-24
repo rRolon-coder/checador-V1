@@ -33,7 +33,7 @@ export async function removeLocalPushSubscription() {
   if (subscription) await subscription.unsubscribe();
 }
 
-export function base64UrlToBytes(value: string) {
+export function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
   const padded = `${value}${'='.repeat((4 - value.length % 4) % 4)}`.replace(/-/g, '+').replace(/_/g, '/');
   const binary = atob(padded);
   return Uint8Array.from(binary, character => character.charCodeAt(0));

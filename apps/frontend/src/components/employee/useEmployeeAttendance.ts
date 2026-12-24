@@ -60,6 +60,9 @@ export function useRegisterEmployeeMovement() {
       const attempt = 'attempt' in command ? command.attempt : createWebMovementAttempt(command.type, await getCurrentEmployeeLocation(), command.reason);
       return registerOwnMovement(attempt, session!.csrfToken);
     },
+    // Un movimiento no puede quedar pausado para reanudarse sin una nueva acción
+    // explícita del trabajador después de recuperar la conexión.
+    networkMode: 'always',
     retry: false,
     onSuccess: async () => {
       await Promise.all([

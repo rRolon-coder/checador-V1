@@ -108,6 +108,20 @@ describe('PushNotificationsSection', () => {
     expect(window.localStorage.getItem('on-time:push-device-id')).toBe(device.id);
   });
 
+  it('presenta un error comprensible y no registra la suscripción ante una clave pública inválida', async () => {
+    setSupported('granted');
+    vi.mocked(base64UrlToBytes).mockImplementation(() => {
+      throw new Error("Failed to execute 'atob' on 'Window': The string to be decoded is not correctly encoded.");
+    });
+    renderSection();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Activar notificaciones' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('No fue posible activar las notificaciones. Intenta nuevamente más tarde.');
+    expect(registerPushSubscription).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('on-time:push-device-id')).toBeNull();
+  });
+
   it('desactiva el dispositivo registrado y cancela la suscripción local', async () => {
     setSupported('granted');
     vi.mocked(getPushDevices).mockResolvedValue([device]);

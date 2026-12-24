@@ -28,7 +28,13 @@ export function PushNotificationsSection() {
       const registration = await navigator.serviceWorker.getRegistration();
       if (!registration) throw new Error('La aplicación necesita HTTPS y un service worker activo para suscribirse.');
       const existing = await registration.pushManager.getSubscription();
-      const subscription = existing ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(config.data.publicKey) });
+      let applicationServerKey: Uint8Array<ArrayBuffer>;
+      try {
+        applicationServerKey = base64UrlToBytes(config.data.publicKey);
+      } catch {
+        throw new Error('No fue posible activar las notificaciones. Intenta nuevamente más tarde.');
+      }
+      const subscription = existing ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
       const payload = subscription.toJSON();
       const device = await registerPushSubscription({ ...payload, deviceLabel: navigator.platform || 'Dispositivo móvil' }, session!.csrfToken);
       window.localStorage.setItem(deviceIdKey, device.id);
