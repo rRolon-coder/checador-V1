@@ -78,7 +78,9 @@ test('conserva el formulario y permite reintentar después de un error del backe
   await expect(next).toHaveValue('new-password-123');
   await expect(confirmation).toHaveValue('new-password-123');
 
-  await page.getByRole('button', { name: 'Guardar contraseña' }).click();
+  const save = page.getByRole('button', { name: 'Guardar contraseña' });
+  await expect(save).toBeEnabled();
+  await save.click();
   await expect(page).toHaveURL(/\/$/);
   expect(attempts).toBe(2);
 });

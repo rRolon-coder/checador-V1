@@ -22,7 +22,10 @@ test('expone un manifest coherente y recursos de iconos accesibles', async ({ pa
   const pageOrigin = new URL(page.url()).origin;
   const manifestUrl = new URL(manifestHref, page.url());
   expect(manifestUrl.origin).toBe(pageOrigin);
-  const manifestResponse = await request.get(manifestUrl.toString());
+  expect(manifestUrl.pathname).toBe('/manifest.webmanifest');
+  expect(manifestUrl.search).toBe('');
+  expect(manifestUrl.hash).toBe('');
+  const manifestResponse = await request.get(manifestUrl.toString(), { maxRedirects: 0 });
   expect(manifestResponse.status()).toBe(200);
   expect(manifestResponse.headers()['content-type']).toMatch(/application\/(manifest\+json|json)/);
   const manifest = await manifestResponse.json() as AppManifest;
@@ -39,7 +42,10 @@ test('expone un manifest coherente y recursos de iconos accesibles', async ({ pa
   for (const icon of manifest.icons) {
     const iconUrl = new URL(icon.src, manifestUrl);
     expect(iconUrl.origin).toBe(pageOrigin);
-    const iconResponse = await request.get(iconUrl.toString());
+    expect(iconUrl.pathname).toMatch(/^\/icons\//);
+    expect(iconUrl.search).toBe('');
+    expect(iconUrl.hash).toBe('');
+    const iconResponse = await request.get(iconUrl.toString(), { maxRedirects: 0 });
     expect(iconResponse.status()).toBe(200);
     expect(iconResponse.headers()['content-type']).toContain(icon.type);
   }

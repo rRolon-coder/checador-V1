@@ -19,9 +19,13 @@ test('muestra usuarios reales simulados y busca por nombre laboral vinculado', a
   await disabledDialog.getByRole('button', { name: 'Cancelar' }).click();
 
   const search = page.getByRole('searchbox', { name: 'Buscar por nombre, usuario o número' });
-  await search.fill('Ana Pérez');
-  await expect(table).toContainText('Ana Pérez');
-  await expect(table).not.toContainText('auditor-e2e');
+  await expect(search).toBeEnabled();
+  await search.pressSequentially('Ana Pérez');
+  await expect(search).toHaveValue('Ana Pérez');
+  const filteredRows = table.locator('tbody tr');
+  await expect(filteredRows).toHaveCount(1);
+  await expect(filteredRows.first()).toContainText('Ana Pérez');
+  await expect(filteredRows.first()).not.toContainText('auditor-e2e');
 });
 
 test('aplica el filtro de rol y conserva sólo los usuarios de ese rol', async ({ page, apiMocks }) => {

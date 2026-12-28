@@ -1,6 +1,22 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:5174';
+const configuredBaseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:5174';
+const parsedBaseURL = new URL(configuredBaseURL);
+
+if (
+  parsedBaseURL.protocol !== 'http:'
+  || !['127.0.0.1', 'localhost'].includes(parsedBaseURL.hostname)
+  || parsedBaseURL.port !== '5174'
+  || parsedBaseURL.pathname !== '/'
+  || parsedBaseURL.username !== ''
+  || parsedBaseURL.password !== ''
+  || parsedBaseURL.search !== ''
+  || parsedBaseURL.hash !== ''
+) {
+  throw new Error('PLAYWRIGHT_BASE_URL debe ser el frontend E2E local en http://127.0.0.1:5174 o http://localhost:5174.');
+}
+
+const baseURL = parsedBaseURL.toString();
 
 export default defineConfig({
   testDir: './e2e',

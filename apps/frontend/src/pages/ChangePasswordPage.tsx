@@ -1,6 +1,6 @@
 import { changePasswordRequestSchema } from '@checador/contracts';
 import { useMutation } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 import { changePassword } from '../api/auth';
@@ -28,9 +28,13 @@ export function ChangePasswordPage() {
       changePassword(input, auth.session!.csrfToken),
     onSuccess: (session) => {
       auth.setSession(session);
-      void navigate('/', { replace: true });
     },
   });
+
+  useEffect(() => {
+    if (!mutation.data || auth.session?.user.mustChangePassword !== false) return;
+    void navigate('/', { replace: true });
+  }, [auth.session?.user.mustChangePassword, mutation.data, navigate]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

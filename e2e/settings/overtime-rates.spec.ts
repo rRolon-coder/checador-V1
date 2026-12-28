@@ -10,7 +10,10 @@ test('guarda una tarifa decimal independiente de la configuración laboral', asy
     await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id: '00000000-0000-4000-8000-000000000421', currency: 'MXN', hourlyRate: '150.25', effectiveFromDate: '2030-01-16' }) });
   });
   await page.goto('/admin/settings');
-  await page.getByLabel('Importe por hora').fill('150.25');
+  const rate = page.getByLabel('Importe por hora');
+  await expect(rate).toHaveValue('125.50');
+  await expect(page.getByRole('button', { name: 'Guardar tarifa' })).toBeEnabled();
+  await rate.fill('150.25');
   await page.getByRole('button', { name: 'Guardar tarifa' }).click();
   await expect(page.getByText(/Tarifa guardada\. La versión entrará en vigor el 16\/01\/2030/)).toBeVisible();
   expect(payload).toEqual({ currency: 'MXN', hourlyRate: '150.25' });
