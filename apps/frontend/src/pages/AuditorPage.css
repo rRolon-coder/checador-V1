@@ -44,6 +44,8 @@
   .auditor-history { margin-top: 36px; }
   .auditor-history-item > summary { flex-direction: column; gap: 4px; }
   .auditor-history-item dl div { grid-template-columns: 1fr; gap: 2px; }
+}
+@media (max-width: 1023px) {
   .auditor-history-pagination button { width: 44px; height: 44px; }
 }
 .admin-dashboard .auditor-extract:hover:not(:disabled) { background: var(--admin-blue); filter: brightness(1.08); }
