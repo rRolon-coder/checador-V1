@@ -14,3 +14,6 @@
   .admin-panel h2 { font-size: 14px; }
   .admin-panel-pagination button { min-width: 32px; min-height: 36px; }
 }
+@media (max-width: 1023px) {
+  .admin-panel-pagination button { min-width: 44px; min-height: 44px; }
+}

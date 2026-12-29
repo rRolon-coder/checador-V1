@@ -140,3 +140,10 @@
   .employee-info-phone-editor input:first-child { flex-basis: 78px; }
   .employee-info-phone-editor input:nth-child(2) { min-width: 0; }
 }
+@media (max-width: 1023px) {
+  .admin-dashboard .employee-information .employee-info-icon-button,
+  .admin-dashboard .employee-information .employee-info-inline-save,
+  .admin-dashboard .employee-information .employee-info-remove-phone,
+  .admin-dashboard .employee-information .employee-info-phone-cancel,
+  .admin-dashboard .employee-information .employee-info-remove-zone { width: 44px; height: 44px; min-width: 44px !important; min-height: 44px !important; }
+}

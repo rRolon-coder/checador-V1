@@ -31,7 +31,17 @@ export function CustomSelect({ value, options, onChange, placeholder = 'Seleccio
   const updatePosition = () => {
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setMenuStyle({ left: rect.left, top: rect.bottom + 4, width: rect.width, maxHeight: Math.max(160, window.innerHeight - rect.bottom - 12) });
+    const viewportPadding = 12;
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - viewportPadding);
+    const spaceAbove = Math.max(0, rect.top - viewportPadding);
+    const openAbove = spaceBelow < 160 && spaceAbove > spaceBelow;
+    const maxHeight = openAbove ? spaceAbove : spaceBelow;
+    setMenuStyle({
+      left: rect.left,
+      top: openAbove ? Math.max(viewportPadding, rect.top - maxHeight) : rect.bottom + 4,
+      width: rect.width,
+      maxHeight,
+    });
   };
   const openMenu = () => {
     if (disabled) return;

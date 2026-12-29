@@ -89,4 +89,21 @@ describe('CustomSelect', () => {
     fireEvent.click(select);
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
+
+  it('abre hacia arriba cuando no hay altura suficiente debajo del control', () => {
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 300 });
+    render(<SelectHarness />);
+    const select = screen.getByRole('combobox', { name: 'Estado' });
+    vi.spyOn(select, 'getBoundingClientRect').mockReturnValue({
+      top: 240, bottom: 278, left: 10, right: 110, width: 100, height: 38,
+      x: 10, y: 240, toJSON: () => ({}),
+    });
+
+    fireEvent.click(select);
+
+    const menu = screen.getByRole('listbox');
+    expect(menu).toHaveStyle({ top: '12px', maxHeight: '228px' });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight });
+  });
 });

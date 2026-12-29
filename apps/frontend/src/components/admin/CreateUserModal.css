@@ -68,6 +68,9 @@
   .create-user-fields > label input, .create-user-field input { height: 44px; font-size: 16px; }
   .create-user-roles select, .admin-dashboard .create-user-actions button { min-height: 44px; }
 }
+@media (max-width: 1023px) {
+  .admin-dashboard .create-user-actions button { min-height: 44px; }
+}
 
 .create-user-field { display: grid; gap: 5px; min-width: 0; }
 .create-user-field > label { font-size: 12px; font-weight: 500; }

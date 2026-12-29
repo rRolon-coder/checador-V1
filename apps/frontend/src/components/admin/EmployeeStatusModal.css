@@ -40,3 +40,6 @@
   .employee-status-fields :is(input, textarea, select) { font-size: 16px; }
   .employee-status-fields :is(input, select), .admin-dashboard .employee-status-actions button { min-height: 44px; }
 }
+@media (max-width: 1023px) {
+  .admin-dashboard .employee-status-actions button { min-height: 44px; }
+}

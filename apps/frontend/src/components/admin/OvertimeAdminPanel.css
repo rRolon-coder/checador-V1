@@ -61,6 +61,11 @@
   .admin-overtime-filters .admin-overtime-filter-actions { grid-column: 1 / -1; }
   .admin-overtime-filters.is-balances .admin-overtime-filter-actions { grid-column: 1 / -1; }
 }
+@media (max-width: 1023px) {
+  .admin-overtime-refresh,
+  .admin-overtime-clear,
+  .admin-overtime-pagination button { min-height: 44px; }
+}
 @media (max-width: 767px) {
   .admin-overtime { padding: 0 0 24px; }
   .admin-overtime-filters, .admin-overtime-filters.is-balances {

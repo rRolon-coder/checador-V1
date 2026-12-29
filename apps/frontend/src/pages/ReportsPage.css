@@ -87,6 +87,13 @@
 .reports-page-button:focus-visible { outline: 2px solid var(--reports-blue); outline-offset: 2px; }
 .reports-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media (max-width: 1100px) { .reports-page { padding-inline: 24px; } .reports-type-cards { display: flex; overflow-x: auto; gap: 8px; padding-bottom: 4px; } .reports-type-card { flex: 0 0 112px; } .reports-advanced-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1023px) {
+  .reports-filters .custom-select-trigger,
+  .reports-filter-actions button,
+  .reports-page .admin-primary-button,
+  .reports-export-trigger { min-height: 44px; }
+  .reports-page-button { width: 44px; height: 44px; }
+}
 @media (max-width: 767px) {
   .reports-page { padding: 24px 16px 36px; }
   .reports-type-cards { gap: 8px; }

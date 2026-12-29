@@ -55,3 +55,9 @@
 .admin-overtime-filters .custom-select-trigger { min-height: 35px; color: #4a90e2; font-weight: 500; }
 .employee-filters .custom-select-trigger { min-height: 44px; color: #4A90E2; font-weight: 500; }
 .reports-filters .custom-select-trigger { min-height: 42px; border: 1px solid #b9c7d5; border-radius: 8px; }
+
+@media (max-width: 1023px) {
+  .users-select .custom-select-trigger,
+  .attendance-history-filters .custom-select-trigger,
+  .admin-overtime-filters .custom-select-trigger { min-height: 44px; }
+}

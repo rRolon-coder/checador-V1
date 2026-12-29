@@ -32,7 +32,7 @@
 .employee-zone-error { margin: 12px auto 0; max-width: 34ch; color: #cf5d5d; font-size: 12px; line-height: 1.4; }
 .employee-state-icon { width: 149px; height: 149px; object-fit: contain; }
 .employee-location-icon { width: 130px; height: 130px; }
-.employee-page .employee-refresh { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 38px; border: 1px solid #4797e3; background: white; color: #4797e3; border-radius: 15px; font: 400 10px/1.4 var(--on-time-font); letter-spacing: -.1px; padding: 8px 18px; -webkit-tap-highlight-color: transparent; }
+.employee-page .employee-refresh { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; border: 1px solid #4797e3; background: white; color: #4797e3; border-radius: 15px; font: 400 10px/1.4 var(--on-time-font); letter-spacing: -.1px; padding: 8px 18px; -webkit-tap-highlight-color: transparent; }
 .employee-page .employee-refresh:hover:not(:disabled) { background: var(--on-time-button-secondary-hover); color: #4797e3; }
 .employee-page .employee-refresh:active:not(:disabled) { background: white; color: #4797e3; }
 .employee-refresh img { width: 12px; height: 12px; object-fit: contain; }

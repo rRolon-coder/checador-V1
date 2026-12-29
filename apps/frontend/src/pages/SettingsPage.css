@@ -2369,3 +2369,15 @@
   outline: 2px solid #4797e3;
   outline-offset: 3px;
 }
+
+@media (max-width: 1023px) {
+  .settings-page .settings-toolbar .settings-primary,
+  .settings-page .settings-card-action,
+  .settings-page .settings-config-card .create-user-actions button,
+  .settings-page .settings-modal .create-user-actions button,
+  .settings-page .settings-modal .schedule-day-picker button,
+  .settings-page .settings-rate-actions > button,
+  .settings-page .settings-rate-history-toggle,
+  .settings-page .schedules-add-button { min-height: 44px; }
+  .settings-page .settings-zone-edit { width: 44px; height: 44px; min-height: 44px !important; }
+}

@@ -220,6 +220,10 @@
   .users-table th:first-child { width: 75px; }
   .users-table th:nth-child(2) { width: 24%; }
 }
+@media (max-width: 1023px) {
+  .users-toolbar .users-register { min-height: 44px; }
+  .users-actions button { min-width: 44px; min-height: 44px; }
+}
 @media (max-width: 767px) {
   .create-user-modal.edit-user-modal.user-editor-dialog { width: 95vw; max-width: 95vw; padding: 0 24px 24px; }
   .user-editor-dialog .edit-user-header { align-items: flex-start; flex-direction: column; gap: 0; margin-inline: -24px; padding-inline: 24px; }

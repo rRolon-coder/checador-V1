@@ -55,6 +55,14 @@
   .attendance-history-dates { grid-column: 1 / -1; max-width: 486px; justify-self: end; width: 100%; }
   .attendance-history-filter-actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
+@media (max-width: 1023px) {
+  .attendance-history-filter-actions button,
+  .admin-dashboard .attendance-history-actions button,
+  .attendance-history-heading .admin-overtime-subtabs button,
+  .attendance-correction-action-picker button,
+  .attendance-correction-modal .edit-user-actions button { min-height: 44px; }
+  .admin-dashboard .attendance-history-pagination button { width: 44px; height: 44px; min-height: 44px; }
+}
 @media (max-width: 767px) {
   .attendance-history-sections { justify-content: flex-start; overflow-x: auto; }
   .attendance-history-sections button { min-width: 0; flex: 1 1 0; }
